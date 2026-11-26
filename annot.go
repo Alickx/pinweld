@@ -253,18 +253,47 @@ func paintAnnots(p *ui.Painter, list []annot, ox, oy float32) {
 	}
 }
 
-// annots is the list of annotations of a capture, with its undos: a
-// snapshot of the list before each change.
+// annots is the list of annotations of a capture, with its undos: the
+// annotations and the selection they were drawn on, before each change.
 type annots struct {
+	// owner is the editor whose selection the snapshots keep, so that an
+	// undo brings back the selection the annotations were drawn on.
+	owner *editor
+
 	list   []annot
-	past   [][]annot
-	future [][]annot
-	nums   int
+	past   []annotState
+	future []annotState
+}
+
+// annotState is one step of undo: the annotations and the selection they
+// were drawn on.
+type annotState struct {
+	list   []annot
+	sel    box
+	hasSel bool
+}
+
+// state returns the annotations and the selection as they are now, with a
+// copy of the list, so that a later change does not reach the undo.
+func (a *annots) state() annotState {
+	st := annotState{list: append([]annot(nil), a.list...)}
+	if a.owner != nil {
+		st.sel, st.hasSel = a.owner.sel, a.owner.hasSel
+	}
+	return st
+}
+
+// restore puts back the annotations and the selection of st.
+func (a *annots) restore(st annotState) {
+	a.list = st.list
+	if a.owner != nil {
+		a.owner.sel, a.owner.hasSel = st.sel, st.hasSel
+	}
 }
 
 // change replaces the list, keeping the change for undo.
 func (a *annots) change(next []annot) {
-	a.past = append(a.past, a.list)
+	a.past = append(a.past, a.state())
 	a.list = next
 	a.future = a.future[:0]
 }
@@ -272,7 +301,7 @@ func (a *annots) change(next []annot) {
 // begin records the annotations as they are, before a drag that changes one
 // of them in place.
 func (a *annots) begin() {
-	a.past = append(a.past, append([]annot(nil), a.list...))
+	a.past = append(a.past, a.state())
 	a.future = a.future[:0]
 }
 
@@ -294,24 +323,32 @@ func (a *annots) undo() {
 	if len(a.past) == 0 {
 		return
 	}
-	a.future = append(a.future, a.list)
-	a.list = a.past[len(a.past)-1]
+	a.future = append(a.future, a.state())
+	st := a.past[len(a.past)-1]
 	a.past = a.past[:len(a.past)-1]
+	a.restore(st)
 }
 
 func (a *annots) redo() {
 	if len(a.future) == 0 {
 		return
 	}
-	a.past = append(a.past, a.list)
-	a.list = a.future[len(a.future)-1]
+	a.past = append(a.past, a.state())
+	st := a.future[len(a.future)-1]
 	a.future = a.future[:len(a.future)-1]
+	a.restore(st)
 }
 
-// nextNumber returns the number of the next badge.
+// nextNumber returns the number of the next badge: one past the highest one
+// still on the selection, so that undoing a badge frees its number.
 func (a *annots) nextNumber() int {
-	a.nums++
-	return a.nums
+	next := 1
+	for _, x := range a.list {
+		if x.tool == toolNumber && x.num >= next {
+			next = x.num + 1
+		}
+	}
+	return next
 }
 
 // lastAt returns the topmost annotation at p.

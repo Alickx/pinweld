@@ -386,6 +386,9 @@ func (a *app) capture() {
 		moving:   -1,
 		snap:     true,
 	}
+	// An undo brings back the selection its annotations were drawn on, so
+	// the undo stack has to know the editor that holds it.
+	s.editor.annots.owner = s.editor
 	// Control picking is what the accessibility API answers, when the user
 	// has let the app have it.
 	s.axOK = a.prefs.ControlPick && ax.Authorized()

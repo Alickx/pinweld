@@ -1180,6 +1180,11 @@ func (o *overlay) release(ev ui.InputEvent) {
 		o.tool = toolSelect
 		o.guides = nil
 	case modeMoveSel, modeResizeSel, modeMoveAnnot, modeRotateAnnot:
+		if o.mode == modeMoveAnnot {
+			// The pixels under a mosaic after a move are not the ones it
+			// began on, so its picture is taken again where it is now.
+			o.rebakeMosaic(o.moving)
+		}
 		o.mode = modeIdle
 		o.moving = -1
 		o.guides = nil
@@ -1227,6 +1232,21 @@ func (o *overlay) finishStroke() {
 		}
 	}
 	o.annots.add(*a)
+}
+
+// rebakeMosaic bakes the mosaic annotation at i again where it is now, after
+// it was moved: it covers other pixels than the ones it began on.
+func (o *overlay) rebakeMosaic(i int) {
+	if i < 0 || i >= len(o.annots.list) {
+		return
+	}
+	a := &o.annots.list[i]
+	if a.tool != toolMosaic {
+		return
+	}
+	if b := o.bakeMosaic(a); b != nil {
+		a.mosaic = b
+	}
 }
 
 // bakeMosaic renders the region of a mosaic annotation blocky, from the
@@ -1383,11 +1403,14 @@ func (o *overlay) cancel() {
 	}
 }
 
-// resetSelection drops the selection and its annotations.
+// resetSelection drops the selection and its annotations. The undo brings
+// both back: the annotations went with the selection.
 func (o *overlay) resetSelection() {
+	if len(o.annots.list) > 0 {
+		o.annots.change(nil)
+	}
 	o.hasSel = false
 	o.sel = box{}
-	o.annots = annots{}
 	o.cur = nil
 	o.mode = modeIdle
 	o.tool = toolSelect

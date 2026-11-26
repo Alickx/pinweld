@@ -336,11 +336,63 @@ func TestAnnotsLastAt(t *testing.T) {
 
 func TestBadgeNumbers(t *testing.T) {
 	var a annots
-	if n := a.nextNumber(); n != 1 {
-		t.Fatalf("first badge = %d", n)
+	a.add(annot{tool: toolNumber, num: a.nextNumber()})
+	a.add(annot{tool: toolNumber, num: a.nextNumber()})
+	if len(a.list) != 2 || a.list[0].num != 1 || a.list[1].num != 2 {
+		t.Fatalf("badges = %+v", a.list)
 	}
+	// Undoing a badge frees its number: the next one fills the gap instead
+	// of skipping it.
+	a.undo()
 	if n := a.nextNumber(); n != 2 {
-		t.Fatalf("second badge = %d", n)
+		t.Errorf("after undoing the second badge, the next = %d, want 2", n)
+	}
+}
+
+// TestUndoRestoresSelection checks that dropping the annotations with the
+// selection can be undone, and that the selection comes back with them.
+func TestUndoRestoresSelection(t *testing.T) {
+	o := testOverlay(400, 300)
+	o.sel = box{X: 10, Y: 20, W: 100, H: 50}
+	o.hasSel = true
+	o.annots.owner = o.editor
+	o.annots.add(annot{tool: toolRect, from: pt{X: 20, Y: 30}, to: pt{X: 60, Y: 70}})
+	o.resetSelection()
+	if o.hasSel || len(o.annots.list) != 0 {
+		t.Fatalf("reset left the selection %v and %d annotations", o.hasSel, len(o.annots.list))
+	}
+	o.annots.undo()
+	if !o.hasSel || o.sel != (box{X: 10, Y: 20, W: 100, H: 50}) || len(o.annots.list) != 1 {
+		t.Errorf("undo brought back selection %+v (there %v) and %d annotations",
+			o.sel, o.hasSel, len(o.annots.list))
+	}
+}
+
+// TestMosaicRebakesAfterMove checks that a moved mosaic takes its pixels
+// again where it lands, not the ones under where it began.
+func TestMosaicRebakesAfterMove(t *testing.T) {
+	o := testOverlay(400, 300)
+	img := image.NewRGBA(image.Rect(0, 0, 400, 300))
+	for y := 0; y < 300; y++ {
+		for x := 0; x < 400; x++ {
+			img.SetRGBA(x, y, color.RGBA{R: uint8(x), A: 255})
+		}
+	}
+	o.shot = &screen.Shot{
+		Display: screen.Display{Bounds: image.Rect(0, 0, 400, 300), Scale: 1},
+		Image:   img,
+	}
+	a := annot{tool: toolMosaic, from: pt{X: 10, Y: 10}, to: pt{X: 50, Y: 50}}
+	a.mosaic = o.bakeMosaic(&a)
+	if a.mosaic == nil {
+		t.Fatal("the mosaic did not bake")
+	}
+	o.annots.list = []annot{a}
+	before := o.annots.list[0].mosaic
+	o.annots.list[0] = o.annots.list[0].moved(200, 0)
+	o.rebakeMosaic(0)
+	if o.annots.list[0].mosaic == before {
+		t.Error("the mosaic kept the pixels of where it was")
 	}
 }
 
