@@ -166,10 +166,7 @@ func (s *session) anchor() *overlay {
 // pixelSize returns the size of the picture the selection exports, in
 // pixels: the size of its points at the scale of the display it starts on.
 func (s *session) pixelSize() (w, h int) {
-	scale := 1.0
-	if a := s.anchor(); a != nil && a.shot != nil && a.shot.Display.Scale > 0 {
-		scale = a.shot.Display.Scale
-	}
+	scale := s.outputScale()
 	return max(int(round32(s.sel.W, scale)), 1), max(int(round32(s.sel.H, scale)), 1)
 }
 
@@ -387,7 +384,7 @@ func (a *app) showCapture(shots []screen.Shot, wins []screen.Window, err, winsEr
 			a.askPermission()
 			return
 		}
-		a.notifyFailed("截图失败", err.Error())
+		a.notify("截图失败", err.Error())
 		return
 	}
 	s := &session{app: a}
@@ -454,12 +451,12 @@ func (a *app) askPermission() {
 func (a *app) pasteAsPin() {
 	data := mygo.Clipboard.ReadImage()
 	if len(data) == 0 {
-		a.notifyFailed("剪贴板里没有图片", "复制一张图片，或者先截一张图。")
+		a.notify("剪贴板里没有图片", "复制一张图片，或者先截一张图。")
 		return
 	}
 	img, err := png.Decode(bytes.NewReader(data))
 	if err != nil {
-		a.notifyFailed("剪贴板里的图片读不出来", err.Error())
+		a.notify("剪贴板里的图片读不出来", err.Error())
 		return
 	}
 	rgba := toRGBA(img)
@@ -511,11 +508,6 @@ func (a *app) notify(title, body string) {
 			log.Printf("%s: %s", title, body)
 		}
 	}()
-}
-
-// notifyFailed tells the user that something went wrong.
-func (a *app) notifyFailed(title, body string) {
-	a.notify(title, body)
 }
 
 // toRGBA converts an image to RGBA, without copying a picture that already

@@ -184,10 +184,7 @@ func (s *session) pinAndClose() {
 	}
 	// Where the selection was, in screen coordinates.
 	at := image.Pt(int(round(s.sel.X)), int(round(s.sel.Y)))
-	scale := 1.0
-	if a := s.anchor(); a != nil && a.shot != nil && a.shot.Display.Scale > 0 {
-		scale = a.shot.Display.Scale
-	}
+	scale := s.outputScale()
 	a := s.app
 	a.remember(img, scale, "贴图")
 	s.close()

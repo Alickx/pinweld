@@ -310,9 +310,6 @@ func (o *overlay) view(c *ui.Context) {
 		o.tb = o.layoutToolbar()
 	}
 
-	if o.win != nil {
-		o.win.SetTitle("截图")
-	}
 	root := ui.Box(c).Fill().Cursor(ui.CursorNone).HandleInput(o.input).Draw(o.paint).Bind(&o.focus)
 	// The overlay takes the keyboard while it captures; the text being typed
 	// takes it for itself, and commitText gives it back.
