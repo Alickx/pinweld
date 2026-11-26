@@ -376,6 +376,8 @@ func (o *overlay) key(ev ui.InputEvent) bool {
 		}
 		return true
 	case ui.KeyDelete, ui.KeyBackspace:
+		// Delete is the capture's way back: there is no selected annotation
+		// for it to remove, as the tools change the list themselves.
 		if o.hasSel && o.annots.canUndo() {
 			o.annots.undo()
 		}

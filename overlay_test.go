@@ -115,6 +115,13 @@ func TestKeyRoutes(t *testing.T) {
 		t.Errorf("Shift-Command-Z brought back %d annotations, want 1", len(o.annots.list))
 	}
 
+	// Delete undoes, as it does in a capture: nothing is selected for it to
+	// remove.
+	o.key(ui.InputEvent{Key: ui.KeyDelete})
+	if len(o.annots.list) != 0 {
+		t.Errorf("Delete left %d annotations, want the undo it stands for", len(o.annots.list))
+	}
+
 	o.key(ui.InputEvent{Key: ui.KeyA, Mods: ui.Cmd})
 	if got, want := o.sel, o.viewArea(); got != want || !o.hasSel {
 		t.Errorf("Command-A selected %+v (there %v), want %+v", got, o.hasSel, want)
