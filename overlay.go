@@ -207,7 +207,7 @@ func (o *overlay) measure() {
 	o.trackWindow()
 	// A selection with one of everything, to look at while the app is built:
 	// SNIPASTE_DEMO=1 SNIPASTE_CAPTURE_ON_START=1 go run .
-	if os.Getenv("SNIPASTE_DEMO") != "" {
+	if mygo.IsDev() && os.Getenv("SNIPASTE_DEMO") != "" {
 		o.demo()
 	}
 }

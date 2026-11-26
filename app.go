@@ -212,12 +212,15 @@ func run() error {
 		a.setupTray()
 		a.setupShortcuts()
 		// A capture right away makes the app easy to look at while it is
-		// built: SNIPASTE_CAPTURE_ON_START=1 go run .
-		if os.Getenv("SNIPASTE_CAPTURE_ON_START") != "" {
-			time.AfterFunc(800*time.Millisecond, func() { mygo.RunOnMain(a.capture) })
-		}
-		if os.Getenv("SNIPASTE_HISTORY_ON_START") != "" {
-			a.openHistory()
+		// built: SNIPASTE_CAPTURE_ON_START=1 go run ., in a development build
+		// only, so that a packaged app starts on the user's terms.
+		if mygo.IsDev() {
+			if os.Getenv("SNIPASTE_CAPTURE_ON_START") != "" {
+				time.AfterFunc(800*time.Millisecond, func() { mygo.RunOnMain(a.capture) })
+			}
+			if os.Getenv("SNIPASTE_HISTORY_ON_START") != "" {
+				a.openHistory()
+			}
 		}
 	})
 	return mygo.App.Run()
