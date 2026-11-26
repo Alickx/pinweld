@@ -427,3 +427,68 @@ func opacity(faded bool, v float32) float32 {
 
 // sameItem reports whether two toolbar items are the same button.
 func sameItem(a, b tbItem) bool { return a.action == b.action && a.b == b.b }
+
+// toolbarInput handles clicks on the toolbar.
+func (o *overlay) toolbarInput(ev ui.InputEvent) bool {
+	switch ev.Kind {
+	case ui.InputPointerMove:
+		o.ptr, o.ptrKnown = pt{X: ev.X + o.tb.panel.X, Y: ev.Y + o.tb.panel.Y}, true
+		o.tb.hover = -1
+		for i, it := range o.tb.items {
+			if it.b.inset(-1).contains(o.ptr) {
+				o.tb.hover = i
+				break
+			}
+		}
+		return true
+	case ui.InputPointerDown:
+		item, ok := o.tb.itemAt(pt{X: ev.X + o.tb.panel.X, Y: ev.Y + o.tb.panel.Y})
+		if ok && item.enabled {
+			o.act(item)
+		}
+		return true
+	case ui.InputPointerUp:
+		return true
+	}
+	return false
+}
+
+// act runs a toolbar button.
+func (o *overlay) act(it tbItem) {
+	if !it.enabled {
+		return
+	}
+	switch it.action {
+	case actTool:
+		o.tool = it.tool
+		if it.tool != toolEraser && it.tool != toolSelect {
+			o.flash(it.tool.label() + "：在选区内拖动")
+		}
+	case actColor:
+		o.color = it.swatch
+	case actWidth:
+		o.width = it.width
+	case actFont:
+		o.fontSize = it.size
+	case actMosaic:
+		o.block = int(it.size)
+	case actCorner:
+		o.corner = it.size
+	case actSnap:
+		o.snap = !o.snap
+	case actUndo:
+		o.annots.undo()
+	case actRedo:
+		o.annots.redo()
+	case actCopy:
+		o.copyAndClose()
+	case actSave:
+		o.saveAndClose()
+	case actPin:
+		o.pinAndClose()
+	case actRecognize:
+		o.recognize()
+	case actClose:
+		o.cancel()
+	}
+}
