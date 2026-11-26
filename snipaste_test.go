@@ -251,6 +251,21 @@ func TestAnnotHit(t *testing.T) {
 	}
 }
 
+// TestAnnotKindsCoverTools checks that every tool that draws has a kind in
+// the table: a tool added without one would take no room, never be found,
+// and draw nothing.
+func TestAnnotKindsCoverTools(t *testing.T) {
+	for _, tool := range toolRow {
+		if tool == toolSelect || tool == toolEraser {
+			continue // they draw no annotations
+		}
+		k := annotKinds[tool]
+		if k.localBounds == nil || k.hit == nil || k.paint == nil {
+			t.Errorf("%v has no annotation behaviour", tool)
+		}
+	}
+}
+
 // TestAnnotTurned checks that an annotation turned by a quarter is taken
 // where it shows, and not where it was drawn.
 func TestAnnotTurned(t *testing.T) {

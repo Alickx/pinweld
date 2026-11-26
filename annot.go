@@ -77,27 +77,45 @@ type annot struct {
 	radius float32
 }
 
+// annotKind is what annotations of one tool do: the room they take, whether
+// the pointer is on them, and how they are drawn. localBounds gets the pad
+// the stroke needs; hit gets how near the pointer counts as on; paint gets
+// the origin of the view, in display points.
+type annotKind struct {
+	localBounds func(a annot, pad float32) box
+	hit         func(a annot, p pt, reach float32) bool
+	paint       func(a annot, p *ui.Painter, ox, oy float32)
+}
+
+// annotKinds is the behaviour of each tool, by its number: one place for the
+// room a tool's annotations take, what the pointer finds on them, and how
+// they are drawn.
+var annotKinds = [toolEraser + 1]annotKind{
+	toolRect:    {localBounds: boxBounds, hit: hitRectFrame, paint: paintRect},
+	toolEllipse: {localBounds: boxBounds, hit: hitEllipse, paint: paintEllipse},
+	toolArrow:   {localBounds: boxBounds, hit: hitArrow, paint: paintArrow},
+	toolPen:     {localBounds: pointsBounds, hit: hitStroke, paint: paintPen},
+	toolMarker:  {localBounds: pointsBounds, hit: hitStroke, paint: paintMarker},
+	toolText:    {localBounds: textBounds, hit: hitText, paint: paintText},
+	toolMosaic:  {localBounds: boxBounds, hit: hitMosaic, paint: paintMosaic},
+	toolNumber:  {localBounds: badgeBounds, hit: hitBadge, paint: paintNumber},
+}
+
+// kind returns what the annotation's tool does. A tool without annotations
+// takes the room of a plain box, which nothing finds and nothing draws.
+func (a annot) kind() annotKind {
+	if int(a.tool) >= 0 && int(a.tool) < len(annotKinds) {
+		if k := annotKinds[a.tool]; k.paint != nil {
+			return k
+		}
+	}
+	return annotKind{localBounds: boxBounds, hit: noHit, paint: noPaint}
+}
+
 // localBounds returns the box an annotation covers before it is turned,
 // with room for its stroke.
 func (a annot) localBounds() box {
-	pad := a.width/2 + 2
-	switch a.tool {
-	case toolPen, toolMarker:
-		return pointsBox(a.pts).grow(pad)
-	case toolNumber:
-		c := a.from
-		r := badgeRadius(a.width)
-		return box{X: c.X - r - pad, Y: c.Y - r - pad, W: 2 * (r + pad), H: 2 * (r + pad)}
-	case toolText:
-		lines := strings.Split(a.text, "\n")
-		w := float32(0)
-		for _, l := range lines {
-			w = max(w, textWidth(l, a.fontSize))
-		}
-		return box{X: a.from.X - pad, Y: a.from.Y - pad, W: w + 2*pad, H: float32(len(lines))*a.fontSize*1.35 + 2*pad}
-	}
-	b := boxBetween(a.from, a.to)
-	return box{X: b.X - pad, Y: b.Y - pad, W: b.W + 2*pad, H: b.H + 2*pad}
+	return a.kind().localBounds(a, a.width/2+2)
 }
 
 // bounds returns the box an annotation covers, turned as it is drawn.
@@ -120,48 +138,7 @@ func (a annot) hit(p pt) bool {
 		p = rotated(p, a.center(), -a.rot)
 	}
 	reach := max(a.width, 4) + 6
-	switch a.tool {
-	case toolRect:
-		// The frame alone: the part it encloses belongs to what it shows,
-		// which is what a drag there moves.
-		b := boxBetween(a.from, a.to)
-		if !b.inset(-reach).contains(p) {
-			return false
-		}
-		nearX := abs(p.X-b.X) <= reach || abs(p.X-b.maxX()) <= reach
-		nearY := abs(p.Y-b.Y) <= reach || abs(p.Y-b.maxY()) <= reach
-		return nearX || nearY
-	case toolEllipse:
-		b := boxBetween(a.from, a.to)
-		if !b.inset(-reach).contains(p) {
-			return false
-		}
-		rx, ry := b.W/2, b.H/2
-		if rx < 1 || ry < 1 {
-			return true
-		}
-		nx := float64((p.X - b.center().X) / rx)
-		ny := float64((p.Y - b.center().Y) / ry)
-		// How far the point lies from the curve, in points.
-		d := abs(float32(math.Sqrt(nx*nx+ny*ny))-1) * min(rx, ry)
-		return d <= reach
-	case toolMosaic:
-		return boxBetween(a.from, a.to).inset(-2).contains(p)
-	case toolArrow:
-		return distToSegment(p, a.from, a.to) <= reach
-	case toolPen, toolMarker:
-		for i := 1; i < len(a.pts); i++ {
-			if distToSegment(p, a.pts[i-1], a.pts[i]) <= reach {
-				return true
-			}
-		}
-		return false
-	case toolNumber:
-		return a.localBounds().contains(p)
-	case toolText:
-		return a.localBounds().contains(p)
-	}
-	return false
+	return a.kind().hit(a, p, reach)
 }
 
 // moved returns the annotation shifted by (dx, dy) points.
@@ -195,45 +172,160 @@ func (a annot) paint(p *ui.Painter, ox, oy float32) {
 
 // paintShape draws the annotation as it is before it is turned.
 func (a annot) paintShape(p *ui.Painter, ox, oy float32) {
+	a.kind().paint(a, p, ox, oy)
+}
+
+// The room each kind of annotation takes.
+
+// boxBounds is the room a box-shaped annotation takes, with its stroke's pad.
+func boxBounds(a annot, pad float32) box {
+	b := boxBetween(a.from, a.to)
+	return box{X: b.X - pad, Y: b.Y - pad, W: b.W + 2*pad, H: b.H + 2*pad}
+}
+
+// pointsBounds is the room a stroke takes, with its stroke's pad.
+func pointsBounds(a annot, pad float32) box { return pointsBox(a.pts).grow(pad) }
+
+// badgeBounds is the room a badge takes, its circle and its stroke's pad.
+func badgeBounds(a annot, pad float32) box {
+	c := a.from
+	r := badgeRadius(a.width)
+	return box{X: c.X - r - pad, Y: c.Y - r - pad, W: 2 * (r + pad), H: 2 * (r + pad)}
+}
+
+// textBounds is the room a text takes, its lines and its stroke's pad.
+func textBounds(a annot, pad float32) box {
+	lines := strings.Split(a.text, "\n")
+	w := float32(0)
+	for _, l := range lines {
+		w = max(w, textWidth(l, a.fontSize))
+	}
+	return box{X: a.from.X - pad, Y: a.from.Y - pad, W: w + 2*pad, H: float32(len(lines))*a.fontSize*1.35 + 2*pad}
+}
+
+// What the pointer finds on each kind of annotation.
+
+func noHit(a annot, p pt, reach float32) bool { return false }
+
+// hitText and hitBadge find the whole of what the text and the badge take,
+// the room localBounds gives them.
+
+func hitText(a annot, p pt, reach float32) bool {
+	return textBounds(a, a.width/2+2).contains(p)
+}
+
+func hitBadge(a annot, p pt, reach float32) bool {
+	return badgeBounds(a, a.width/2+2).contains(p)
+}
+
+// hitRectFrame finds the frame of a rectangle alone: the part it encloses
+// belongs to what it shows, which is what a drag there moves.
+func hitRectFrame(a annot, p pt, reach float32) bool {
+	b := boxBetween(a.from, a.to)
+	if !b.inset(-reach).contains(p) {
+		return false
+	}
+	nearX := abs(p.X-b.X) <= reach || abs(p.X-b.maxX()) <= reach
+	nearY := abs(p.Y-b.Y) <= reach || abs(p.Y-b.maxY()) <= reach
+	return nearX || nearY
+}
+
+func hitEllipse(a annot, p pt, reach float32) bool {
+	b := boxBetween(a.from, a.to)
+	if !b.inset(-reach).contains(p) {
+		return false
+	}
+	rx, ry := b.W/2, b.H/2
+	if rx < 1 || ry < 1 {
+		return true
+	}
+	nx := float64((p.X - b.center().X) / rx)
+	ny := float64((p.Y - b.center().Y) / ry)
+	// How far the point lies from the curve, in points.
+	d := abs(float32(math.Sqrt(nx*nx+ny*ny))-1) * min(rx, ry)
+	return d <= reach
+}
+
+func hitMosaic(a annot, p pt, reach float32) bool {
+	return boxBetween(a.from, a.to).inset(-2).contains(p)
+}
+
+func hitArrow(a annot, p pt, reach float32) bool {
+	return distToSegment(p, a.from, a.to) <= reach
+}
+
+func hitStroke(a annot, p pt, reach float32) bool {
+	for i := 1; i < len(a.pts); i++ {
+		if distToSegment(p, a.pts[i-1], a.pts[i]) <= reach {
+			return true
+		}
+	}
+	return false
+}
+
+// How each kind of annotation is drawn.
+
+func noPaint(a annot, p *ui.Painter, ox, oy float32) {}
+
+func paintRect(a annot, p *ui.Painter, ox, oy float32) {
 	x1, y1 := a.from.X-ox, a.from.Y-oy
 	x2, y2 := a.to.X-ox, a.to.Y-oy
-	switch a.tool {
-	case toolRect:
-		p.Stroke(ui.Rect{X: min(x1, x2), Y: min(y1, y2), W: abs(x2 - x1), H: abs(y2 - y1)}, a.color, a.radius, a.width)
-	case toolEllipse:
-		b := boxBetween(pt{X: x1, Y: y1}, pt{X: x2, Y: y2})
-		p.StrokePath(ellipsePath(b), a.width, a.color)
-	case toolArrow:
-		size := max(11+a.width*1.6, 12)
-		left, right, base := arrowHead(pt{X: x1, Y: y1}, pt{X: x2, Y: y2}, size)
-		p.StrokePolyline([][2]float32{{x1, y1}, {base.X, base.Y}}, a.width, a.color)
-		head := &ui.Path{}
-		head.MoveTo(x2, y2).LineTo(left.X, left.Y).LineTo(right.X, right.Y).Close()
-		p.FillPath(head, a.color)
-	case toolPen:
-		p.StrokePolyline(points2(a.pts, ox, oy), a.width, a.color)
-	case toolMarker:
-		p.StrokePolyline(points2(a.pts, ox, oy), a.width*4, a.color.Alpha(0.35))
-	case toolText:
-		thin := ui.RGBA(0, 0, 0, 0.35)
-		for i, line := range strings.Split(a.text, "\n") {
-			y := y1 + float32(i)*a.fontSize*1.35
-			p.Text(x1+1, y+1, line, a.fontSize, thin)
-			p.Text(x1, y, line, a.fontSize, a.color)
-		}
-	case toolMosaic:
-		if a.mosaic == nil {
-			return
-		}
-		b := boxBetween(pt{X: x1, Y: y1}, pt{X: x2, Y: y2})
-		p.ImageRegion(a.mosaic, ui.Rect{}, b.rect(), ui.ImageOptions{})
-	case toolNumber:
-		r := badgeRadius(a.width)
-		p.Fill(ui.Rect{X: x1 - r, Y: y1 - r, W: 2 * r, H: 2 * r}, a.color, r)
-		label := fmt.Sprint(a.num)
-		tw, th := p.MeasureText(0, ui.Span{Text: label, Size: r * 1.15, Weight: 600, Color: ui.RGBA(255, 255, 255, 1)})
-		p.Text(x1-tw/2, y1-th/2, label, r*1.15, ui.RGBA(255, 255, 255, 1))
+	p.Stroke(ui.Rect{X: min(x1, x2), Y: min(y1, y2), W: abs(x2 - x1), H: abs(y2 - y1)}, a.color, a.radius, a.width)
+}
+
+func paintEllipse(a annot, p *ui.Painter, ox, oy float32) {
+	x1, y1 := a.from.X-ox, a.from.Y-oy
+	x2, y2 := a.to.X-ox, a.to.Y-oy
+	b := boxBetween(pt{X: x1, Y: y1}, pt{X: x2, Y: y2})
+	p.StrokePath(ellipsePath(b), a.width, a.color)
+}
+
+func paintArrow(a annot, p *ui.Painter, ox, oy float32) {
+	x1, y1 := a.from.X-ox, a.from.Y-oy
+	x2, y2 := a.to.X-ox, a.to.Y-oy
+	size := max(11+a.width*1.6, 12)
+	left, right, base := arrowHead(pt{X: x1, Y: y1}, pt{X: x2, Y: y2}, size)
+	p.StrokePolyline([][2]float32{{x1, y1}, {base.X, base.Y}}, a.width, a.color)
+	head := &ui.Path{}
+	head.MoveTo(x2, y2).LineTo(left.X, left.Y).LineTo(right.X, right.Y).Close()
+	p.FillPath(head, a.color)
+}
+
+func paintPen(a annot, p *ui.Painter, ox, oy float32) {
+	p.StrokePolyline(points2(a.pts, ox, oy), a.width, a.color)
+}
+
+func paintMarker(a annot, p *ui.Painter, ox, oy float32) {
+	p.StrokePolyline(points2(a.pts, ox, oy), a.width*4, a.color.Alpha(0.35))
+}
+
+func paintText(a annot, p *ui.Painter, ox, oy float32) {
+	x1, y1 := a.from.X-ox, a.from.Y-oy
+	thin := ui.RGBA(0, 0, 0, 0.35)
+	for i, line := range strings.Split(a.text, "\n") {
+		y := y1 + float32(i)*a.fontSize*1.35
+		p.Text(x1+1, y+1, line, a.fontSize, thin)
+		p.Text(x1, y, line, a.fontSize, a.color)
 	}
+}
+
+func paintMosaic(a annot, p *ui.Painter, ox, oy float32) {
+	if a.mosaic == nil {
+		return
+	}
+	x1, y1 := a.from.X-ox, a.from.Y-oy
+	x2, y2 := a.to.X-ox, a.to.Y-oy
+	b := boxBetween(pt{X: x1, Y: y1}, pt{X: x2, Y: y2})
+	p.ImageRegion(a.mosaic, ui.Rect{}, b.rect(), ui.ImageOptions{})
+}
+
+func paintNumber(a annot, p *ui.Painter, ox, oy float32) {
+	x1, y1 := a.from.X-ox, a.from.Y-oy
+	r := badgeRadius(a.width)
+	p.Fill(ui.Rect{X: x1 - r, Y: y1 - r, W: 2 * r, H: 2 * r}, a.color, r)
+	label := fmt.Sprint(a.num)
+	tw, th := p.MeasureText(0, ui.Span{Text: label, Size: r * 1.15, Weight: 600, Color: ui.RGBA(255, 255, 255, 1)})
+	p.Text(x1-tw/2, y1-th/2, label, r*1.15, ui.RGBA(255, 255, 255, 1))
 }
 
 // points2 converts stroke points to the painter's coordinates.
