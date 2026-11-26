@@ -1,0 +1,166 @@
+package history
+
+import (
+	"bytes"
+	"errors"
+	"image"
+	"image/color"
+	"image/png"
+	"os"
+	"path/filepath"
+	"sync"
+	"testing"
+)
+
+func picture() *image.RGBA {
+	img := image.NewRGBA(image.Rect(0, 0, 600, 400))
+	for y := 0; y < 400; y++ {
+		for x := 0; x < 600; x++ {
+			img.SetRGBA(x, y, color.RGBA{R: uint8(x), G: uint8(y), B: 73, A: 255})
+		}
+	}
+	return img
+}
+
+func TestHistoryRoundTripAndRestart(t *testing.T) {
+	dir := t.TempDir()
+	s := New(dir)
+	img := picture()
+	e, err := s.Add(img, 2, "贴图", DefaultLimit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A new Store reads exactly the same pixels and display scale after restart.
+	s = New(dir)
+	data, got, err := s.Read(e.ID)
+	if err != nil || !got.CreatedAt.Equal(e.CreatedAt) {
+		t.Fatalf("read = %+v, %v", got, err)
+	}
+	got.CreatedAt = e.CreatedAt
+	if got != e {
+		t.Fatalf("metadata = %+v, want %+v", got, e)
+	}
+	decoded, err := png.Decode(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if decoded.Bounds() != img.Bounds() {
+		t.Fatalf("size = %v", decoded.Bounds())
+	}
+	for _, p := range []image.Point{{0, 0}, {599, 399}, {321, 201}} {
+		if decoded.At(p.X, p.Y) != img.At(p.X, p.Y) {
+			t.Errorf("pixel at %v changed", p)
+		}
+	}
+	entries, thumbs, err := s.Snapshot()
+	if err != nil || len(entries) != 1 || len(thumbs) != 1 {
+		t.Fatalf("snapshot: %d entries, %d thumbs, %v", len(entries), len(thumbs), err)
+	}
+	if b := thumbs[e.ID].Bounds(); b.Dx() != 225 || b.Dy() != 150 {
+		t.Errorf("thumbnail = %v, want 225 x 150", b)
+	}
+	for _, path := range []string{s.path(e.ID, false), s.path(e.ID, true), filepath.Join(dir, "index.json")} {
+		info, err := os.Stat(path)
+		if err != nil || info.Mode().Perm() != 0o600 {
+			t.Errorf("private file %s: %v", path, err)
+		}
+	}
+}
+
+func TestHistoryRetentionDeleteAndClear(t *testing.T) {
+	s := New(t.TempDir())
+	img := picture()
+	var saved []Entry
+	for range 4 {
+		e, err := s.Add(img, 1, "复制", 3)
+		if err != nil {
+			t.Fatal(err)
+		}
+		saved = append(saved, e)
+	}
+	entries, _ := s.List()
+	if len(entries) != 3 || entries[0].ID != saved[3].ID || entries[2].ID != saved[1].ID {
+		t.Fatalf("retention order = %+v", entries)
+	}
+	if _, err := os.Stat(s.path(saved[0].ID, false)); !errors.Is(err, os.ErrNotExist) {
+		t.Error("evicted image is still on disk")
+	}
+	if err := s.Trim(1); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Delete(saved[3].ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.Read(saved[3].ID); !errors.Is(err, os.ErrNotExist) {
+		t.Error("deleted image is readable")
+	}
+	if _, err := s.Add(img, 1, "复制", 0); err != nil {
+		t.Fatal(err)
+	}
+	entries, _ = s.List()
+	if len(entries) != 0 {
+		t.Error("disabled history recorded an image")
+	}
+	if _, err := s.Add(img, 1, "保存", 20); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Clear(); err != nil {
+		t.Fatal(err)
+	}
+	files, _ := os.ReadDir(s.dir)
+	if len(files) != 1 || files[0].Name() != "index.json" {
+		t.Errorf("clear left image files: %v", files)
+	}
+}
+
+func TestHistoryByteLimit(t *testing.T) {
+	// Independent sizes make a full image plus thumbnail count toward the cap.
+	entries := []Entry{{Bytes: 100 << 20}, {Bytes: 100 << 20}, {Bytes: 57 << 20}}
+	keep, removed := retained(entries, 500)
+	if len(keep) != 2 || len(removed) != 1 {
+		t.Fatalf("256 MiB cap kept %d, removed %d", len(keep), len(removed))
+	}
+	entries[2].Bytes = 56 << 20
+	keep, removed = retained(entries, 500)
+	if len(keep) != 3 || len(removed) != 0 {
+		t.Fatal("exactly 256 MiB should fit")
+	}
+}
+
+func TestHistoryCorruptIndexIsPreserved(t *testing.T) {
+	for _, data := range []string{`{"version":`, `{"version":2}`, `{"version":1,"entries":[{"id":"../../outside","width":1,"height":1,"scale":1,"bytes":10}]}`} {
+		s := New(t.TempDir())
+		path := filepath.Join(s.dir, "index.json")
+		if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.Add(picture(), 1, "复制", 100); err == nil {
+			t.Error("corrupt index was overwritten")
+		}
+		if err := s.Clear(); err == nil {
+			t.Error("clear accepted a corrupt index")
+		}
+		actual, _ := os.ReadFile(path)
+		if string(actual) != data {
+			t.Error("corrupt index was changed")
+		}
+	}
+}
+
+func TestHistoryConcurrentCaptures(t *testing.T) {
+	s := New(t.TempDir())
+	img := picture()
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			if _, err := s.Add(img, 2, "复制", 20); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	entries, err := s.List()
+	if err != nil || len(entries) != 8 {
+		t.Fatalf("concurrent captures: %d, %v", len(entries), err)
+	}
+}

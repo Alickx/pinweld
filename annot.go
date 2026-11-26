@@ -1,0 +1,355 @@
+package main
+
+import (
+	"fmt"
+	"image"
+	"math"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// tool is what the pointer draws in the selection.
+type tool int
+
+const (
+	// toolSelect moves the selection and its handles instead of drawing.
+	toolSelect tool = iota
+	toolRect
+	toolEllipse
+	toolArrow
+	toolPen
+	toolMarker
+	toolText
+	toolMosaic
+	toolNumber
+	toolEraser
+)
+
+// drawable reports whether a tool draws annotations, which need the
+// selection and show its options.
+func (t tool) drawable() bool { return t != toolSelect && t != toolEraser }
+
+// label names a tool for tooltips and assistive technology.
+func (t tool) label() string {
+	switch t {
+	case toolRect:
+		return "矩形"
+	case toolEllipse:
+		return "椭圆"
+	case toolArrow:
+		return "箭头"
+	case toolPen:
+		return "画笔"
+	case toolMarker:
+		return "记号笔"
+	case toolText:
+		return "文字"
+	case toolMosaic:
+		return "马赛克"
+	case toolNumber:
+		return "序号"
+	case toolEraser:
+		return "橡皮擦"
+	}
+	return "选择"
+}
+
+// annot is one annotation, in the display's points.
+type annot struct {
+	tool  tool
+	color ui.Color
+	width float32
+	from  pt
+	to    pt
+	// pts are the points of a pen or marker stroke.
+	pts []pt
+	// text, its size and its room of a text annotation.
+	text     string
+	fontSize float32
+	// num is the number of a badge, from 1.
+	num int
+	// mosaic is the baked picture of a mosaic region, drawn in its box.
+	mosaic *ui.Bitmap
+	// rot is the angle the annotation is turned by, in degrees around its
+	// center; radius rounds the corners of a rectangle.
+	rot    float32
+	radius float32
+}
+
+// localBounds returns the box an annotation covers before it is turned,
+// with room for its stroke.
+func (a annot) localBounds() box {
+	pad := a.width/2 + 2
+	switch a.tool {
+	case toolPen, toolMarker:
+		return pointsBox(a.pts).grow(pad)
+	case toolNumber:
+		c := a.from
+		r := badgeRadius(a.width)
+		return box{X: c.X - r - pad, Y: c.Y - r - pad, W: 2 * (r + pad), H: 2 * (r + pad)}
+	case toolText:
+		lines := strings.Split(a.text, "\n")
+		w := float32(0)
+		for _, l := range lines {
+			w = max(w, textWidth(l, a.fontSize))
+		}
+		return box{X: a.from.X - pad, Y: a.from.Y - pad, W: w + 2*pad, H: float32(len(lines))*a.fontSize*1.35 + 2*pad}
+	}
+	b := boxBetween(a.from, a.to)
+	return box{X: b.X - pad, Y: b.Y - pad, W: b.W + 2*pad, H: b.H + 2*pad}
+}
+
+// bounds returns the box an annotation covers, turned as it is drawn.
+func (a annot) bounds() box {
+	b := a.localBounds()
+	if a.rot == 0 {
+		return b
+	}
+	return rotatedBox(b, b.center(), a.rot)
+}
+
+// center is the point an annotation turns around: the middle of what it
+// covers before it is turned.
+func (a annot) center() pt { return a.localBounds().center() }
+
+// hit reports whether p is on the annotation, within reach of the pointer.
+func (a annot) hit(p pt) bool {
+	if a.rot != 0 {
+		// Look for the point where the annotation keeps it, turned back.
+		p = rotated(p, a.center(), -a.rot)
+	}
+	reach := max(a.width, 4) + 6
+	switch a.tool {
+	case toolRect:
+		// The frame alone: the part it encloses belongs to what it shows,
+		// which is what a drag there moves.
+		b := boxBetween(a.from, a.to)
+		if !b.inset(-reach).contains(p) {
+			return false
+		}
+		nearX := abs(p.X-b.X) <= reach || abs(p.X-b.maxX()) <= reach
+		nearY := abs(p.Y-b.Y) <= reach || abs(p.Y-b.maxY()) <= reach
+		return nearX || nearY
+	case toolEllipse:
+		b := boxBetween(a.from, a.to)
+		if !b.inset(-reach).contains(p) {
+			return false
+		}
+		rx, ry := b.W/2, b.H/2
+		if rx < 1 || ry < 1 {
+			return true
+		}
+		nx := float64((p.X - b.center().X) / rx)
+		ny := float64((p.Y - b.center().Y) / ry)
+		// How far the point lies from the curve, in points.
+		d := abs(float32(math.Sqrt(nx*nx+ny*ny))-1) * min(rx, ry)
+		return d <= reach
+	case toolMosaic:
+		return boxBetween(a.from, a.to).inset(-2).contains(p)
+	case toolArrow:
+		return distToSegment(p, a.from, a.to) <= reach
+	case toolPen, toolMarker:
+		for i := 1; i < len(a.pts); i++ {
+			if distToSegment(p, a.pts[i-1], a.pts[i]) <= reach {
+				return true
+			}
+		}
+		return false
+	case toolNumber:
+		return a.localBounds().contains(p)
+	case toolText:
+		return a.localBounds().contains(p)
+	}
+	return false
+}
+
+// moved returns the annotation shifted by (dx, dy) points.
+func (a annot) moved(dx, dy float32) annot {
+	a.from = pt{X: a.from.X + dx, Y: a.from.Y + dy}
+	a.to = pt{X: a.to.X + dx, Y: a.to.Y + dy}
+	if len(a.pts) > 0 {
+		pts := make([]pt, len(a.pts))
+		for i, p := range a.pts {
+			pts[i] = pt{X: p.X + dx, Y: p.Y + dy}
+		}
+		a.pts = pts
+	}
+	return a
+}
+
+// badgeRadius is the radius of a number badge of the given stroke width.
+func badgeRadius(width float32) float32 { return 9 + width }
+
+// paint draws an annotation with the painter of the view, whose origin,
+// (ox, oy) in display points, is its top-left corner.
+func (a annot) paint(p *ui.Painter, ox, oy float32) {
+	if a.rot == 0 {
+		a.paintShape(p, ox, oy)
+		return
+	}
+	// Turn the drawing around its center, where the window shows it.
+	c := a.center()
+	p.Transform(ui.Rotation(a.rot), c.X-ox, c.Y-oy, func() { a.paintShape(p, ox, oy) })
+}
+
+// paintShape draws the annotation as it is before it is turned.
+func (a annot) paintShape(p *ui.Painter, ox, oy float32) {
+	x1, y1 := a.from.X-ox, a.from.Y-oy
+	x2, y2 := a.to.X-ox, a.to.Y-oy
+	switch a.tool {
+	case toolRect:
+		p.Stroke(ui.Rect{X: min(x1, x2), Y: min(y1, y2), W: abs(x2 - x1), H: abs(y2 - y1)}, a.color, a.radius, a.width)
+	case toolEllipse:
+		b := boxBetween(pt{X: x1, Y: y1}, pt{X: x2, Y: y2})
+		p.StrokePath(ellipsePath(b), a.width, a.color)
+	case toolArrow:
+		size := max(11+a.width*1.6, 12)
+		left, right, base := arrowHead(pt{X: x1, Y: y1}, pt{X: x2, Y: y2}, size)
+		p.StrokePolyline([][2]float32{{x1, y1}, {base.X, base.Y}}, a.width, a.color)
+		head := &ui.Path{}
+		head.MoveTo(x2, y2).LineTo(left.X, left.Y).LineTo(right.X, right.Y).Close()
+		p.FillPath(head, a.color)
+	case toolPen:
+		p.StrokePolyline(points2(a.pts, ox, oy), a.width, a.color)
+	case toolMarker:
+		p.StrokePolyline(points2(a.pts, ox, oy), a.width*4, a.color.Alpha(0.35))
+	case toolText:
+		thin := ui.RGBA(0, 0, 0, 0.35)
+		for i, line := range strings.Split(a.text, "\n") {
+			y := y1 + float32(i)*a.fontSize*1.35
+			p.Text(x1+1, y+1, line, a.fontSize, thin)
+			p.Text(x1, y, line, a.fontSize, a.color)
+		}
+	case toolMosaic:
+		if a.mosaic == nil {
+			return
+		}
+		b := boxBetween(pt{X: x1, Y: y1}, pt{X: x2, Y: y2})
+		p.ImageRegion(a.mosaic, ui.Rect{}, b.rect(), ui.ImageOptions{})
+	case toolNumber:
+		r := badgeRadius(a.width)
+		p.Fill(ui.Rect{X: x1 - r, Y: y1 - r, W: 2 * r, H: 2 * r}, a.color, r)
+		label := fmt.Sprint(a.num)
+		tw, th := p.MeasureText(0, ui.Span{Text: label, Size: r * 1.15, Weight: 600, Color: ui.RGBA(255, 255, 255, 1)})
+		p.Text(x1-tw/2, y1-th/2, label, r*1.15, ui.RGBA(255, 255, 255, 1))
+	}
+}
+
+// points2 converts stroke points to the painter's coordinates.
+func points2(pts []pt, ox, oy float32) [][2]float32 {
+	out := make([][2]float32, len(pts))
+	for i, p := range pts {
+		out[i] = [2]float32{p.X - ox, p.Y - oy}
+	}
+	return out
+}
+
+// paintAnnots draws annotations with the painter of a view whose origin is
+// (ox, oy) in display points.
+func paintAnnots(p *ui.Painter, list []annot, ox, oy float32) {
+	for _, a := range list {
+		a.paint(p, ox, oy)
+	}
+}
+
+// annots is the list of annotations of a capture, with its undos: a
+// snapshot of the list before each change.
+type annots struct {
+	list   []annot
+	past   [][]annot
+	future [][]annot
+	nums   int
+}
+
+// change replaces the list, keeping the change for undo.
+func (a *annots) change(next []annot) {
+	a.past = append(a.past, a.list)
+	a.list = next
+	a.future = a.future[:0]
+}
+
+// begin records the annotations as they are, before a drag that changes one
+// of them in place.
+func (a *annots) begin() {
+	a.past = append(a.past, append([]annot(nil), a.list...))
+	a.future = a.future[:0]
+}
+
+// add appends an annotation.
+func (a *annots) add(x annot) { a.change(append(a.list[:len(a.list):len(a.list)], x)) }
+
+// removeAt drops the annotation at i.
+func (a *annots) removeAt(i int) {
+	next := make([]annot, 0, len(a.list)-1)
+	next = append(next, a.list[:i]...)
+	next = append(next, a.list[i+1:]...)
+	a.change(next)
+}
+
+func (a *annots) canUndo() bool { return len(a.past) > 0 }
+func (a *annots) canRedo() bool { return len(a.future) > 0 }
+
+func (a *annots) undo() {
+	if len(a.past) == 0 {
+		return
+	}
+	a.future = append(a.future, a.list)
+	a.list = a.past[len(a.past)-1]
+	a.past = a.past[:len(a.past)-1]
+}
+
+func (a *annots) redo() {
+	if len(a.future) == 0 {
+		return
+	}
+	a.past = append(a.past, a.list)
+	a.list = a.future[len(a.future)-1]
+	a.future = a.future[:len(a.future)-1]
+}
+
+// nextNumber returns the number of the next badge.
+func (a *annots) nextNumber() int {
+	a.nums++
+	return a.nums
+}
+
+// lastAt returns the topmost annotation at p.
+func (a *annots) lastAt(p pt) int {
+	for i := len(a.list) - 1; i >= 0; i-- {
+		if a.list[i].hit(p) {
+			return i
+		}
+	}
+	return -1
+}
+
+// pixelate returns a blocky version of the part of img inside r, to cover a
+// mosaic region: the part is shrunk to a few pixels and shown again as
+// large, which is what the eye reads as mosaic.
+func pixelate(img *image.RGBA, r image.Rectangle, block int) *ui.Bitmap {
+	r = r.Intersect(img.Bounds())
+	if r.Dx() <= 0 || r.Dy() <= 0 {
+		return nil
+	}
+	block = max(block, 2)
+	rw := max(r.Dx()/block, 1)
+	rh := max(r.Dy()/block, 1)
+	small := image.NewRGBA(image.Rect(0, 0, rw, rh))
+	for y := 0; y < rh; y++ {
+		sy := r.Min.Y + y*r.Dy()/rh
+		for x := 0; x < rw; x++ {
+			sx := r.Min.X + x*r.Dx()/rw
+			copy(small.Pix[small.PixOffset(x, y):], img.Pix[img.PixOffset(sx, sy):][:4])
+		}
+	}
+	return ui.NewBitmap(small).Pixelated()
+}
+
+// abs is the absolute value of a float32.
+func abs(v float32) float32 {
+	if v < 0 {
+		return -v
+	}
+	return v
+}

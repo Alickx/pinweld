@@ -1,0 +1,11 @@
+{
+  "name": "Snipaste",
+  "identifier": "dev.snipaste.mygo",
+  "version": "0.1.0",
+  "out": "build",
+  "macos": {
+    "infoPlist": {
+      "NSHumanReadableCopyright": "MIT"
+    }
+  }
+}
