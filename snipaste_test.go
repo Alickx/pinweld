@@ -368,6 +368,33 @@ func TestUndoRestoresSelection(t *testing.T) {
 	}
 }
 
+// TestRenderJobOutlivesCapture checks that a render job keeps what it needs
+// after the capture closes, as the copy renders behind the window.
+func TestRenderJobOutlivesCapture(t *testing.T) {
+	o := testOverlay(400, 300)
+	o.sess.app = &app{}
+	o.shot = &screen.Shot{
+		Display: screen.Display{Bounds: image.Rect(0, 0, 400, 300), Scale: 1},
+		Image:   image.NewRGBA(image.Rect(0, 0, 400, 300)),
+	}
+	o.sel = box{X: 10, Y: 20, W: 100, H: 50}
+	o.hasSel = true
+	o.annots.add(annot{tool: toolRect, color: ui.RGB(255, 0, 0), width: 2,
+		from: pt{X: 20, Y: 30}, to: pt{X: 60, Y: 70}})
+	job := o.sess.renderJob()
+	if job == nil {
+		t.Fatal("the capture made no render job")
+	}
+	o.sess.close()
+	img := job.render()
+	if img == nil {
+		t.Fatal("the job rendered nothing after the capture closed")
+	}
+	if got, want := img.Bounds(), image.Rect(0, 0, 100, 50); got != want {
+		t.Errorf("render after close = %v, want %v", got, want)
+	}
+}
+
 // TestMosaicRebakesAfterMove checks that a moved mosaic takes its pixels
 // again where it lands, not the ones under where it began.
 func TestMosaicRebakesAfterMove(t *testing.T) {

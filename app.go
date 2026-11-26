@@ -24,8 +24,11 @@ import (
 // app is what the tray, the shortcuts and the windows act on.
 type app struct {
 	sess *session
-	pins []*pin
-	tray *mygo.Tray
+	// capturing says the displays are being frozen, before the capture's
+	// windows exist: a second shortcut while it does is ignored.
+	capturing bool
+	pins      []*pin
+	tray      *mygo.Tray
 	// prefs are the settings in effect, and settings the window showing
 	// them, nil while it is closed.
 	prefs        prefs
@@ -173,13 +176,7 @@ func (s *session) pixelSize() (w, h int) {
 // compose assembles the pixels of a part of the screen at scale, from the
 // frozen picture of every display.
 func (s *session) compose(sel box, scale float64) *image.RGBA {
-	shots := make([]screen.Shot, 0, len(s.overlays))
-	for _, o := range s.overlays {
-		if o.shot != nil {
-			shots = append(shots, *o.shot)
-		}
-	}
-	return compose(sel, scale, shots)
+	return compose(sel, scale, s.shots())
 }
 
 // close takes the capture away, on every display.
@@ -357,17 +354,34 @@ func workArea(d screen.Display) image.Rectangle {
 }
 
 // capture freezes the displays and shows the selection over them, or closes
-// the capture that is already under way.
+// the capture that is already under way. Freezing takes the main thread for
+// more than a tenth of a second, so it runs behind it.
 func (a *app) capture() {
 	if a.sess != nil {
 		a.sess.close()
+		return
+	}
+	if a.capturing {
 		return
 	}
 	if !capturePermitted() {
 		a.askPermission()
 		return
 	}
-	shots, err := captureScreens()
+	a.capturing = true
+	go func() {
+		shots, err := captureScreens()
+		wins, winsErr := screen.Windows()
+		mygo.RunOnMain(func() {
+			a.capturing = false
+			a.showCapture(shots, wins, err, winsErr)
+		})
+	}()
+}
+
+// showCapture puts the frozen displays over the screen, on the main thread,
+// once the freeze behind it is done.
+func (a *app) showCapture(shots []screen.Shot, wins []screen.Window, err, winsErr error) {
 	if err != nil {
 		if errors.Is(err, screen.ErrDenied) {
 			a.askPermission()
@@ -394,10 +408,10 @@ func (a *app) capture() {
 	s.axOK = a.prefs.ControlPick && ax.Authorized()
 	// The windows on screen, so that a click picks one instead of dragging a
 	// region over it.
-	if wins, err := screen.Windows(); err == nil {
+	if winsErr == nil {
 		s.wins = wins
 	} else {
-		log.Println("window list:", err)
+		log.Println("window list:", winsErr)
 	}
 	a.sess = s
 	// Each overlay covers the work area of its display: the menu bar and the
