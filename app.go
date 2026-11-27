@@ -412,7 +412,7 @@ func (a *app) recordRegisteredShortcut(key string) bool {
 	if key == "" || setting == nil || setting.recording == "" || setting.win == nil || !setting.win.IsFocused() {
 		return false
 	}
-	setting.recordShortcut(key)
+	setting.recordShortcut(formatShortcutDisplay(key))
 	return true
 }
 

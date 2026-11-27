@@ -449,7 +449,7 @@ func (s *session) assistImage(target *annot) {
 			deadline.Stop()
 		}()
 		var marks []annot
-		message := "没有检测到可擦除的内容：请框选要去的文字、条码或物体，或改用马赛克、模糊。"
+		message := "没有检测到可擦除的内容：请框选要去除的文字、条码或物体，或改用马赛克、模糊。"
 		if privacy {
 			message = "未检测到受支持的隐私内容（号码、邮箱、人脸、条码），请人工检查后再分享。"
 		}
@@ -477,7 +477,7 @@ func (s *session) assistImage(target *annot) {
 					marks = repairMarks(img, job.sel, regions)
 				}
 				if len(marks) > 0 {
-					message = fmt.Sprintf("补绘 %d 个区域 · %s 撤销", len(marks), s.app.keys().keyHint("undo"))
+					message = fmt.Sprintf("已修复 %d 处 · %s 撤销", len(marks), s.app.keys().keyHint("undo"))
 				} else if len(regions) > 128 {
 					message = "识别区域过多，请缩小擦除范围。"
 				}

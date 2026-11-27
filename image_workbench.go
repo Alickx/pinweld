@@ -213,12 +213,12 @@ func (w *imageWorkbench) export(action string) {
 				}
 			case "file":
 				if w.app.copyTransfer(data, true) {
-					w.status = "已复制为文件，可粘贴到访达"
+					w.status = "已复制文件，可粘贴到访达"
 				}
 			case "share":
 				w.app.shareTransfer(data)
 			case "drag":
-				w.status = "可以从预览拖出文件"
+				w.status = "可将预览拖出为文件"
 			}
 		})
 	}()
@@ -262,7 +262,7 @@ func (w *imageWorkbench) view(c *ui.Context) {
 				ui.Text(c, fmt.Sprintf("圆角  %d px", int(w.radius)))
 				ui.StepSlider(c.Key("workbench-radius"), &w.radius, 0, 80, 1).Label("圆角").OnChange(w.refresh)
 				ui.Checkbox(c.Key("workbench-shadow"), &w.shadow, "阴影").OnChange(w.refresh)
-				ui.Checkbox(c.Key("workbench-balance"), &w.balance, "Auto Balance 自动平衡").OnChange(w.refresh)
+				ui.Checkbox(c.Key("workbench-balance"), &w.balance, "自动平衡").OnChange(w.refresh)
 				ui.TextInput(c.Key("workbench-background"), &w.background).Label("背景色").Placeholder("HEX 色值，空白为透明").OnChange(w.refresh)
 				ui.Row(c).Gap(6).Children(func() {
 					ui.Button(c.Key("workbench-wallpaper"), "背景图…").Disabled(w.importing).OnClick(func() { w.chooseFiles(true) })
@@ -274,8 +274,8 @@ func (w *imageWorkbench) view(c *ui.Context) {
 			ui.PrimaryButton(c.Key("workbench-save"), "保存…").Disabled(!ready).OnClick(func() { w.export("save") })
 			ui.Button(c.Key("workbench-print"), "打印…").Disabled(!ready).OnClick(func() { w.app.printImage(w.img) })
 			ui.Button(c.Key("workbench-copy"), "复制图片").Disabled(!ready).OnClick(func() { w.export("copy") })
-			ui.Button(c.Key("workbench-file"), "复制为文件").Disabled(!ready).OnClick(func() { w.export("file") })
-			ui.Button(c.Key("workbench-drag"), "准备拖出").Disabled(!ready).OnClick(func() { w.export("drag") })
+			ui.Button(c.Key("workbench-file"), "复制文件").Disabled(!ready).OnClick(func() { w.export("file") })
+			ui.Button(c.Key("workbench-drag"), "拖出图片").Disabled(!ready).OnClick(func() { w.export("drag") })
 			ui.Button(c.Key("workbench-share"), "AirDrop…").Disabled(!ready).OnClick(func() { w.export("share") })
 			ui.Button(c.Key("workbench-understand"), "内容理解").Disabled(!ready).OnClick(func() { w.app.openUnderstanding(w.img, nil) })
 		})

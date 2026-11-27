@@ -106,7 +106,7 @@ def main():
                 assert toolbar["bounds"]["y"] > 400, "toolbar did not appear below the selection on release"
                 if action == "copy-button":
                     panel = toolbar["bounds"]
-                    x, y = panel["x"] + panel["width"] - 74, panel["y"] + 20
+                    x, y = panel["x"] + panel["width"] - 106, panel["y"] + 20
                     client.call("input", window=capture_id, events=[
                         {"type": "pointerDown", "x": x, "y": y},
                         {"type": "pointerUp", "x": x, "y": y},
@@ -127,7 +127,7 @@ def main():
                 client.call("act", window=settings_id, key="capture-ui", action="setValue", text="F4")
                 client.call("act", window=settings_id, key="pin-ui", action="setValue", text="NotAKey")
                 client.press(settings_id, "settings-save")
-                wait(lambda: any("贴图快捷键用不了" in n.get("label", "") for n in client.nodes(settings_id)), "invalid shortcut error")
+                wait(lambda: any("贴图快捷键不可用" in n.get("label", "") for n in client.nodes(settings_id)), "invalid shortcut error")
                 assert not (temp / "data" / "prefs.json").exists(), "invalid settings were persisted"
                 client.call("act", window=settings_id, key="pin-ui", action="setValue", text="F3")
                 client.call("idle", window=settings_id, timeout=3000)

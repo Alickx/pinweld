@@ -163,7 +163,7 @@ func (s *Store) AddProject(img image.Image, scale float64, action string, limit 
 	e.Project = len(project) > 0
 	e.Bytes = int64(len(data) + len(thumb) + len(project))
 	if e.Bytes > MaxBytes {
-		return Entry{}, errors.New("图片超过截图历史的 256 MiB 容量")
+		return Entry{}, errors.New("图片超过截图历史的 256 MB 容量")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()

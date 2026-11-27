@@ -37,11 +37,13 @@ const (
 	actSticker
 	actPrivacy
 	actScroll
+	actMore
 )
 
 // tbItem is a button of the toolbar.
 type tbItem struct {
 	b      box
+	id     toolbarID
 	action tbAction
 	// tool is the tool actTool picks, drawn as its icon.
 	tool tool
@@ -74,7 +76,7 @@ func (it tbItem) tooltip(keys *prefs) string {
 	return label
 }
 
-var toolbarShortcuts = [actScroll + 1]string{
+var toolbarShortcuts = [actMore + 1]string{
 	actUndo: "undo", actRedo: "redo", actCopy: "confirm", actSave: "save", actPrint: "print",
 	actPrivacy: "privacy", actPin: "pin", actRecognize: "understand", actScroll: "scroll", actClose: "cancel",
 	actDimensions: "dimensions", actQuickSave: "quick-save", actApplyProject: "apply-project",
@@ -94,9 +96,9 @@ func (it tbItem) label() string {
 	case actSave:
 		return "保存"
 	case actPrint:
-		return "系统打印"
+		return "打印"
 	case actPrivacy:
-		return "智能隐私打码"
+		return "一键隐私打码"
 	case actSticker:
 		return stickers[it.sticker].name
 	case actPin:
@@ -108,17 +110,20 @@ func (it tbItem) label() string {
 	case actClose:
 		return "取消"
 	case actDimensions:
-		return "选区尺寸与比例"
+		return "尺寸与比例"
 	case actQuickSave:
-		return "快捷保存到本地目录"
+		return "快速保存"
 	case actDash:
-		return "实线 / 虚线"
+		if it.active {
+			return "改为实线"
+		}
+		return "改为虚线"
 	case actOpacity:
 		return fmt.Sprintf("不透明度 %d%%", int(it.size))
 	case actApplyProject:
-		return "应用编辑"
+		return "完成编辑"
 	case actQuickAccess:
-		return "在快捷浮层打开"
+		return "悬浮预览"
 	case actRoundedCapture:
 		return "圆角截图"
 	case actCorner:
@@ -127,7 +132,7 @@ func (it tbItem) label() string {
 		}
 		return "圆角"
 	case actSnap:
-		return "吸附对齐"
+		return "自动吸附"
 	case actColor:
 		return fmt.Sprintf("颜色 #%02X%02X%02X", it.swatch.R, it.swatch.G, it.swatch.B)
 	case actWidth:
@@ -135,9 +140,14 @@ func (it tbItem) label() string {
 	case actFont:
 		return "字号"
 	case actMosaic:
-		return "马赛克块大小 / 模糊强度"
+		if it.tool == toolBlur {
+			return "模糊强度"
+		}
+		return "马赛克粒度"
 	case actMosaicShape:
 		return it.shape.label() + "马赛克"
+	case actMore:
+		return "更多"
 	}
 	return ""
 }
@@ -158,11 +168,11 @@ func actionIcon(a tbAction) icon {
 	case actPrivacy:
 		return iconPrivacy
 	case actQuickSave:
-		return iconSparkles
+		return iconFolderDown
 	case actQuickAccess:
-		return iconSparkles
+		return iconPictureInPicture
 	case actApplyProject:
-		return iconSave
+		return iconCheckCheck
 	case actRoundedCapture:
 		return iconRounded
 	case actDimensions:
@@ -177,6 +187,8 @@ func actionIcon(a tbAction) icon {
 		return iconClose
 	case actSnap:
 		return iconSnap
+	case actMore:
+		return iconEllipsis
 	}
 	return iconSparkles
 }
@@ -211,9 +223,11 @@ var toolRow = [...]tool{toolSelect, toolRect, toolEllipse, toolArrow, toolLine, 
 type toolbarLayout struct {
 	panel   box
 	options box
+	drawer  box
 	items   []tbItem
 	seps    []box
 	row2    bool
+	more    bool
 	hover   int
 }
 
@@ -273,6 +287,50 @@ func toolbarAction(action tbAction, enabled bool) tbItem {
 	return tbItem{b: box{W: width}, action: action, enabled: enabled}
 }
 
+func (o *overlay) toolbarEntryItem(entry toolbarEntry, redacted bool) tbItem {
+	if entry.action == actTool {
+		return tbItem{
+			b:       box{W: tbButton},
+			id:      entry.id,
+			action:  actTool,
+			tool:    entry.tool,
+			active:  o.tool == entry.tool,
+			enabled: !redacted || entry.tool == toolSelect || entry.tool == toolRedact,
+		}
+	}
+	enabled := true
+	active := false
+	switch entry.action {
+	case actUndo:
+		enabled = o.annots.canUndo()
+	case actRedo:
+		enabled = o.annots.canRedo()
+	case actSnap:
+		active = o.snap
+	case actDimensions, actScroll:
+		enabled = !redacted
+	case actRoundedCapture:
+		enabled = !redacted
+		active = o.sess.rounded
+	}
+	item := toolbarAction(entry.action, enabled)
+	item.id = entry.id
+	item.active = active
+	return item
+}
+
+func appendGroupedItems(rows *toolbarRows, items []tbItem, groups []toolbarGroup) {
+	start := 0
+	for start < len(items) {
+		end := start + 1
+		for end < len(items) && groups[end] == groups[start] {
+			end++
+		}
+		rows.group(items[start:end]...)
+		start = end
+	}
+}
+
 func (shape mosaicShape) label() string {
 	if shape == mosaicBrush {
 		return "刷子"
@@ -292,42 +350,170 @@ func (o *overlay) layoutToolbar() toolbarLayout {
 	if sel.empty() {
 		sel = box{X: area.W / 2, Y: area.H / 2, W: 1, H: 1}
 	}
-	out := toolbarLayout{items: make([]tbItem, 0, 32), seps: make([]box, 0, 6), hover: -1}
-	rows := toolbarRows{layout: &out, x: tbPad, y: tbPad, maxWidth: area.W - 2*tbMargin - tbPad}
-	var tools [len(toolRow)]tbItem
 	redacted := hasRedaction(o.annots.list)
-	for index, kind := range toolRow {
-		tools[index] = tbItem{b: box{W: tbButton}, action: actTool, tool: kind, active: o.tool == kind, enabled: !redacted || kind == toolSelect || kind == toolRedact}
+	ctx := toolbarContext{
+		pinned:   o.sess.pinned != nil,
+		project:  o.sess.project != nil,
+		redacted: redacted,
 	}
-	rows.group(tools[:]...)
-	snap := toolbarAction(actSnap, true)
-	snap.active = o.snap
-	rows.group(toolbarAction(actUndo, o.annots.canUndo()), toolbarAction(actRedo, o.annots.canRedo()), snap)
-	rows.group(toolbarAction(actPrivacy, true))
-	if o.sess.pinned != nil {
-		rows.group(toolbarAction(actApplyProject, true), toolbarAction(actPrint, true))
+	var ordered []toolbarID
+	if o.sess != nil && o.sess.app != nil {
+		ordered = o.sess.app.prefs.toolbarOrder()
 	} else {
-		if o.sess.project == nil {
-			rows.group(toolbarAction(actDimensions, !redacted), toolbarAction(actScroll, !redacted), toolbarAction(actQuickAccess, true))
-		}
-		round := toolbarAction(actRoundedCapture, !redacted)
-		round.active = o.sess.rounded
-		rows.group(toolbarAction(actRecognize, true), toolbarAction(actPin, true), toolbarAction(actSave, true), toolbarAction(actQuickSave, true), toolbarAction(actPrint, true), round, toolbarAction(actCopy, true))
+		ordered = toolbarOrder(nil)
 	}
-	rows.group(toolbarAction(actClose, true))
-	mainHeight := rows.y + tbButton + tbPad
-	mainItems, mainSeps := len(out.items), len(out.seps)
+	chosen := make(map[toolbarID]bool, len(ordered))
+	for _, id := range ordered {
+		chosen[id] = true
+	}
 	style, selected := o.currentStyle()
-	out.row2 = style.tool.drawable() && style.tool != toolRepair
-	if out.row2 {
-		rows.maxWidth = min(rows.maxWidth, rows.width-tbPad)
-		rows.x, rows.y = tbPad, mainHeight+tbPad
-		o.layoutToolOptions(&rows, style, selected >= 0)
+	forced := make(map[toolbarID]bool, 4)
+	if redacted {
+		forced[tbiSelect] = true
+		forced[tbiRedact] = true
 	}
-	width, height := rows.width, rows.y+tbButton+tbPad
-	if height > area.H-2*tbMargin {
+	if o.tool != toolSelect && (!redacted || o.tool == toolRedact) {
+		if id := toolbarToolID(o.tool); id != "" {
+			forced[id] = true
+		}
+	}
+	if selected >= 0 && style.tool != toolSelect && (!redacted || style.tool == toolRedact) {
+		if id := toolbarToolID(style.tool); id != "" {
+			forced[id] = true
+		}
+	}
+
+	mainList := make([]tbItem, 0, len(toolbarCatalog)+1)
+	mainGroups := make([]toolbarGroup, 0, len(toolbarCatalog)+1)
+	drawerList := make([]tbItem, 0, len(toolbarCatalog))
+	drawerGroups := make([]toolbarGroup, 0, len(toolbarCatalog))
+
+	// Collect hidden drawer entries in canonical catalog order, and forced entries not already in main order.
+	var forcedExtra []toolbarEntry
+	for index := range toolbarCatalog {
+		entry := toolbarCatalog[index]
+		if !entry.available(ctx) || !entry.settings || chosen[entry.id] {
+			continue
+		}
+		if forced[entry.id] {
+			forcedExtra = append(forcedExtra, entry)
+		} else {
+			drawerList = append(drawerList, o.toolbarEntryItem(entry, redacted))
+			drawerGroups = append(drawerGroups, entry.group)
+		}
+	}
+
+	// Build main row following the user's configured order.
+	// In pinned-edit context, tbiApply takes tbiCopy's slot.
+	applyEntry, _ := toolbarEntryByID(tbiApply)
+	applyInserted := false
+	moreInserted := false
+	for _, id := range ordered {
+		entry, ok := toolbarEntryByID(id)
+		if !ok {
+			continue
+		}
+		if id == tbiCopy && ctx.pinned {
+			if applyEntry.available(ctx) && !applyInserted {
+				mainList = append(mainList, o.toolbarEntryItem(applyEntry, redacted))
+				mainGroups = append(mainGroups, applyEntry.group)
+				applyInserted = true
+			}
+			continue
+		}
+		if id == tbiClose {
+			for _, extra := range forcedExtra {
+				mainList = append(mainList, o.toolbarEntryItem(extra, redacted))
+				mainGroups = append(mainGroups, extra.group)
+			}
+			forcedExtra = nil
+			if len(drawerList) > 0 && !moreInserted {
+				moreItem := toolbarAction(actMore, true)
+				moreItem.active = o.moreOpen
+				mainList = append(mainList, moreItem)
+				mainGroups = append(mainGroups, tbGroupDismiss)
+				moreInserted = true
+			}
+		}
+		if !entry.available(ctx) {
+			continue
+		}
+		mainList = append(mainList, o.toolbarEntryItem(entry, redacted))
+		mainGroups = append(mainGroups, entry.group)
+	}
+	if ctx.pinned && !applyInserted && applyEntry.available(ctx) {
+		mainList = append(mainList, o.toolbarEntryItem(applyEntry, redacted))
+		mainGroups = append(mainGroups, applyEntry.group)
+	}
+	for _, extra := range forcedExtra {
+		mainList = append(mainList, o.toolbarEntryItem(extra, redacted))
+		mainGroups = append(mainGroups, extra.group)
+	}
+	if len(drawerList) > 0 && !moreInserted {
+		moreItem := toolbarAction(actMore, true)
+		moreItem.active = o.moreOpen
+		mainList = append(mainList, moreItem)
+		mainGroups = append(mainGroups, tbGroupDismiss)
+	}
+
+	wantOptions := style.tool.drawable() && style.tool != toolRepair
+	wantDrawer := o.moreOpen && len(drawerList) > 0
+
+	build := func(includeOptions, includeDrawer bool) (toolbarLayout, float32, float32, float32, int, int, int, int) {
+		out := toolbarLayout{items: make([]tbItem, 0, len(mainList)+len(drawerList)+16), seps: make([]box, 0, 10), hover: -1}
+		rows := toolbarRows{layout: &out, x: tbPad, y: tbPad, maxWidth: area.W - 2*tbMargin - tbPad}
+		appendGroupedItems(&rows, mainList, mainGroups)
+		mainWidth := rows.width
+		mainHeight := rows.y + tbButton + tbPad
+		mainItems, mainSeps := len(out.items), len(out.seps)
+
+		var optionsHeight float32
+		if includeOptions {
+			out.row2 = true
+			rows.maxWidth = min(rows.maxWidth, mainWidth-tbPad)
+			rows.x, rows.y = tbPad, mainHeight+tbPad
+			o.layoutToolOptions(&rows, style, selected >= 0)
+			optionsHeight = rows.y + tbButton + tbPad - mainHeight
+		}
+		drawerStartItems, drawerStartSeps := len(out.items), len(out.seps)
+
+		var drawerHeight float32
+		if includeDrawer {
+			out.more = true
+			rows.maxWidth = min(rows.maxWidth, mainWidth-tbPad)
+			rows.x, rows.y = tbPad, mainHeight+optionsHeight+tbPad
+			appendGroupedItems(&rows, drawerList, drawerGroups)
+			drawerHeight = rows.y + tbButton + tbPad - mainHeight - optionsHeight
+		}
+		return out, mainWidth, mainHeight, optionsHeight + drawerHeight, mainItems, mainSeps, drawerStartItems, drawerStartSeps
+	}
+
+	out, width, mainHeight, extraHeight, mainItems, mainSeps, drawerStartItems, drawerStartSeps := build(wantOptions, wantDrawer)
+	maxHeight := area.H - 2*tbMargin
+	if mainHeight+extraHeight > maxHeight && wantDrawer && wantOptions {
+		out, width, mainHeight, extraHeight, mainItems, mainSeps, drawerStartItems, drawerStartSeps = build(false, true)
+	}
+	if mainHeight+extraHeight > maxHeight && wantDrawer {
+		out, width, mainHeight, extraHeight, mainItems, mainSeps, drawerStartItems, drawerStartSeps = build(wantOptions, false)
+	}
+	height := mainHeight + extraHeight
+	if height > maxHeight {
 		return toolbarLayout{}
 	}
+
+	var optionsHeight, drawerHeight float32
+	if out.row2 {
+		if out.more {
+			// Compute optionsHeight from the first drawer item's top minus tbPad.
+			optionsHeight = out.items[drawerStartItems].b.Y - tbPad - mainHeight
+			drawerHeight = extraHeight - optionsHeight
+		} else {
+			optionsHeight = extraHeight
+		}
+	} else if out.more {
+		drawerHeight = extraHeight
+	}
+
 	px := max(tbMargin, min(sel.maxX()-width, area.W-width-tbMargin))
 	mainY := sel.maxY() + tbOffset
 	below := mainY+mainHeight <= area.H-tbMargin
@@ -339,33 +525,53 @@ func (o *overlay) layoutToolbar() toolbarLayout {
 	}
 	mainY = max(mainY, tbMargin)
 	py := mainY
-	if out.row2 {
-		optionsHeight := height - mainHeight
-		above := !below && mainY-optionsHeight >= tbMargin || mainY+height > area.H-tbMargin
+	if extraHeight > 0 {
+		above := !below && mainY-extraHeight >= tbMargin || mainY+height > area.H-tbMargin
 		if above {
-			py = mainY - optionsHeight
+			py = mainY - extraHeight
 			for index := range out.items {
-				if index < mainItems {
-					out.items[index].b.Y += optionsHeight
-				} else {
-					out.items[index].b.Y -= mainHeight
+				switch {
+				case index < mainItems:
+					out.items[index].b.Y += extraHeight
+				case index < drawerStartItems:
+					out.items[index].b.Y += drawerHeight - mainHeight
+				default:
+					out.items[index].b.Y -= mainHeight + optionsHeight
 				}
 			}
 			for index := range out.seps {
-				if index < mainSeps {
-					out.seps[index].Y += optionsHeight
-				} else {
-					out.seps[index].Y -= mainHeight
+				switch {
+				case index < mainSeps:
+					out.seps[index].Y += extraHeight
+				case index < drawerStartSeps:
+					out.seps[index].Y += drawerHeight - mainHeight
+				default:
+					out.seps[index].Y -= mainHeight + optionsHeight
 				}
 			}
-			out.options = box{X: 1, Y: 1, W: width - 2, H: optionsHeight - 1}
+			if out.more {
+				out.drawer = box{X: 1, Y: 1, W: width - 2, H: drawerHeight - 1}
+			}
+			if out.row2 {
+				out.options = box{X: 1, Y: drawerHeight + 1, W: width - 2, H: optionsHeight - 1}
+			}
 		} else {
-			out.options = box{X: 1, Y: mainHeight, W: width - 2, H: optionsHeight - 1}
+			if out.row2 {
+				out.options = box{X: 1, Y: mainHeight, W: width - 2, H: optionsHeight - 1}
+			}
+			if out.more {
+				out.drawer = box{X: 1, Y: mainHeight + optionsHeight, W: width - 2, H: drawerHeight - 1}
+			}
 		}
 	}
 	py = min(max(py, tbMargin), area.H-height-tbMargin)
 	out.panel = box{X: px, Y: py, W: width, H: height}
-	out.options = out.options.shifted(px, py)
+	if out.row2 {
+		out.options = out.options.shifted(px, py)
+	}
+	if out.more {
+		out.drawer = out.drawer.shifted(px, py)
+	}
 	for index := range out.items {
 		out.items[index].b = out.items[index].b.shifted(px, py)
 	}
@@ -417,7 +623,7 @@ func (o *overlay) layoutToolOptions(rows *toolbarRows, style markStyle, editing 
 			steps = blurStrengths
 		}
 		for index, size := range steps {
-			values[index] = tbItem{b: box{W: tbButton}, action: actMosaic, size: float32(size), enabled: true, active: style.block == size}
+			values[index] = tbItem{b: box{W: tbButton}, action: actMosaic, tool: style.tool, size: float32(size), enabled: true, active: style.block == size}
 		}
 		rows.group(values[:]...)
 	default:
@@ -463,6 +669,10 @@ func (o *overlay) paintToolbar(p *ui.Painter, r ui.Rect) {
 		options := tb.options.rect()
 		p.Fill(options, ui.RGB(39, 43, 53), tbRadius-1)
 	}
+	if tb.more {
+		drawer := tb.drawer.rect()
+		p.Fill(drawer, ui.RGB(39, 43, 53), tbRadius-1)
+	}
 	p.Stroke(r, ui.RGBA(255, 255, 255, 0.17), tbRadius, 1)
 	for _, sep := range tb.seps {
 		p.Fill(sep.rect(), ui.RGBA(255, 255, 255, 0.14), 0)
@@ -472,7 +682,7 @@ func (o *overlay) paintToolbar(p *ui.Painter, r ui.Rect) {
 		hot := index == tb.hover && it.enabled
 		var bg ui.Color
 		switch {
-		case it.action == actCopy:
+		case it.action == actCopy || it.action == actApplyProject:
 			bg = ui.RGB(31, 100, 214)
 			if hot {
 				bg = ui.RGB(43, 115, 235)
@@ -493,6 +703,8 @@ func (o *overlay) paintToolbar(p *ui.Painter, r ui.Rect) {
 		ink := ui.RGB(225, 232, 243)
 		if !it.enabled {
 			ink = ui.RGB(116, 124, 140)
+		} else if it.action == actApplyProject {
+			ink = ui.RGB(255, 255, 255)
 		} else if it.active {
 			ink = ui.RGB(168, 207, 255)
 		}
@@ -512,7 +724,7 @@ func (o *overlay) paintToolbar(p *ui.Painter, r ui.Rect) {
 				ink = ui.RGB(255, 179, 187)
 			}
 			paintToolbarIcon(p, rr, iconClose, ink)
-		case actUndo, actRedo, actSave, actQuickSave, actDimensions, actPin, actRecognize, actScroll, actSnap, actQuickAccess, actApplyProject, actRoundedCapture, actPrint, actPrivacy:
+		case actUndo, actRedo, actSave, actQuickSave, actDimensions, actPin, actRecognize, actScroll, actSnap, actQuickAccess, actApplyProject, actRoundedCapture, actPrint, actPrivacy, actMore:
 			paintToolbarIcon(p, rr, actionIcon(it.action), ink)
 		case actSticker:
 			paintToolbarIcon(p, rr, stickers[it.sticker].glyph, ink)
@@ -588,6 +800,12 @@ func (o *overlay) act(it tbItem) {
 		return
 	}
 	o.sess.axPick = nil
+	if it.action == actMore {
+		o.moreOpen = !o.moreOpen
+		o.sess.refresh(nil)
+		return
+	}
+	o.moreOpen = false
 	defer o.sess.refresh(o)
 	switch it.action {
 	case actTool:

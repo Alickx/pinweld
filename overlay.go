@@ -88,7 +88,8 @@ type editor struct {
 	// corner is the radius a new rectangle is drawn with.
 	corner float32
 	// snap aligns annotations and the selection with what is around them.
-	snap bool
+	snap     bool
+	moreOpen bool
 
 	annots
 	// cur is the annotation being drawn, and moving the one being dragged.

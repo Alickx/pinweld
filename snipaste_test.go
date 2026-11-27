@@ -669,13 +669,119 @@ func TestToolbarLayout(t *testing.T) {
 			t.Errorf("a button has no tooltip: %+v", it)
 		}
 	}
-	if tools != len(toolRow) {
-		t.Errorf("the toolbar has %d tools, want %d", tools, len(toolRow))
+	defaultTools := 0
+	for _, entry := range toolbarCatalog {
+		if entry.action == actTool && entry.defaultOn {
+			defaultTools++
+		}
+	}
+	if tools != defaultTools {
+		t.Errorf("the toolbar has %d tools, want %d", tools, defaultTools)
 	}
 	// The select tool has no options of its own.
 	o.tool = toolSelect
 	if other := o.layoutToolbar(); other.row2 {
 		t.Error("the selection tool showed an options row")
+	}
+}
+
+func TestToolbarDefaultCompact(t *testing.T) {
+	o := testOverlay(1200, 800)
+	o.sel = box{X: 100, Y: 100, W: 400, H: 240}
+	o.tool = toolSelect
+	tb := o.layoutToolbar()
+	if tb.panel.W < 520 || tb.panel.W > 660 {
+		t.Errorf("compact toolbar width = %.0f, want in [520, 660]", tb.panel.W)
+	}
+	hasMore := false
+	hasLens := false
+	for _, it := range tb.items {
+		if it.action == actMore {
+			hasMore = true
+		}
+		if it.action == actTool && it.tool == toolLens {
+			hasLens = true
+		}
+	}
+	if !hasMore || hasLens {
+		t.Fatalf("compact toolbar hasMore=%v hasLens=%v, want true/false", hasMore, hasLens)
+	}
+	if got := len(tb.items); got != len(defaultToolbarItems())+1 {
+		t.Errorf("compact toolbar has %d buttons, want %d (+More)", got, len(defaultToolbarItems())+1)
+	}
+	o.moreOpen = true
+	expanded := o.layoutToolbar()
+	if !expanded.more {
+		t.Fatal("more drawer did not open")
+	}
+	for _, it := range expanded.items {
+		if it.action == actTool && it.tool == toolLens {
+			hasLens = true
+		}
+	}
+	if !hasLens {
+		t.Fatal("hidden lens tool did not appear in the more drawer")
+	}
+}
+
+func TestToolbarCatalogCoversToolRow(t *testing.T) {
+	var catalogTools []tool
+	seen := make(map[toolbarID]bool)
+	for _, entry := range toolbarCatalog {
+		if seen[entry.id] {
+			t.Fatalf("duplicate toolbar ID %q", entry.id)
+		}
+		seen[entry.id] = true
+		if entry.action == actTool {
+			catalogTools = append(catalogTools, entry.tool)
+		}
+	}
+	if len(catalogTools) != len(toolRow) {
+		t.Fatalf("catalog has %d tools, toolRow has %d", len(catalogTools), len(toolRow))
+	}
+	for i, kind := range toolRow {
+		if catalogTools[i] != kind {
+			t.Fatalf("tool %d mismatch: catalog %v, toolRow %v", i, catalogTools[i], kind)
+		}
+	}
+}
+
+func TestToolbarIconDistinct(t *testing.T) {
+	used := make(map[string]toolbarID)
+	for _, entry := range toolbarCatalog {
+		ic := entry.icon()
+		if ic < 0 || ic >= iconCount {
+			t.Fatalf("%s has invalid icon %v", entry.id, ic)
+		}
+		raw := iconData[ic]
+		if prev, exists := used[raw]; exists {
+			t.Errorf("toolbar items %s and %s share the same icon path (%v)", prev, entry.id, ic)
+		}
+		used[raw] = entry.id
+	}
+	if prev, exists := used[iconData[actionIcon(actMore)]]; exists {
+		t.Errorf("actMore shares icon path with %s", prev)
+	}
+}
+
+func TestIconsRender(t *testing.T) {
+	for i := icon(0); i < iconCount; i++ {
+		img := ui.Render(func(c *ui.Context) {
+			ui.Box(c).Size(24, 24).Draw(func(p *ui.Painter, r ui.Rect) {
+				paintIcon(p, r, i, ui.RGB(255, 255, 255))
+			})
+		}, 24, 24, 1)
+		ink := 0
+		for y := 0; y < 24; y++ {
+			for x := 0; x < 24; x++ {
+				if _, _, _, a := img.At(x, y).RGBA(); a > 0 {
+					ink++
+				}
+			}
+		}
+		if ink < 6 {
+			t.Errorf("icon %d rendered only %d visible pixels", i, ink)
+		}
 	}
 }
 
@@ -721,7 +827,7 @@ func TestOverlayViewBuilds(t *testing.T) {
 	if o.tb.panel.W <= 0 {
 		t.Errorf("the capture window built no toolbar: %+v", o.tb.panel)
 	}
-	if got := len(o.tb.items); got < len(toolRow) {
-		t.Errorf("the toolbar has %d buttons, want at least %d", got, len(toolRow))
+	if got := len(o.tb.items); got < len(defaultToolbarItems()) {
+		t.Errorf("the toolbar has %d buttons, want at least %d", got, len(defaultToolbarItems()))
 	}
 }

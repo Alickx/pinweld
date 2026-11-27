@@ -115,7 +115,7 @@ func ortArchiveAsset() *Asset {
 		return nil
 	}
 	return &Asset{
-		Name:     "ONNX Runtime " + ver,
+		Name:     "识别运行库 " + ver,
 		Filename: RuntimeLibName(),
 		URLs: []string{
 			"https://files.pythonhosted.org/" + pypiPath,
@@ -152,17 +152,17 @@ func Assets(mirrorBase string) []Asset {
 	}
 	list = append(list,
 		Asset{
-			Name:     "PP-OCRv4 文字检测模型",
+			Name:     "文字检测模型",
 			Filename: detModelFile,
 			URLs:     hfURLs("/SWHL/RapidOCR/resolve/main/PP-OCRv4/ch_PP-OCRv4_det_infer.onnx"),
 		},
 		Asset{
-			Name:     "PP-OCRv4 文字识别模型",
+			Name:     "文字识别模型",
 			Filename: recModelFile,
 			URLs:     hfURLs("/SWHL/RapidOCR/resolve/main/PP-OCRv4/ch_PP-OCRv4_rec_infer.onnx"),
 		},
 		Asset{
-			Name:     "SLANet_plus 表格结构模型",
+			Name:     "表格结构模型",
 			Filename: tableModelFile,
 			URLs:     hfURLs("/opticsWolf/slanet-plus-onnx/resolve/main/slanet-plus.onnx"),
 			SHA256:   "d57a942af6a2f57d6a4a0372573c696a2379bf5857c45e2ac69993f3b334514b",
@@ -223,7 +223,7 @@ func CheckStatus(dir string) Status {
 // It writes atomically via temporary files and verifies SHA256 when provided.
 func Install(ctx context.Context, dir, mirrorBase string, onProgress func(Progress)) error {
 	if !PlatformSupported() {
-		return fmt.Errorf("当前平台 %s/%s 暂不支持自动下载 ONNX Runtime", runtime.GOOS, runtime.GOARCH)
+		return fmt.Errorf("当前系统 %s/%s 暂不支持自动下载离线识别文件", runtime.GOOS, runtime.GOARCH)
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err

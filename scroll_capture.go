@@ -142,7 +142,7 @@ func (sc *scrollCapture) dispose() {
 func (sc *scrollCapture) toggle() {
 	if sc.running {
 		sc.stop()
-		sc.status = "已暂停；恢复前不要滚离上一帧。"
+		sc.status = "已暂停；恢复前不要滚离上一段。"
 		return
 	}
 	if sc.busy || sc.limited {
@@ -152,7 +152,7 @@ func (sc *scrollCapture) toggle() {
 		sc.engine = stitch.New(sc.direction == 1)
 	}
 	sc.running = true
-	sc.status = "等待画面；先不要滚动，看到第一帧后再开始。"
+	sc.status = "等待画面；先不要滚动，看到第一段后再开始。"
 	sc.schedule(200 * time.Millisecond)
 }
 
@@ -162,7 +162,7 @@ func (sc *scrollCapture) reset() {
 	}
 	sc.stop()
 	sc.engine, sc.preview, sc.count, sc.size, sc.limited = nil, nil, 0, image.Point{}, false
-	sc.status = "已清除预览。将页面滚回起点，再选择方向并开始。"
+	sc.status = "已清除预览。请将页面滚回起点，再选择方向后开始。"
 }
 
 func (sc *scrollCapture) schedule(delay time.Duration) {
@@ -179,7 +179,7 @@ func (sc *scrollCapture) sample() {
 		id := screen.WindowID(win.NativeHandle())
 		if id == 0 {
 			sc.stop()
-			sc.status = "无法排除采集窗口，请重新开始长截图。"
+			sc.status = "无法隐藏滚动长截图窗口，请重新开始。"
 			sc.win.Invalidate()
 			return
 		}
@@ -331,7 +331,7 @@ func (sc *scrollCapture) view(c *ui.Context) {
 			}
 		})
 		if sc.count > 0 {
-			ui.Text(c, fmt.Sprintf("%d 帧 · %d × %d px", sc.count, sc.size.X, sc.size.Y)).Bold()
+			ui.Text(c, fmt.Sprintf("%d 段 · %d × %d px", sc.count, sc.size.X, sc.size.Y)).Bold()
 		}
 		ui.Text(c, sc.status).FontSize(12).TextColor(c.Theme().TextMuted)
 		ui.Row(c).Gap(6).Children(func() {
@@ -341,14 +341,14 @@ func (sc *scrollCapture) view(c *ui.Context) {
 				ui.Button(c.Key("scroll-pin"), "贴图").Disabled(sc.busy).OnClick(func() { sc.output("贴图") })
 				ui.Button(c.Key("scroll-understand"), "内容理解").OnClick(func() { sc.app.openUnderstanding(sc.result, nil) })
 			} else {
-				label := "开始采集"
+				label := "开始滚动"
 				if sc.running {
 					label = "暂停"
 				} else if sc.count > 0 {
-					label = "继续采集"
+					label = "继续滚动"
 				}
 				ui.Button(c.Key("scroll-toggle"), label).Disabled(sc.limited || sc.busy && !sc.running).OnClick(sc.toggle)
-				ui.PrimaryButton(c.Key("scroll-finish"), "完成拼接").Disabled(sc.count < 2 || sc.busy).OnClick(sc.finish)
+				ui.PrimaryButton(c.Key("scroll-finish"), "完成长图").Disabled(sc.count < 2 || sc.busy).OnClick(sc.finish)
 				ui.Button(c.Key("scroll-reset"), "重置").Disabled(sc.engine == nil || sc.busy).OnClick(sc.reset)
 			}
 			ui.Button(c.Key("scroll-close"), "关闭").OnClick(func() { sc.win.Close() })

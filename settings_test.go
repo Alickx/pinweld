@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -139,26 +140,27 @@ func TestSettingsPagesAndShortcutRecording(t *testing.T) {
 		t.Fatalf("unexpected capture page: %q", tester.Texts())
 	}
 	click("截图包含鼠标指针")
-	click("全局与菜单")
+	click("全局与应用内")
 	if s.page != pageAppKeys || tester.HasText("截图包含鼠标指针") {
 		t.Fatalf("did not navigate to shortcuts: %q", tester.Texts())
 	}
 	click("录制截图快捷键")
 	tester.Key(ui.Alt|ui.Shift, ui.KeyB)
-	if value := s.shortcutDraft["capture-ui"].value; value != "Alt+Shift+B" || s.recording != "" {
-		t.Fatalf("shortcut recording = %q, recording = %q", value, s.recording)
+	wantRecorded := formatShortcutDisplay("Alt+Shift+B")
+	if value := s.shortcutDraft["capture-ui"].value; value != wantRecorded || s.recording != "" {
+		t.Fatalf("shortcut recording = %q, want %q, recording = %q", value, wantRecorded, s.recording)
 	}
 	click("保存与导出")
-	if !tester.HasText("保存目录") || tester.HasText("系统全局") {
+	if !tester.HasText("保存目录") || tester.HasText("全局快捷键") {
 		t.Fatalf("unexpected output page: %q", tester.Texts())
 	}
 	click("恢复本页默认")
-	if !s.draft.IncludeCursor || s.shortcutDraft["capture-ui"].value != "Alt+Shift+B" || s.app.prefs.IncludeCursor {
+	if !s.draft.IncludeCursor || s.shortcutDraft["capture-ui"].value != wantRecorded || s.app.prefs.IncludeCursor {
 		t.Fatal("switching pages or restoring output changed the other drafts or active prefs")
 	}
-	click("全局与菜单")
+	click("全局与应用内")
 	click("恢复本页默认")
-	if s.shortcutDraft["capture-ui"].value != defaultCaptureShortcut || !s.draft.IncludeCursor {
+	if s.shortcutDraft["capture-ui"].value != formatShortcutDisplay(defaultCaptureShortcut) || !s.draft.IncludeCursor {
 		t.Fatal("reset did not apply only to current shortcut page")
 	}
 	tester.SetSize(640, 430)
@@ -208,5 +210,154 @@ func TestRemappedCaptureAndPinKeys(t *testing.T) {
 	pinned.input(ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyF10})
 	if pinned.crop != nil {
 		t.Fatal("remapped crop cancel did not close crop")
+	}
+}
+
+func TestPrefsToolbarBackwardCompatible(t *testing.T) {
+	t.Setenv("MYGO_ENV", "development")
+	dir := t.TempDir()
+	t.Setenv("SNIPASTE_DATA_DIR", dir)
+	path := filepath.Join(dir, "prefs.json")
+
+	// Legacy prefs without toolbarItems fall back to default compact preset.
+	if err := os.WriteFile(path, []byte(`{"captureShortcut":"F4"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p := loadPrefs()
+	if p.ToolbarItems != nil {
+		t.Fatalf("legacy prefs populated ToolbarItems: %v", p.ToolbarItems)
+	}
+	sel := p.toolbarSelection()
+	if len(sel) != len(defaultToolbarItems()) || !sel[tbiRect] || sel[tbiLens] {
+		t.Fatalf("unexpected default toolbar selection: %v", sel)
+	}
+
+	// Custom list missing mandatory items and containing an unknown future ID.
+	if err := os.WriteFile(path, []byte(`{"toolbarItems":["tool.lens","future.tool","tool.lens"]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p = loadPrefs()
+	want := []string{string(tbiSelect), string(tbiLens), string(tbiCopy), string(tbiClose), "future.tool"}
+	if !reflect.DeepEqual(p.ToolbarItems, want) {
+		t.Fatalf("normalized ToolbarItems = %v, want %v", p.ToolbarItems, want)
+	}
+
+	// Re-encoding the default preset without unknown IDs omits ToolbarItems.
+	if got := encodeToolbarOrder(defaultToolbarOrder(), nil); got != nil {
+		t.Fatalf("default order encoded as %v, want nil", got)
+	}
+	// Re-encoding with a prior unknown ID preserves it.
+	if got := encodeToolbarOrder(defaultToolbarOrder(), p.ToolbarItems); len(got) == 0 || got[len(got)-1] != "future.tool" {
+		t.Fatalf("unknown ID was not preserved: %v", got)
+	}
+	// Custom order is preserved rather than reset to catalog order.
+	reordered := moveToolbarItem(defaultToolbarOrder(), 2, 1)
+	encoded := encodeToolbarOrder(reordered, nil)
+	if encoded == nil || encoded[1] != string(tbiEllipse) || encoded[2] != string(tbiRect) {
+		t.Fatalf("custom order was not preserved: %v", encoded)
+	}
+	if norm := normalizeToolbarItems(encoded); !reflect.DeepEqual(norm, encoded) {
+		t.Fatalf("normalizeToolbarItems altered custom order: got %v, want %v", norm, encoded)
+	}
+}
+
+func TestShortcutSymbolDisplayAndParsing(t *testing.T) {
+	// Symbol-formatted strings parse back to identical chords as canonical strings.
+	for _, sample := range []string{"CmdOrCtrl+Shift+A", "CmdOrCtrl+Alt+Shift+4", "Alt+Up", "Escape", "Space", "CmdOrCtrl+Enter"} {
+		canonical, ok := parseKeyChord(sample)
+		if !ok {
+			t.Fatalf("failed to parse canonical %q", sample)
+		}
+		display := canonical.formatDisplay()
+		parsed, ok := parseKeyChord(display)
+		if !ok || parsed != canonical {
+			t.Fatalf("round-trip %q -> %q -> %+v (ok=%v), want %+v", sample, display, parsed, ok, canonical)
+		}
+	}
+	// Saving symbol-formatted shortcuts writes canonical platform accelerators to prefs.
+	p := defaultPrefs()
+	if _, err := p.setShortcuts(map[string]string{
+		"capture-ui": "⌘ + ⇧ + K",
+		"rect":       "⌥ + B",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if p.CaptureShortcut != "CmdOrCtrl+Shift+K" {
+		t.Fatalf("CaptureShortcut = %q, want CmdOrCtrl+Shift+K", p.CaptureShortcut)
+	}
+	if p.Shortcuts["rect"] != "Alt+B" {
+		t.Fatalf("rect shortcut = %q, want Alt+B", p.Shortcuts["rect"])
+	}
+}
+
+func TestSettingsToolbarPage(t *testing.T) {
+	t.Setenv("MYGO_ENV", "development")
+	t.Setenv("SNIPASTE_DATA_DIR", t.TempDir())
+	s := newSettings(&app{prefs: defaultPrefs()})
+	tester := ui.NewTester(s.view, 760, 1600)
+	click := func(label string) {
+		t.Helper()
+		if err := tester.Click(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	click("截图工具栏")
+	if s.page != pageToolbar || !tester.HasText("显示全部") || !tester.HasText("恢复默认精简") {
+		t.Fatalf("did not navigate to toolbar settings page: %q", tester.Texts())
+	}
+	if slices.Contains(s.toolbarOrder, tbiLens) {
+		t.Fatal("lens should start hidden in compact default")
+	}
+	// Reorder: move ellipse up before rect.
+	click("上移椭圆")
+	if s.toolbarOrder[1] != tbiEllipse || s.toolbarOrder[2] != tbiRect {
+		t.Fatalf("moving ellipse up gave order %v", s.toolbarOrder[:4])
+	}
+	// Hide rect into "More".
+	click("移至更多：矩形")
+	if slices.Contains(s.toolbarOrder, tbiRect) {
+		t.Fatalf("hiding rect left it in main order: %v", s.toolbarOrder)
+	}
+	// Add lens from "More".
+	click("局部放大")
+	if !slices.Contains(s.toolbarOrder, tbiLens) {
+		t.Fatal("clicking checkbox did not add lens to main toolbar")
+	}
+	click("显示全部")
+	for _, entry := range toolbarCatalog {
+		if entry.settings && !slices.Contains(s.toolbarOrder, entry.id) {
+			t.Fatalf("show all missed %s", entry.id)
+		}
+	}
+	click("恢复本页默认")
+	if !slices.Equal(s.toolbarOrder, defaultToolbarOrder()) {
+		t.Fatalf("page reset did not restore compact default order: %v", s.toolbarOrder)
+	}
+	click("上移椭圆")
+	click("局部放大")
+	encoded := encodeToolbarOrder(s.toolbarOrder, s.app.prefs.ToolbarItems)
+	s.app.prefs.ToolbarItems = encoded
+	if err := s.app.prefs.save(); err != nil {
+		t.Fatal(err)
+	}
+	loaded := loadPrefs()
+	gotOrder := loaded.toolbarOrder()
+	if gotOrder[1] != tbiEllipse || gotOrder[2] != tbiRect || !slices.Contains(gotOrder, tbiLens) {
+		t.Fatalf("saved prefs did not preserve custom order and lens: %v", gotOrder)
+	}
+
+	// Verify layoutToolbar actually follows the user's custom order.
+	o := testOverlay(1200, 800)
+	o.sess.app = &app{prefs: loaded}
+	o.sel = box{X: 100, Y: 100, W: 400, H: 240}
+	tb := o.layoutToolbar()
+	var ids []toolbarID
+	for _, it := range tb.items {
+		if it.id != "" {
+			ids = append(ids, it.id)
+		}
+	}
+	if len(ids) < 3 || ids[0] != tbiSelect || ids[1] != tbiEllipse || ids[2] != tbiRect {
+		t.Fatalf("layoutToolbar did not follow custom order: %v", ids)
 	}
 }

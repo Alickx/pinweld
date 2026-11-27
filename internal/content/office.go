@@ -173,7 +173,7 @@ func TSV(table contentnative.Table) string {
 
 func ParseTSV(text string) (contentnative.Table, error) {
 	if len(text) > 4<<20 || strings.TrimSpace(text) == "" {
-		return contentnative.Table{}, errors.New("表格为空或文字超过 4 MiB")
+		return contentnative.Table{}, errors.New("表格为空或内容超过 4 MB")
 	}
 	reader := csv.NewReader(strings.NewReader(text))
 	reader.Comma, reader.FieldsPerRecord = '\t', -1
@@ -258,7 +258,7 @@ func Excel(table contentnative.Table) ([]byte, error) {
 
 func Word(text string) ([]byte, error) {
 	if strings.TrimSpace(text) == "" || len(text) > 4<<20 {
-		return nil, errors.New("文档为空或文字超过 4 MiB")
+		return nil, errors.New("文档为空或内容超过 4 MB")
 	}
 	var doc strings.Builder
 	fmt.Fprintf(&doc, `<w:document xmlns:w="%s"><w:body>`, wordNS)

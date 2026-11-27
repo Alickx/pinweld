@@ -17,7 +17,7 @@ const (
 
 var (
 	ErrSize    = errors.New("采集区域的像素尺寸不一致或过小")
-	ErrOverlap = errors.New("无法可靠拼接：请退回上一帧，再沿同一方向慢滚，每次至少保留约 1/3 重叠")
+	ErrOverlap = errors.New("无法拼接：请回到上一段，再沿同一方向慢滚，每次至少保留约 1/3 重叠")
 	ErrLimit   = errors.New("已达长图尺寸上限，可以完成并输出已拼接部分")
 )
 

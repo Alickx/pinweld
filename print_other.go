@@ -4,4 +4,4 @@ package main
 
 import "errors"
 
-func printPDF([]byte) error { return errors.New("系统打印仅支持 macOS") }
+func printPDF([]byte) error { return errors.New("打印仅支持 macOS") }

@@ -56,7 +56,7 @@ def exercise(client, history, data):
     capture = wait(refreshed, "F5 replaced the frozen window")
     wait(lambda: toolbar(capture), "F5 restored the selection")
     key(capture, "Q")
-    quick = window("截图快捷浮层")
+    quick = window("截图悬浮预览")
     wait(lambda: ready(quick, "quick-copy"), "quick access has encoded PNG")
     first = wait(lambda: entries() and entries()[0], "editable history entry")
     assert first["project"] and first["action"] == "快捷浮层"
@@ -82,7 +82,7 @@ def exercise(client, history, data):
 
     client.call("act", window=history, key="history-search", action="setValue", text="不存在的结果")
     wait(lambda: contains(history, "没有匹配的截图"), "history search filters rows")
-    client.call("act", window=history, key="history-search", action="setValue", text="快捷浮层")
+    client.call("act", window=history, key="history-search", action="setValue", text="悬浮预览")
     wait(lambda: ready(history, "history-edit"), "filtered history loaded")
     client.press(history, "history-favorite")
     wait(lambda: any(entry["id"] == first["id"] and entry.get("favorite") for entry in entries()), "favorite persisted")
@@ -102,7 +102,7 @@ def exercise(client, history, data):
     client.press(history, "history-workbench")
     wait(lambda: contains(workbench, "2 张") and ready(workbench, "workbench-file"), "combined two pictures")
     client.press(workbench, "workbench-file")
-    wait(lambda: contains(workbench, "已复制为文件"), "native file clipboard")
+    wait(lambda: contains(workbench, "已复制文件"), "native file clipboard")
     exports = list((data / "transfers").glob("Snipaste_*.png"))
     assert len(exports) == 1 and exports[0].read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
 

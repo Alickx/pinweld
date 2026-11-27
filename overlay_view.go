@@ -477,9 +477,9 @@ func (o *overlay) paintTooltip(p *ui.Painter, area box) {
 	tw, th := p.MeasureText(0, ui.Span{Text: text, Size: 12})
 	bw, bh := tw+16, th+9
 	x := min(max(it.b.center().X-bw/2, 6), area.W-bw-6)
-	y := o.tb.panel.Y - bh - 8
+	y := it.b.Y - bh - 8
 	if y < 4 {
-		y = o.tb.panel.maxY() + 8
+		y = it.b.maxY() + 8
 	}
 	if y+bh > area.H-4 {
 		return

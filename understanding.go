@@ -153,7 +153,7 @@ func (w *understandingWindow) applyResult(result content.Result) {
 	for _, code := range result.OCR.Codes {
 		value := code.Value
 		if value == "" {
-			value = "（无文本载荷）"
+			value = "（无文本）"
 		}
 		codes = append(codes, code.Kind+"："+value)
 	}
@@ -205,16 +205,16 @@ func (w *understandingWindow) applyResult(result content.Result) {
 		w.status = "没有识别到文字或条码。"
 		return
 	}
-	w.status = fmt.Sprintf("本地识别完成 · %d 个条码 · %d 张表格", len(codes), len(w.sheets))
+	w.status = fmt.Sprintf("识别完成 · %d 个条码 · %d 张表格", len(codes), len(w.sheets))
 	switch {
 	case result.OCR.Engine == "onnx":
-		w.status += " · 离线高精度 ONNX 引擎"
+		w.status += " · 高精度离线识别"
 	case result.LayoutAvailable:
-		w.status += " · Vision 文档布局"
+		w.status += " · 版面分析"
 	case len(w.sheets) != 0 && styleLabel != "":
-		w.status += " · " + styleLabel + "网格结构重建"
+		w.status += " · " + styleLabel + "结构已还原"
 	case len(w.sheets) != 0:
-		w.status += " · 表格按文字位置推断，请校对"
+		w.status += " · 表格位置由文字推断，请校对"
 	}
 }
 
@@ -344,7 +344,7 @@ func (w *understandingWindow) view(c *ui.Context) {
 			ui.Button(c.Key("understand-paste"), "粘贴图片").Disabled(w.busy).OnClick(w.paste)
 			ui.Box(c).Grow(1)
 			ui.Select(c.Key("understand-language"), &w.language, languages).Label("识别语言").Disabled(w.busy)
-			ui.Button(c.Key("understand-engine"), "引擎设置…").Disabled(w.busy).OnClick(func() {
+			ui.Button(c.Key("understand-engine"), "识别设置…").Disabled(w.busy).OnClick(func() {
 				w.app.openSettingsOnPage(pageOCR)
 			})
 			ui.Button(c.Key("understand-reread"), "重新识别").Disabled(w.busy || w.img == nil).OnClick(func() {
@@ -428,8 +428,8 @@ func (w *understandingWindow) tableView(c *ui.Context) {
 			})
 		})
 	}
-	ui.Text(c, "用制表符分列。复制表格同时写入 TSV 与 HTML，可直接粘贴到 Excel、飞书或 Word；改写 TSV 后导出为普通网格。").FontSize(12)
-	ui.TextArea(c.Key("understand-table-"+active.name), &active.text).Grow(1).FillWidth().ReadOnly(w.busy).Label("表格 TSV")
+	ui.Text(c, "各列用制表符分隔。复制表格会同时写入纯文本和表格格式，可直接粘贴到 Excel、飞书或 Word；修改后可导出为普通表格。").FontSize(12)
+	ui.TextArea(c.Key("understand-table-"+active.name), &active.text).Grow(1).FillWidth().ReadOnly(w.busy).Label("表格文本")
 	ui.Row(c).Gap(8).Children(func() {
 		ui.Button(c.Key("understand-copy-table"), "复制表格").Disabled(strings.TrimSpace(active.text) == "").OnClick(func() {
 			table := active.table
@@ -439,7 +439,7 @@ func (w *understandingWindow) tableView(c *ui.Context) {
 				}
 			}
 			writeTableClipboard(active.text, table)
-			w.status = "已复制表格（TSV + HTML），可直接粘贴到 Excel、飞书或 Word。"
+			w.status = "已复制表格，可直接粘贴到 Excel、飞书或 Word。"
 		})
 		ui.Button(c.Key("understand-copy-md"), "复制 Markdown").Disabled(strings.TrimSpace(active.text) == "").OnClick(func() {
 			table := active.table
@@ -505,7 +505,7 @@ func (w *understandingWindow) translationView(c *ui.Context, languages []string)
 }
 
 func (w *understandingWindow) codeView(c *ui.Context) {
-	ui.Text(c, "只展示文本载荷，不会自动访问链接。").FontSize(12)
+	ui.Text(c, "只显示条码中的文本，不会打开链接。").FontSize(12)
 	ui.TextArea(c.Key("understand-codes"), &w.barcodes).Grow(1).FillWidth().ReadOnly(true).Label("二维码与条码结果")
 	ui.Button(c.Key("understand-copy-codes"), "复制条码结果").Disabled(w.barcodes == "").OnClick(func() { w.copy(w.barcodes) })
 }

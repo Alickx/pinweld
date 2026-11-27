@@ -147,14 +147,26 @@ func (h *historyWindow) applyFilter() {
 	h.loadPreview()
 }
 
+func historyActionLabel(action string) string {
+	switch action {
+	case "快捷浮层":
+		return "悬浮预览"
+	case "长截图":
+		return "滚动长截图"
+	default:
+		return action
+	}
+}
+
 func filterHistory(entries []history.Entry, query, filter string) []history.Entry {
 	var result []history.Entry
 	terms := strings.Fields(strings.ToLower(query))
 	for _, entry := range entries {
-		if filter == "收藏" && !entry.Favorite || filter == "有工程" && !entry.Project {
+		if filter == "收藏" && !entry.Favorite || (filter == "含原图" || filter == "有工程") && !entry.Project {
 			continue
 		}
-		haystack := strings.ToLower(fmt.Sprintf("%s %s %d×%d %dx%d", entry.Action, entry.CreatedAt.Local().Format("2006-01-02 15:04:05"), entry.Width, entry.Height, entry.Width, entry.Height))
+		displayAction := historyActionLabel(entry.Action)
+		haystack := strings.ToLower(fmt.Sprintf("%s %s %s %d×%d %dx%d", entry.Action, displayAction, entry.CreatedAt.Local().Format("2006-01-02 15:04:05"), entry.Width, entry.Height, entry.Width, entry.Height))
 		match := true
 		for _, term := range terms {
 			match = match && strings.Contains(haystack, term)
@@ -221,7 +233,7 @@ func (h *historyWindow) view(c *ui.Context) {
 			for _, e := range h.all {
 				size += e.Bytes
 			}
-			ui.Text(c, fmt.Sprintf("%d / %d 张 · %.1f MiB", len(h.entries), len(h.all), float64(size)/(1<<20))).
+			ui.Text(c, fmt.Sprintf("%d / %d 张 · %.1f MB", len(h.entries), len(h.all), float64(size)/(1<<20))).
 				FontSize(12).TextColor(t.TextMuted).Grow(1)
 			ui.Button(c.Key("history-refresh"), "刷新").Disabled(h.busy || h.loading).OnClick(func() {
 				h.err, h.status = "", ""
@@ -230,14 +242,14 @@ func (h *historyWindow) view(c *ui.Context) {
 			ui.Button(c.Key("history-clear"), "清空…").Disabled(h.busy || h.loading || len(h.all) == 0).
 				OnClick(func() { h.confirmClear = true })
 		})
-		note := fmt.Sprintf("最近 %d 张，最多 256 MiB；仅保存在本机。", h.app.prefs.HistoryLimit)
+		note := fmt.Sprintf("最近 %d 张，最多 256 MB；仅保存在本机。", h.app.prefs.HistoryLimit)
 		if h.app.prefs.HistoryLimit == 0 {
 			note = "已暂停记录新截图；已有图片仍可使用，可在设置中重新开启。"
 		}
 		ui.Text(c, note).FontSize(12).TextColor(t.TextMuted)
 		ui.Row(c).Gap(10).Children(func() {
-			ui.TextInput(c.Key("history-search"), &h.query).Placeholder("搜索日期、尺寸、操作").Grow(1).OnChange(h.applyFilter)
-			ui.Select(c.Key("history-filter"), &h.filter, []string{"全部", "收藏", "有工程"}).Width(120).OnChange(h.applyFilter)
+			ui.TextInput(c.Key("history-search"), &h.query).Placeholder("搜索日期、尺寸、来源").Grow(1).OnChange(h.applyFilter)
+			ui.Select(c.Key("history-filter"), &h.filter, []string{"全部", "收藏", "含原图"}).Width(120).OnChange(h.applyFilter)
 		})
 
 		ui.Row(c).Grow(1).Gap(14).Children(func() {
@@ -271,7 +283,7 @@ func (h *historyWindow) view(c *ui.Context) {
 						}
 						ui.Text(row.Context, label).FontSize(13).Bold()
 						ui.Text(row.Context, fmt.Sprintf("%d × %d px", e.Width, e.Height)).FontSize(12).TextColor(muted)
-						ui.Text(row.Context, e.Action).FontSize(11).TextColor(muted)
+						ui.Text(row.Context, historyActionLabel(e.Action)).FontSize(11).TextColor(muted)
 					})
 				})
 			})
@@ -295,7 +307,7 @@ func (h *historyWindow) view(c *ui.Context) {
 						}
 					})
 				if e, ok := h.current(); ok {
-					ui.Text(c, e.CreatedAt.Local().Format("2006-01-02 15:04:05")+fmt.Sprintf("  ·  %d × %d px  ·  %s", e.Width, e.Height, e.Action)).
+					ui.Text(c, e.CreatedAt.Local().Format("2006-01-02 15:04:05")+fmt.Sprintf("  ·  %d × %d px  ·  %s", e.Width, e.Height, historyActionLabel(e.Action))).
 						FontSize(12).TextColor(t.TextMuted)
 				}
 				ui.Row(c).Gap(8).Children(func() {

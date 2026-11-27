@@ -86,7 +86,7 @@ func docsDesktop(w, h int, scale float32) *screen.Shot {
 			for i, s := range []string{"箭头", "A", "吸附到边缘"} {
 				p.Text(x+float32(i)*150, top+78, s, 13, ui.RGBA(255, 255, 255, 0.85))
 			}
-			p.Text(x, top+118, "OCR 把表格读成 TSV，粘进表格软件仍是三列。", 12, ui.RGBA(255, 255, 255, 0.45))
+			p.Text(x, top+118, "文字识别会把表格读成可粘贴的单元格，粘进表格软件仍是三列。", 12, ui.RGBA(255, 255, 255, 0.45))
 
 			// A small panel over the window: the settings.
 			panel := ui.Rect{X: win.X + win.W - 250, Y: win.Y + 90, W: 236, H: 176}
@@ -96,7 +96,7 @@ func docsDesktop(w, h int, scale float32) *screen.Shot {
 			p.Text(panel.X+18, panel.Y+14, "截图快捷键", 12.5, ui.RGBA(255, 255, 255, 0.8))
 			field := ui.Rect{X: panel.X + 18, Y: panel.Y + 36, W: panel.W - 36, H: 28}
 			p.Fill(field, ui.RGBA(255, 255, 255, 0.07), 6)
-			p.Text(field.X+8, field.Y+6, "CmdOrCtrl+Shift+A", 12, ui.RGBA(255, 255, 255, 0.85))
+			p.Text(field.X+8, field.Y+6, shortcutExample(), 12, ui.RGBA(255, 255, 255, 0.85))
 			p.Text(panel.X+18, panel.Y+78, "识别窗口里的控件", 12.5, ui.RGBA(255, 255, 255, 0.8))
 			box := ui.Rect{X: panel.X + 18, Y: panel.Y + 100, W: 16, H: 16}
 			p.Fill(box, ui.RGB(10, 132, 255), 4)

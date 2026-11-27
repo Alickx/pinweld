@@ -122,7 +122,7 @@ func (d *colorDesk) view(c *ui.Context) {
 			ui.PrimaryButton(c.Key("color-pick"), "屏幕取色").OnClick(d.app.startColorPick)
 			ui.Select(c.Key("color-format"), &d.format, []string{"HEX", "RGB", "HSL"}).Width(90)
 			ui.Button(c.Key("color-copy"), "复制").OnClick(d.copy)
-			ui.Button(c.Key("color-pin"), "色卡贴图").OnClick(d.pin)
+			ui.Button(c.Key("color-pin"), "贴为色卡").OnClick(d.pin)
 		})
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 			ui.Box(c).Size(56, 36).Background(d.selected).Border(1, c.Theme().Border).Radius(5)

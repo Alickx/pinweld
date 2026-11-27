@@ -217,8 +217,16 @@ func (s *session) press(o *overlay, ev ui.InputEvent) {
 	sp := o.toScreen(o.ptr)
 	right := ev.Button == 1
 	if right {
+		if s.moreOpen {
+			s.moreOpen = false
+			s.refresh(nil)
+			return
+		}
 		s.cancel(o)
 		return
+	}
+	if s.moreOpen {
+		s.moreOpen = false
 	}
 	if s.pickColor {
 		s.takeColor(o)
@@ -382,6 +390,8 @@ func (s *session) release(o *overlay) {
 func (s *session) cancel(o *overlay) {
 	s.axPick = nil
 	switch {
+	case s.moreOpen:
+		s.moreOpen = false
 	case o.text != nil:
 		o.text = nil
 		s.mode = modeIdle
@@ -480,6 +490,9 @@ func (s *session) key(o *overlay, ev ui.InputEvent) bool {
 	}
 	action := keys.shortcutAction(scopeCapture, ev)
 	defer s.refresh(o)
+	if action != "" && action != "cancel" {
+		s.moreOpen = false
+	}
 	if s.mode == modePolyline {
 		switch action {
 		case "confirm":

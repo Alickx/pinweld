@@ -98,7 +98,7 @@ def exercise(client, history, data):
         {"type": "pointerMove", "x": end[0], "y": end[1]},
         {"type": "pointerUp", "x": end[0], "y": end[1]},
     ])
-    status(editor, "补绘 1 个区域")
+    status(editor, "已修复 1 处")
     second, path = save(editor, 2)
     marks = json.loads(path.read_text())["Marks"]
     assert second["project"] and len(marks) == 2 and marks[-1]["Effect"], "Vision repair did not add a background patch"

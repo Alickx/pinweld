@@ -54,6 +54,7 @@ type prefs struct {
 	Filename      string            `json:"filenameTemplate"`
 	CustomColors  [8]string         `json:"customColors"`
 	Shortcuts     map[string]string `json:"shortcuts,omitempty"`
+	ToolbarItems  []string          `json:"toolbarItems,omitempty"`
 	OCREngine     string            `json:"ocrEngine,omitempty"`
 	ModelMirror   string            `json:"modelMirror,omitempty"`
 }
@@ -135,6 +136,7 @@ func loadPrefs() prefs {
 		p.HistoryLimit = history.DefaultLimit
 	}
 	p.OCREngine = normalizeOCREngine(p.OCREngine)
+	p.ToolbarItems = normalizeToolbarItems(p.ToolbarItems)
 	return p
 }
 
@@ -168,6 +170,7 @@ type settings struct {
 	page          string
 	defaultDir    string
 	shortcutDraft map[string]*shortcutEdit
+	toolbarOrder  []toolbarID
 	recording     string
 	recordFocused bool
 	// Offline ONNX OCR engine download/status state.
@@ -236,14 +239,14 @@ func (s *settings) installONNXModels() {
 	}
 	dir := ocrModelsDir()
 	if dir == "" {
-		s.err = "无法确定应用数据目录，无法下载模型。"
+		s.err = "无法确定应用数据目录，无法下载识别文件。"
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	s.ocrCancel = cancel
 	s.ocrBusy = true
 	s.err = ""
-	s.ocrProgress = "准备下载 ONNX Runtime 与表格识别模型（约 35 MB）…"
+	s.ocrProgress = "准备下载离线识别文件（约 35 MB）…"
 	win := s.win
 	mirror := strings.TrimSpace(s.draft.ModelMirror)
 	go func() {
@@ -267,7 +270,7 @@ func (s *settings) installONNXModels() {
 				case "extracting":
 					s.ocrProgress = fmt.Sprintf("[%d/%d] 正在解压 %s…", p.Index+1, p.Total, p.AssetName)
 				case "done":
-					s.ocrProgress = "离线高精度引擎安装完成。"
+					s.ocrProgress = "离线识别文件安装完成。"
 				}
 			})
 		})
@@ -283,7 +286,7 @@ func (s *settings) installONNXModels() {
 					s.ocrProgress = "已取消下载。"
 				} else {
 					s.ocrProgress = ""
-					s.err = "离线模型下载失败：" + err.Error()
+					s.err = "离线识别文件下载失败：" + err.Error()
 				}
 				return
 			}
@@ -292,7 +295,7 @@ func (s *settings) installONNXModels() {
 			s.ocrChoice = ocrEngineChoiceLabel(ocrEngineONNX)
 			s.app.prefs.OCREngine = ocrEngineONNX
 			s.app.syncOCREngine()
-			s.ocrProgress = fmt.Sprintf("离线高精度引擎已就绪（%.1f MB），已自动启用。", float64(s.ocrStatus.InstalledBytes)/(1024*1024))
+			s.ocrProgress = fmt.Sprintf("高精度离线识别已就绪（%.1f MB），已自动启用。", float64(s.ocrStatus.InstalledBytes)/(1024*1024))
 		})
 	}()
 }
@@ -308,7 +311,7 @@ func (s *settings) removeONNXModels() {
 		return
 	}
 	if err := onnxocr.Remove(ocrModelsDir()); err != nil {
-		s.err = "删除离线模型失败：" + err.Error()
+		s.err = "删除离线识别文件失败：" + err.Error()
 		return
 	}
 	s.err = ""
@@ -317,7 +320,7 @@ func (s *settings) removeONNXModels() {
 	s.ocrChoice = ocrEngineChoiceLabel(ocrEngineSystem)
 	s.app.prefs.OCREngine = ocrEngineSystem
 	s.app.syncOCREngine()
-	s.ocrProgress = "已删除本地离线模型，已切回系统快速引擎。"
+	s.ocrProgress = "已删除离线识别文件，已切回快速识别。"
 }
 
 // askAccessibility asks the system for the accessibility permission, which
@@ -394,6 +397,7 @@ func (s *settings) save() {
 	}
 	next.OCREngine = normalizeOCREngine(next.OCREngine)
 	next.ModelMirror = strings.TrimSpace(next.ModelMirror)
+	next.ToolbarItems = encodeToolbarOrder(s.toolbarOrder, s.app.prefs.ToolbarItems)
 	if next.HistoryLimit < 0 || next.HistoryLimit > history.MaxLimit {
 		s.page = pageHistory
 		s.err = "历史保留张数必须在 0 到 500 之间。"
@@ -481,7 +485,7 @@ func switchShortcuts(old, next [4]string, register func(string, int) error, unre
 					unregister(added)
 				}
 			}
-			return noop, errors.Join(fmt.Errorf("%s快捷键用不了：%w", []string{"截图", "贴图", "上次区域", "活动窗口"}[i], err), restore())
+			return noop, errors.Join(fmt.Errorf("%s快捷键不可用：%w", []string{"截图", "贴图", "上次区域", "活动窗口"}[i], err), restore())
 		}
 	}
 	return func() error {

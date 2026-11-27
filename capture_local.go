@@ -24,7 +24,7 @@ func (a *app) delayItem() *mygo.MenuItem {
 			a.delayCapture(time.Duration(seconds) * time.Second)
 		}})
 	}
-	items = append(items, mygo.Separator(), &mygo.MenuItem{Label: "取消定时截图", Click: func(*mygo.MenuItem, *mygo.Window) {
+	items = append(items, mygo.Separator(), &mygo.MenuItem{Label: "取消延迟截图", Click: func(*mygo.MenuItem, *mygo.Window) {
 		a.cancelDelay()
 	}})
 	return &mygo.MenuItem{Label: "延迟截图", Submenu: items}

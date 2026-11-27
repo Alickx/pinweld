@@ -100,7 +100,7 @@ def exercise(client, history, folder, horizontal, expected):
         segment(panel, "横向 →")
     client.press(panel, "scroll-toggle")
     width, height = expected.size
-    wait(lambda: visible_text(panel, f"4 帧 · {width} × {height} px"), "aligned frames", timeout=25)
+    wait(lambda: visible_text(panel, f"4 段 · {width} × {height} px"), "aligned frames", timeout=25)
     client.press(panel, "scroll-toggle")
     wait(lambda: ready(panel, "scroll-finish"), "finish enabled after pause")
     client.press(panel, "scroll-finish")
@@ -127,14 +127,14 @@ def exercise(client, history, folder, horizontal, expected):
     client.press(panel, "scroll-understand")
     recognition = window("图片内容理解")
     try:
-        wait(lambda: visible_text(recognition, "本地识别完成") or visible_text(recognition, "识别失败") or
+        wait(lambda: visible_text(recognition, "识别完成") or visible_text(recognition, "识别失败") or
              visible_text(recognition, "没有识别到"), "Vision OCR", timeout=50)
-        assert visible_text(recognition, "本地识别完成")
+        assert visible_text(recognition, "识别完成")
     except Exception:
         print(json.dumps(client.nodes(recognition), ensure_ascii=False, indent=2))
         raise
     assert ready(recognition, "understand-word"), client.nodes(recognition)
-    assert visible_text(recognition, "Vision 文档布局"), "did not exercise the macOS 26 document API"
+    assert visible_text(recognition, "版面分析"), "did not exercise the macOS 26 document API"
     if screenshots:
         (target / "understanding.png").write_bytes(base64.b64decode(client.call("capture", window=recognition)["png"]))
     client.press(recognition, "understand-word")

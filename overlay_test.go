@@ -224,6 +224,7 @@ func TestToolbarNarrowAndEdgeLayout(t *testing.T) {
 		for _, top := range []float32{40, 430} {
 			o.sel = box{X: float32(width - 160), Y: top, W: 142, H: 110}
 			o.tool = toolSelect
+			o.moreOpen = false
 			main := o.layoutToolbar()
 			o.tool = toolRect
 			withOptions := o.layoutToolbar()
@@ -241,7 +242,177 @@ func TestToolbarNarrowAndEdgeLayout(t *testing.T) {
 					t.Errorf("button %d out of reach at width %d: %+v", index, width, item.b)
 				}
 			}
+			o.moreOpen = true
+			withDrawer := o.layoutToolbar()
+			if withDrawer.panel.empty() {
+				t.Fatalf("drawer layout returned empty panel at width %d, y %.0f", width, top)
+			}
+			if main.items[0].b.X != withDrawer.items[0].b.X {
+				t.Errorf("main button X jumped when opening drawer: width %d, y %.0f: %+v vs %+v", width, top, main.items[0].b, withDrawer.items[0].b)
+			}
+			if withDrawer.panel.intersected(o.area().inset(tbMargin)) != withDrawer.panel {
+				t.Errorf("drawer dock escaped the screen at width %d, y %.0f: %+v", width, top, withDrawer.panel)
+			}
+			for index, item := range withDrawer.items {
+				if item.b.intersected(withDrawer.panel) != item.b || withDrawer.hit(item.b.center()) != index {
+					t.Errorf("drawer button %d out of reach at width %d: %+v", index, width, item.b)
+				}
+			}
 		}
+	}
+}
+
+func TestToolbarMoreOpensAndPicksHiddenTool(t *testing.T) {
+	o := testOverlay(1000, 700)
+	o.sel = box{X: 120, Y: 100, W: 420, H: 240}
+	o.hasSel = true
+	o.tool = toolSelect
+	tester := ui.NewTester(o.view, 1000, 700)
+
+	clickToolbar := func(match func(tbItem) bool, desc string) {
+		t.Helper()
+		for _, it := range o.tb.items {
+			if match(it) {
+				c := it.b.center()
+				tester.Move(c.X, c.Y)
+				tester.Press(c.X, c.Y)
+				tester.Release(c.X, c.Y)
+				return
+			}
+		}
+		t.Fatalf("%s not found in toolbar", desc)
+	}
+
+	clickToolbar(func(it tbItem) bool { return it.action == actMore }, "more button")
+	if !o.moreOpen || !o.tb.more {
+		t.Fatalf("clicking more did not open drawer: moreOpen=%v layout.more=%v", o.moreOpen, o.tb.more)
+	}
+	clickToolbar(func(it tbItem) bool { return it.action == actTool && it.tool == toolLens }, "lens tool in drawer")
+	if o.tool != toolLens || o.moreOpen {
+		t.Fatalf("picking lens from drawer gave tool=%v moreOpen=%v", o.tool, o.moreOpen)
+	}
+	if !o.tb.row2 {
+		t.Fatal("surfaced hidden lens tool did not show options row")
+	}
+	surfaced := false
+	for _, it := range o.tb.items {
+		if it.action == actTool && it.tool == toolLens && it.active {
+			surfaced = true
+		}
+	}
+	if !surfaced {
+		t.Fatal("active hidden lens tool did not temporarily surface on main row")
+	}
+
+	// Opening the drawer and pressing Escape closes only the drawer, keeping the active tool.
+	clickToolbar(func(it tbItem) bool { return it.action == actMore }, "more button again")
+	if !o.moreOpen {
+		t.Fatal("more drawer did not reopen")
+	}
+	tester.Key(0, ui.KeyEscape)
+	if o.moreOpen || o.tool != toolLens {
+		t.Fatalf("Escape should close drawer first: moreOpen=%v tool=%v", o.moreOpen, o.tool)
+	}
+}
+
+func TestHiddenToolShortcutSurfaces(t *testing.T) {
+	o := testOverlay(1000, 700)
+	o.sel = box{X: 120, Y: 100, W: 420, H: 240}
+	o.hasSel = true
+	o.tool = toolSelect
+	tester := ui.NewTester(o.view, 1000, 700)
+
+	tester.Key(0, ui.KeyG)
+	if o.tool != toolBlur || !o.tb.row2 {
+		t.Fatalf("G shortcut gave tool=%v row2=%v", o.tool, o.tb.row2)
+	}
+	foundBlur := false
+	for _, it := range o.tb.items {
+		if it.action == actTool && it.tool == toolBlur && it.active {
+			foundBlur = true
+		}
+	}
+	if !foundBlur {
+		t.Fatal("hidden blur tool selected by shortcut did not surface on main row")
+	}
+	tester.Key(0, ui.KeyR)
+	if o.tool != toolRect {
+		t.Fatalf("R shortcut gave tool=%v", o.tool)
+	}
+	for _, it := range o.tb.items {
+		if it.action == actTool && it.tool == toolBlur {
+			t.Fatal("hidden blur tool stayed on main row after switching to rect")
+		}
+	}
+}
+
+func TestToolbarRedactionForcesRedact(t *testing.T) {
+	o := testOverlay(1000, 700)
+	o.sel = box{X: 120, Y: 100, W: 420, H: 240}
+	o.hasSel = true
+	o.annots.add(annot{tool: toolRedact, from: pt{X: 140, Y: 120}, to: pt{X: 240, Y: 160}})
+	tb := o.layoutToolbar()
+
+	var hasSelect, hasRedact bool
+	for _, it := range tb.items {
+		if it.action == actTool {
+			if it.tool == toolSelect && it.enabled {
+				hasSelect = true
+			}
+			if it.tool == toolRedact && it.enabled {
+				hasRedact = true
+			}
+			if it.tool == toolRect && it.enabled {
+				t.Error("rect tool should be disabled when redaction is present")
+			}
+		}
+	}
+	if !hasSelect || !hasRedact {
+		t.Fatalf("redaction did not force select/redact visible and enabled: select=%v redact=%v", hasSelect, hasRedact)
+	}
+}
+
+func TestToolbarPinnedContext(t *testing.T) {
+	o := testOverlay(1000, 700)
+	o.sel = box{X: 120, Y: 100, W: 420, H: 240}
+	o.hasSel = true
+	o.sess.pinned = &pin{}
+	o.moreOpen = true
+	tb := o.layoutToolbar()
+
+	hasApply := false
+	for _, it := range tb.items {
+		if it.action == actApplyProject {
+			hasApply = true
+		}
+		if it.action == actCopy || it.action == actPin || it.action == actSave || it.action == actScroll || it.action == actDimensions || it.action == actQuickAccess {
+			t.Errorf("pinned editor toolbar should not expose %v", it.action)
+		}
+	}
+	if !hasApply {
+		t.Fatal("pinned editor toolbar missing actApplyProject")
+	}
+}
+
+func TestToolbarWhiteboardContext(t *testing.T) {
+	o := testOverlay(1000, 700)
+	o.sel = box{X: 120, Y: 100, W: 420, H: 240}
+	o.hasSel = true
+	o.sess.project = &captureProject{}
+	o.moreOpen = true
+	tb := o.layoutToolbar()
+
+	hasCopy := false
+	for _, it := range tb.items {
+		if it.action == actCopy {
+			hasCopy = true
+		}
+		if it.action == actDimensions || it.action == actScroll || it.action == actQuickAccess {
+			t.Errorf("whiteboard toolbar should not expose %v", it.action)
+		}
+	}
+	if !hasCopy {
+		t.Fatal("whiteboard toolbar missing actCopy")
 	}
 }
 

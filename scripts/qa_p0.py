@@ -39,7 +39,7 @@ def exercise(client, history, output, data):
 
     menu("延迟截图", "3 秒")
     assert client.window("截图") is None, "delayed capture opened immediately"
-    menu("延迟截图", "取消定时截图")
+    menu("延迟截图", "取消延迟截图")
     start = time.monotonic()
     menu("延迟截图", "5 秒")
     capture_id = capture()

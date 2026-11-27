@@ -180,7 +180,7 @@ func (p *pin) paint(paint *ui.Painter, rect ui.Rect, radius float32) {
 	}
 	if p.recognition != nil {
 		paint.Fill(ui.Rect{W: min(rect.W, 152), H: 23}, ui.RGBA(0, 0, 0, .75), 3)
-		paint.Text(6, 3, "正在本地识别…", 12, ui.RGB(255, 255, 255))
+		paint.Text(6, 3, "正在识别…", 12, ui.RGB(255, 255, 255))
 	}
 }
 

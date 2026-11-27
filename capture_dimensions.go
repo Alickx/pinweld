@@ -12,8 +12,8 @@ const (
 	dimensionFree  = "自由"
 	dimensionSize  = "固定尺寸"
 	dimensionRatio = "固定比例"
-	dimensionPoint = "点 (pt)"
-	dimensionPixel = "像素 (px)"
+	dimensionPoint = "点"
+	dimensionPixel = "像素"
 )
 
 type regionConstraint struct {
@@ -184,7 +184,7 @@ func (s *session) applyDimensions(form *dimensionForm) {
 	s.axPick = nil
 	s.closeDimensions()
 	if constraint.pixelScale > 0 {
-		s.flash(fmt.Sprintf("固定 %d × %d px · 导出倍率 %g×", constraint.width, constraint.height, constraint.pixelScale))
+		s.flash(fmt.Sprintf("固定 %d × %d 像素 · 导出倍率 %g 倍", constraint.width, constraint.height, constraint.pixelScale))
 	}
 }
 
@@ -196,7 +196,7 @@ func (o *overlay) buildDimensions(c *ui.Context, form *dimensionForm) {
 		o.sess.app.keys().onShortcut(c, "cancel", o.sess.closeDimensions)
 		ui.Column(c.Key("dimensions")).Width(min(360, float32(o.size.X)-16)).Padding(16).Gap(10).Radius(12).
 			Background(c.Theme().Surface).Children(func() {
-			ui.Text(c, "选区尺寸与比例").Bold()
+			ui.Text(c, "尺寸与比例").Bold()
 			ui.Row(c.Key("region-mode")).Gap(6).Children(func() {
 				for _, mode := range []string{dimensionFree, dimensionSize, dimensionRatio} {
 					control := ui.Button

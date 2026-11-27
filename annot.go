@@ -68,17 +68,17 @@ func (t tool) label() string {
 	case toolPolyline:
 		return "折线"
 	case toolBlur:
-		return "高斯模糊"
+		return "模糊"
 	case toolLens:
-		return "标注放大镜"
+		return "局部放大"
 	case toolSticker:
-		return "贴纸与图标"
+		return "贴纸"
 	case toolWatermark:
 		return "文字水印"
 	case toolRepair:
 		return "智能擦除"
 	case toolRedact:
-		return "手动隐私遮挡"
+		return "隐私遮挡"
 	}
 	return "选择"
 }

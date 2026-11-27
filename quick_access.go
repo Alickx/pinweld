@@ -43,7 +43,7 @@ func (a *app) showQuick(img *image.RGBA, project *captureProject) {
 	area := mygo.Screen.DisplayNearestPoint(mygo.Screen.CursorScreenPoint()).WorkArea
 	panel := &quickAccess{app: a, img: img, project: project, bmp: ui.NewBitmap(img)}
 	a.quick = panel
-	win := mygo.NewWindow(mygo.WindowOptions{Title: "截图快捷浮层", Width: width, Height: height,
+	win := mygo.NewWindow(mygo.WindowOptions{Title: "截图悬浮预览", Width: width, Height: height,
 		Hidden: true, Frameless: true, Panel: true, AlwaysOnTop: true, DisableResize: true, CornerRadius: 12,
 		Content: ui.View(panel.view)})
 	panel.win = win
@@ -78,7 +78,7 @@ func (a *app) showQuick(img *image.RGBA, project *captureProject) {
 func (q *quickAccess) view(c *ui.Context) {
 	ui.Column(c).Fill().Padding(10).Gap(6).Children(func() {
 		ui.Row(c).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "截图快捷浮层").Bold().Grow(1)
+			ui.Text(c, "悬浮预览").Bold().Grow(1)
 			ui.Button(c.Key("quick-close"), "关闭").OnClick(func() { q.win.Close() })
 		})
 		preview := ui.Image(c.Key("quick-image"), q.bmp).Grow(1).FillWidth().Fit(ui.Contain).Label("拖出截图")

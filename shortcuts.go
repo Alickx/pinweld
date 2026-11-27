@@ -70,9 +70,9 @@ func allShortcutSpecs() []shortcutSpec {
 		{"display", pageCaptureKeys, "全屏截图", "3", scopeCapture, 0},
 		{"select-all", pageCaptureKeys, "选中当前屏幕", "CmdOrCtrl+A", scopeCapture, 0},
 		{"last-region", pageCaptureKeys, "选择上次区域", "4", scopeCapture, 0},
-		{"refresh", pageCaptureKeys, "刷新冻结画面", "F5", scopeCapture, 0},
+		{"refresh", pageCaptureKeys, "刷新截图", "F5", scopeCapture, 0},
 		{"hide-icons", pageCaptureKeys, "切换桌面图标并刷新", "F6", scopeCapture, 0},
-		{"dimensions", pageCaptureKeys, "选区尺寸与比例", "Alt+D", scopeCapture, 0},
+		{"dimensions", pageCaptureKeys, "尺寸与比例", "Alt+D", scopeCapture, 0},
 		{"rounded", pageCaptureKeys, "切换圆角截图", "U", scopeCapture, 0},
 		{"control-parent", pageCaptureKeys, "拾取上一级控件", "Alt+Up", scopeCapture, 0},
 		{"control-child", pageCaptureKeys, "拾取下一级控件", "Alt+Down", scopeCapture, 0},
@@ -82,11 +82,11 @@ func allShortcutSpecs() []shortcutSpec {
 		{"cursor-right", pageCaptureKeys, "光标右移一像素", "D", scopeCapture, 0},
 		{"copy", pageCaptureKeys, "复制截图", "CmdOrCtrl+C", scopeCapture, 0},
 		{"save", pageCaptureKeys, "另存截图", "CmdOrCtrl+S", scopeCapture, 0},
-		{"quick-save", pageCaptureKeys, "快捷保存截图", "CmdOrCtrl+Shift+S", scopeCapture, 0},
+		{"quick-save", pageCaptureKeys, "快速保存截图", "CmdOrCtrl+Shift+S", scopeCapture, 0},
 		{"pin", pageCaptureKeys, "将选区贴图", "CmdOrCtrl+T", scopeCapture, 0},
 		{"print", pageCaptureKeys, "打印截图", "CmdOrCtrl+P", scopeCapture, 0},
 		{"scroll", pageCaptureKeys, "滚动长截图", "CmdOrCtrl+L", scopeCapture, 0},
-		{"quick-access", pageCaptureKeys, "打开快捷浮层", "Q", scopeCapture, 0},
+		{"quick-access", pageCaptureKeys, "打开悬浮预览", "Q", scopeCapture, 0},
 		{"pick-color", pageCaptureKeys, "拾取或复制光标颜色", "C", scopeCapture, 0},
 		{"older", pageCaptureKeys, "预览更早的截图", ",", scopeCapture, 0},
 		{"newer", pageCaptureKeys, "预览更新的截图", ".", scopeCapture, 0},
@@ -97,10 +97,10 @@ func allShortcutSpecs() []shortcutSpec {
 		{"copy-mark", pageAnnotKeys, "复制标注", "CmdOrCtrl+Shift+C", scopeCapture, 0},
 		{"paste-mark", pageAnnotKeys, "粘贴标注", "CmdOrCtrl+Shift+V", scopeCapture, 0},
 		{"delete-mark", pageAnnotKeys, "删除标注", "Delete", scopeCapture, 0},
-		{"backspace-mark", pageAnnotKeys, "删除标注（备用）", "Backspace", scopeCapture, 0},
+		{"backspace-mark", pageAnnotKeys, "删除标注（备选）", "Backspace", scopeCapture, 0},
 		{"confirm-text", pageAnnotKeys, "确认文字或水印", "CmdOrCtrl+Enter", scopeText, 0},
-		{"privacy", pageAnnotKeys, "智能隐私打码", "CmdOrCtrl+Shift+R", scopeCapture, 0},
-		{"apply-project", pagePinKeys, "应用贴图标注", "Space", scopeCapture, 0},
+		{"privacy", pageAnnotKeys, "一键隐私打码", "CmdOrCtrl+Shift+R", scopeCapture, 0},
+		{"apply-project", pagePinKeys, "完成贴图编辑", "Space", scopeCapture, 0},
 		{"pin-close", pagePinKeys, "关闭贴图 / 取消裁剪或识别", "Escape", scopePin | scopeCrop, 0},
 		{"pin-edit", pagePinKeys, "再编辑贴图", "Space", scopePin, 0},
 		{"pin-copy", pagePinKeys, "复制贴图", "CmdOrCtrl+C", scopePin, 0},
@@ -113,9 +113,9 @@ func allShortcutSpecs() []shortcutSpec {
 		{"pin-actual", pagePinKeys, "原始大小", "CmdOrCtrl+0", scopePin, 0},
 		{"pin-more", pagePinKeys, "放大贴图", "CmdOrCtrl+=", scopePin, 0},
 		{"pin-less", pagePinKeys, "缩小贴图", "CmdOrCtrl+-", scopePin, 0},
-		{"pin-actual-alt", pagePinKeys, "原始大小（备用）", "0", scopePin, 0},
-		{"pin-more-alt", pagePinKeys, "放大贴图（备用）", "=", scopePin, 0},
-		{"pin-less-alt", pagePinKeys, "缩小贴图（备用）", "-", scopePin, 0},
+		{"pin-actual-alt", pagePinKeys, "原始大小（备选）", "0", scopePin, 0},
+		{"pin-more-alt", pagePinKeys, "放大贴图（备选）", "=", scopePin, 0},
+		{"pin-less-alt", pagePinKeys, "缩小贴图（备选）", "-", scopePin, 0},
 	}
 	for index, direction := range []string{"左", "右", "上", "下"} {
 		name := [...]string{"Left", "Right", "Up", "Down"}[index]
@@ -180,19 +180,24 @@ func parseKeyChord(value string) (keyChord, bool) {
 	parts := strings.Split(value, "+")
 	if value == "+" || strings.HasSuffix(value, "++") {
 		parts = append(parts[:len(parts)-2], "Plus")
+	} else if len(parts) > 1 && strings.TrimSpace(parts[len(parts)-1]) == "" {
+		// Handle "⌘ + +" where spaces surround the final "+".
+		if len(parts) >= 2 && strings.TrimSpace(parts[len(parts)-2]) == "" {
+			parts = append(parts[:len(parts)-2], "Plus")
+		}
 	}
 	var chord keyChord
 	for _, part := range parts[:len(parts)-1] {
 		switch strings.ToLower(strings.TrimSpace(part)) {
 		case "cmdorctrl", "commandorcontrol":
 			chord.mods |= ui.Cmd
-		case "cmd", "command", "super", "meta", "win":
+		case "cmd", "command", "super", "meta", "win", "⌘":
 			chord.mods |= ui.Super
-		case "ctrl", "control":
+		case "ctrl", "control", "⌃":
 			chord.mods |= ui.Ctrl
-		case "alt", "option", "altgr":
+		case "alt", "option", "altgr", "opt", "⌥":
 			chord.mods |= ui.Alt
-		case "shift":
+		case "shift", "⇧":
 			chord.mods |= ui.Shift
 		default:
 			return keyChord{}, false
@@ -202,12 +207,24 @@ func parseKeyChord(value string) (keyChord, bool) {
 	switch name {
 	case "ESC":
 		name = "ESCAPE"
-	case "RETURN":
+	case "RETURN", "↩", "⏎":
 		name = "ENTER"
-	case "DEL":
+	case "DEL", "⌦":
 		name = "DELETE"
+	case "⌫":
+		name = "BACKSPACE"
 	case "INS":
 		name = "INSERT"
+	case "空格", "␣":
+		name = "SPACE"
+	case "←":
+		name = "LEFT"
+	case "→":
+		name = "RIGHT"
+	case "↑":
+		name = "UP"
+	case "↓":
+		name = "DOWN"
 	case "PLUS":
 		name = "="
 		chord.mods |= ui.Shift
@@ -243,6 +260,64 @@ func parseKeyChord(value string) (keyChord, bool) {
 	}
 	chord.name = shortcutKeyName(chord.key)
 	return chord, chord.name != ""
+}
+
+func (chord keyChord) formatDisplay() string {
+	if chord.name == "" {
+		return ""
+	}
+	var parts []string
+	for _, modifier := range []struct {
+		flag         ui.Modifiers
+		name, symbol string
+	}{
+		{ui.Super, "Win", "⌘"}, {ui.Ctrl, "Ctrl", "⌃"}, {ui.Alt, "Alt", "⌥"}, {ui.Shift, "Shift", "⇧"},
+	} {
+		if chord.mods&modifier.flag == 0 {
+			continue
+		}
+		if runtime.GOOS == "darwin" {
+			parts = append(parts, modifier.symbol)
+		} else {
+			parts = append(parts, modifier.name)
+		}
+	}
+	name := chord.name
+	switch chord.key {
+	case ui.KeyEscape:
+		name = "Esc"
+	case ui.KeySpace:
+		name = "空格"
+	case ui.KeyEnter:
+		name = "↩"
+	case ui.KeyLeft:
+		name = "←"
+	case ui.KeyRight:
+		name = "→"
+	case ui.KeyUp:
+		name = "↑"
+	case ui.KeyDown:
+		name = "↓"
+	}
+	return strings.Join(append(parts, name), " + ")
+}
+
+func formatShortcutDisplay(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+	if chord, ok := parseKeyChord(raw); ok && chord.name != "" {
+		return chord.formatDisplay()
+	}
+	return raw
+}
+
+func shortcutExample() string {
+	if chord, ok := parseKeyChord(defaultCaptureShortcut); ok {
+		return chord.formatDisplay()
+	}
+	return defaultCaptureShortcut
 }
 
 func (chord keyChord) format(symbols bool) string {
@@ -400,7 +475,7 @@ func (p *prefs) setShortcuts(values map[string]string) (string, error) {
 		}
 		chord, ok := parseKeyChord(value)
 		if !ok || chord.name != "" && chord.key == ui.KeyUnknown && spec.scope&(scopeGlobal|scopeMenu) == 0 {
-			return spec.page, fmt.Errorf("%s快捷键用不了：请输入有效组合，例如 CmdOrCtrl+Shift+A 或 F3", spec.label)
+			return spec.page, fmt.Errorf("%s快捷键不可用：请输入有效组合，例如 %s 或 F3", spec.label, shortcutExample())
 		}
 		if chord.mods&spec.extra != 0 {
 			return spec.page, fmt.Errorf("%s快捷键不能包含用于加速或移动选区的修饰键", spec.label)
@@ -426,9 +501,10 @@ func (p *prefs) setShortcuts(values map[string]string) (string, error) {
 		if spec.scope == scopeGlobal {
 			for index, id := range globalShortcutIDs {
 				if id == spec.id {
-					global[index] = strings.TrimSpace(value)
-					if global[index] == "" {
+					if chord.name == "" {
 						global[index] = "Off"
+					} else {
+						global[index] = chord.format(false)
 					}
 				}
 			}

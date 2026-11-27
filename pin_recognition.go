@@ -48,7 +48,7 @@ func (p *pin) recognize() {
 			for _, code := range result.Codes {
 				kind := code.Kind
 				if code.Value == "" {
-					kind += "（无文本载荷）"
+					kind += "（无文本）"
 				}
 				kinds = append(kinds, kind)
 			}
@@ -86,7 +86,7 @@ func (p *pin) recognitionView(c *ui.Context) {
 	state := p.recognition
 	ui.Column(c).Fill().Padding(10).Gap(6).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "本地识别").Bold().Grow(1)
+			ui.Text(c, "本机识别").Bold().Grow(1)
 			ui.Button(c.Key("ocr-close"), "关闭识别").OnClick(p.endRecognition)
 		})
 		size := p.img.Bounds().Size()

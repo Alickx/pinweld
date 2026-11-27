@@ -62,3 +62,25 @@ func TestSelectionReleaseMatchesModifierPreview(t *testing.T) {
 		}
 	}
 }
+
+func TestHistoryActionAlias(t *testing.T) {
+	entry := history.Entry{
+		ID:        "quick-1",
+		CreatedAt: time.Date(2026, 11, 27, 10, 0, 0, 0, time.Local),
+		Width:     320,
+		Height:    200,
+		Action:    "快捷浮层",
+	}
+	if got := historyActionLabel(entry.Action); got != "悬浮预览" {
+		t.Fatalf("historyActionLabel(%q) = %q, want 悬浮预览", entry.Action, got)
+	}
+	if got := historyActionLabel("复制"); got != "复制" {
+		t.Fatalf("historyActionLabel(复制) = %q, want 复制", got)
+	}
+	entries := []history.Entry{entry}
+	for _, query := range []string{"悬浮预览", "快捷浮层"} {
+		if got := filterHistory(entries, query, "全部"); len(got) != 1 || got[0].ID != entry.ID {
+			t.Errorf("filterHistory(%q) = %+v, want %s", query, got, entry.ID)
+		}
+	}
+}

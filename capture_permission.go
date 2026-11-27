@@ -50,9 +50,9 @@ func (guide *capturePermissionGuide) view(c *ui.Context) {
 	ui.Column(c).Fill().Padding(22).Gap(12).Children(func() {
 		ui.Text(c, "允许录制屏幕以截图").FontSize(19).Bold()
 		if guide.bundle == "" {
-			ui.Text(c, "在「屏幕与系统音频录制」中允许启动本程序的终端，然后完全退出并重开终端。")
+			ui.Text(c, "在「屏幕与系统音频录制」中允许启动本应用的终端，然后完全退出并重开终端。")
 		} else {
-			ui.Text(c, "在「屏幕与系统音频录制」中启用这份 App，再点「重新打开 App」。若未列出，用「＋」添加。")
+			ui.Text(c, "在「屏幕与系统音频录制」中启用本应用，再点「重新打开应用」。若未列出，用「＋」添加。")
 			ui.Text(c, guide.bundle).FontSize(12).TextColor(theme.TextMuted).Selectable()
 			ui.Text(c, "若已开启却仍需授权，请移除旧副本的条目，再添加当前副本。").FontSize(12).TextColor(theme.TextMuted)
 		}
@@ -63,7 +63,7 @@ func (guide *capturePermissionGuide) view(c *ui.Context) {
 		ui.Row(c).Gap(8).Children(func() {
 			ui.PrimaryButton(c.Key("capture-open-settings"), "打开系统设置").Disabled(guide.opening).OnClick(guide.openSettings)
 			if guide.bundle != "" {
-				ui.Button(c.Key("capture-relaunch"), "重新打开 App").OnClick(func() { mygo.App.Relaunch() })
+				ui.Button(c.Key("capture-relaunch"), "重新打开应用").OnClick(func() { mygo.App.Relaunch() })
 			}
 			ui.Button(c.Key("capture-later"), "稍后").OnClick(func() { guide.win.Close() })
 		})

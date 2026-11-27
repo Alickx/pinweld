@@ -144,7 +144,7 @@ func readImageFile(path string, maxPixels int) (*image.RGBA, error) {
 		return nil, err
 	}
 	if !info.Mode().IsRegular() || info.Size() > transferLimit {
-		return nil, errors.New("只能导入 128 MiB 以内的本地图片文件")
+		return nil, errors.New("只能导入 128 MB 以内的本地图片文件")
 	}
 	file, err := os.Open(path)
 	if err != nil {

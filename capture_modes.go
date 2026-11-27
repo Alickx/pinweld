@@ -18,7 +18,7 @@ type windowStyle struct {
 }
 
 var windowStyles = []windowStyle{
-	{name: "桌面背景（冻结画面）"},
+	{name: "桌面背景"},
 	{name: "透明背景，无阴影", isolate: true},
 	{name: "透明背景，带阴影", isolate: true, shadow: true},
 	{name: "白色背景，带阴影", isolate: true, shadow: true, background: color.NRGBA{R: 255, G: 255, B: 255, A: 255}},
@@ -120,7 +120,7 @@ func (s *session) captureAction(o *overlay, action string) bool {
 		s.sel, s.hasSel = region, true
 	case "refresh", "hide-icons":
 		if slices.ContainsFunc(s.annots.list, func(mark annot) bool { return mark.tool == toolRepair }) {
-			s.flash("请先撤销智能擦除，再刷新底图。")
+			s.flash("请先撤销智能擦除，再刷新截图。")
 			return true
 		}
 		if action == "hide-icons" {

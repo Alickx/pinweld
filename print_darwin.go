@@ -22,7 +22,7 @@ func printPDF(data []byte) error {
 	defer bridge.Release(document)
 	operation := objc.ID(document).Send(objc.RegisterName("printOperationForPrintInfo:scalingMode:autoRotate:"), uintptr(0), 1, true)
 	if operation == 0 {
-		return errors.New("无法创建系统打印任务")
+		return errors.New("无法创建打印任务")
 	}
 	operation.Send(objc.RegisterName("setShowsPrintPanel:"), true)
 	operation.Send(objc.RegisterName("runOperation"))

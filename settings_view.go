@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -11,27 +12,34 @@ import (
 
 const (
 	pageCapture = "capture"
+	pageToolbar = "toolbar"
 	pageOutput  = "output"
 	pageOCR     = "ocr"
 	pageHistory = "history"
 	pagePalette = "palette"
 )
 
-var settingsPages = [...]struct{ id, title, description string }{
-	{pageCapture, "截图与拾取", "选择截图中包含的内容，以及悬停时的拾取方式。"},
-	{pageOutput, "保存与导出", "设置保存位置、图像格式和文件名。"},
-	{pageOCR, "文字与表格识别", "选择本地 OCR 与表格结构识别引擎，管理离线高精度模型包。"},
-	{pageHistory, "截图历史", "管理本机截图记录的容量与保存内容。"},
-	{pagePalette, "标注配色", "定制截图和贴图编辑器的 8 个工具栏色块。"},
-	{pageAppKeys, "全局与菜单", "全局热键可在其他 App 中触发；菜单热键仅在 Snipaste 内生效。"},
-	{pageCaptureKeys, "截图操作", "配置选区、拾取和输出。选区方向键可配合 ⇧ 加速、⌘ 移动。"},
-	{pageAnnotKeys, "标注工具", "切换绘图工具、编辑标注及确认文字。"},
-	{pagePinKeys, "贴图操作", "配置贴图窗口的编辑、变换和移动。按 ⇧ 可加速移动。"},
+const (
+	sectionFeature = "feature"
+	sectionKeys    = "keys"
+)
+
+var settingsPages = [...]struct{ id, section, title, description string }{
+	{pageCapture, sectionFeature, "截图与拾取", "选择截图中包含的内容，以及悬停时的拾取方式。"},
+	{pageToolbar, sectionFeature, "截图工具栏", "勾选主栏工具并拖拽或点上下键调整顺序；未勾选的项自动收入「更多」。"},
+	{pageOutput, sectionFeature, "保存与导出", "设置保存位置、图像格式和文件名。"},
+	{pageOCR, sectionFeature, "文字与表格识别", "选择本地识别方式，管理高精度离线识别文件。"},
+	{pageHistory, sectionFeature, "截图历史", "管理本机截图记录的容量与保存内容。"},
+	{pagePalette, sectionFeature, "标注配色", "定制截图和贴图编辑器的 8 个工具栏色块。"},
+	{pageAppKeys, sectionKeys, "全局与应用内", "全局快捷键可在其他应用内触发；应用内快捷键仅在 Snipaste 中生效。"},
+	{pageCaptureKeys, sectionKeys, "截图操作", "配置选区、拾取和输出。选区方向键可配合 ⇧ 加速、⌘ 移动。"},
+	{pageAnnotKeys, sectionKeys, "标注工具", "切换绘图工具、编辑标注及确认文字。"},
+	{pagePinKeys, sectionKeys, "贴图操作", "配置贴图窗口的编辑、变换和移动。按 ⇧ 可加速移动。"},
 }
 
 const (
-	ocrLabelSystem = "系统快速引擎（免下载 + 视觉网格增强）"
-	ocrLabelONNX   = "离线高精度引擎（PP-OCRv4 + SLANet_plus）"
+	ocrLabelSystem = "快速识别（无需下载）"
+	ocrLabelONNX   = "高精度离线识别"
 )
 
 func ocrEngineChoiceLabel(engine string) string {
@@ -59,10 +67,11 @@ func newSettings(a *app) *settings {
 		historyChoice: strconv.Itoa(a.prefs.HistoryLimit),
 		ocrChoice:     ocrEngineChoiceLabel(a.prefs.OCREngine),
 		shortcutDraft: make(map[string]*shortcutEdit, len(shortcutSpecs)),
+		toolbarOrder:  a.prefs.toolbarOrder(),
 	}
 	s.refreshOCRStatus()
 	for _, spec := range shortcutSpecs {
-		s.shortcutDraft[spec.id] = &shortcutEdit{value: a.prefs.shortcut(spec.id)}
+		s.shortcutDraft[spec.id] = &shortcutEdit{value: formatShortcutDisplay(a.prefs.shortcut(spec.id))}
 	}
 	return s
 }
@@ -79,13 +88,17 @@ func (s *settings) view(c *ui.Context) {
 	ui.Row(c).Fill().Children(func() {
 		ui.Sidebar(c.Key("settings-nav"), &s.page, func() {
 			ui.SidebarSection(c.Key("feature-settings"), "功能设置", nil, func() {
-				for _, page := range settingsPages[:5] {
-					ui.SidebarItem(c, page.id, nil, page.title)
+				for _, page := range settingsPages {
+					if page.section == sectionFeature {
+						ui.SidebarItem(c, page.id, nil, page.title)
+					}
 				}
 			})
 			ui.SidebarSection(c.Key("shortcut-settings"), "快捷键", nil, func() {
-				for _, page := range settingsPages[5:] {
-					ui.SidebarItem(c, page.id, nil, page.title)
+				for _, page := range settingsPages {
+					if page.section == sectionKeys {
+						ui.SidebarItem(c, page.id, nil, page.title)
+					}
 				}
 			})
 		}).Width(148).HeightPercent(100).OnChange(func() { s.recording = "" })
@@ -101,13 +114,15 @@ func (s *settings) view(c *ui.Context) {
 				}
 			}
 			if s.isShortcutPage() {
-				settingsNote(c, "选「录制」后按键，或输入如 CmdOrCtrl+Shift+A、F3。清空即可停用。")
+				settingsNote(c, fmt.Sprintf("点「录制」后直接按键，或输入如 %s、F3。清空即可停用。", shortcutExample()))
 			}
 			ui.Scroll(c.Key("settings-scroll-" + s.page)).Grow(1).MinHeight(0).Children(func() {
 				ui.Column(c.Key("settings-page")).Gap(12).Children(func() {
 					switch s.page {
 					case pageCapture:
 						s.capturePage(c)
+					case pageToolbar:
+						s.toolbarPage(c)
 					case pageOutput:
 						s.outputPage(c)
 					case pageOCR:
@@ -165,6 +180,143 @@ func (s *settings) capturePage(c *ui.Context) {
 	})
 }
 
+type toolbarDragPayload struct {
+	id toolbarID
+}
+
+func (s *settings) toolbarPage(c *ui.Context) {
+	inMain := make(map[toolbarID]bool, len(s.toolbarOrder))
+	for _, id := range s.toolbarOrder {
+		inMain[id] = true
+	}
+	hiddenEntries := make([]toolbarEntry, 0, len(toolbarCatalog))
+	for _, entry := range toolbarCatalog {
+		if entry.settings && !inMain[entry.id] {
+			hiddenEntries = append(hiddenEntries, entry)
+		}
+	}
+
+	settingsCard(c, "toolbar-presets", "预设", func() {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Button(c.Key("toolbar-preset-compact"), "恢复默认精简").Disabled(s.saving).OnClick(func() {
+				s.toolbarOrder = defaultToolbarOrder()
+			})
+			ui.Button(c.Key("toolbar-preset-all"), "显示全部").Disabled(s.saving).OnClick(func() {
+				s.toolbarOrder = allToolbarOrder()
+			})
+			ui.Text(c, fmt.Sprintf("主栏 %d 项 · 更多 %d 项", len(s.toolbarOrder), len(hiddenEntries))).FontSize(12).TextColor(c.Theme().TextMuted)
+		})
+		settingsNote(c, "选择、复制和取消始终保留；贴图编辑时自动由「完成编辑」替代复制。")
+	})
+
+	settingsCard(c, "toolbar-main-order", "主工具栏顺序（从左到右）", func() {
+		settingsNote(c, "拖动手柄调整顺序，或使用 ↑ / ↓ 微调；点击「移至更多」可收起该工具。")
+		theme := c.Theme()
+		order := slices.Clone(s.toolbarOrder)
+		for index, id := range order {
+			entry, ok := toolbarEntryByID(id)
+			if !ok {
+				continue
+			}
+			row := ui.Row(c.Key("toolbar-order-"+string(id))).
+				AlignItems(ui.Center).
+				Gap(8).
+				Padding(5, 8).
+				Radius(6).
+				Background(theme.Background).
+				Border(1, theme.Border)
+			if !s.saving {
+				row.Drag(toolbarDragPayload{id: id}).Cursor(ui.CursorGrab)
+				if dragged, over := ui.DragOver[toolbarDragPayload](row); over && dragged.id != id {
+					row.Border(1.5, theme.Accent)
+				}
+				if dropped, ok := ui.Drop[toolbarDragPayload](row); ok && dropped.id != id {
+					if from := slices.Index(s.toolbarOrder, dropped.id); from >= 0 {
+						if to := slices.Index(s.toolbarOrder, id); to >= 0 {
+							s.toolbarOrder = moveToolbarItem(s.toolbarOrder, from, to)
+						}
+					}
+				}
+			}
+			row.Children(func() {
+				ui.Text(c, "⋮⋮").FontSize(12).TextColor(theme.TextMuted)
+				iconColor := theme.Text
+				ui.Box(c.Key("toolbar-icon-"+string(id))).Size(18, 18).Draw(func(p *ui.Painter, r ui.Rect) {
+					paintToolbarIcon(p, r, entry.icon(), iconColor)
+				})
+				ui.Text(c, entry.label()).Grow(1).MinWidth(0)
+				ui.Text(c, entry.group.categoryLabel()).FontSize(11).TextColor(theme.TextMuted)
+				if entry.mandatory {
+					ui.Text(c, "必选").FontSize(11).TextColor(theme.TextMuted)
+				}
+				ui.Button(c.Key("toolbar-up-"+string(id)), "↑").
+					Label("上移"+entry.label()).
+					Width(28).
+					Disabled(s.saving || index == 0).
+					OnClick(func() {
+						if pos := slices.Index(s.toolbarOrder, id); pos > 0 {
+							s.toolbarOrder = moveToolbarItem(s.toolbarOrder, pos, pos-1)
+						}
+					})
+				ui.Button(c.Key("toolbar-down-"+string(id)), "↓").
+					Label("下移"+entry.label()).
+					Width(28).
+					Disabled(s.saving || index == len(order)-1).
+					OnClick(func() {
+						if pos := slices.Index(s.toolbarOrder, id); pos >= 0 && pos < len(s.toolbarOrder)-1 {
+							s.toolbarOrder = moveToolbarItem(s.toolbarOrder, pos, pos+1)
+						}
+					})
+				if !entry.mandatory {
+					ui.Button(c.Key("toolbar-hide-"+string(id)), "移至更多").
+						Label("移至更多："+entry.label()).
+						Disabled(s.saving).
+						OnClick(func() {
+							s.toolbarOrder = removeToolbarItem(s.toolbarOrder, id)
+						})
+				} else {
+					ui.Box(c.Key("toolbar-hide-placeholder-" + string(id))).Width(72)
+				}
+			})
+		}
+	})
+
+	settingsCard(c, "toolbar-hidden", "「更多」中的工具", func() {
+		if len(hiddenEntries) == 0 {
+			settingsNote(c, "全部工具已显示在主工具栏。")
+			return
+		}
+		settingsNote(c, "勾选可将工具加入主工具栏并参与排序。")
+		theme := c.Theme()
+		for offset := 0; offset < len(hiddenEntries); offset += 2 {
+			ui.Row(c.Key(fmt.Sprintf("toolbar-hidden-row-%d", offset))).Gap(12).Children(func() {
+				for col := 0; col < 2; col++ {
+					idx := offset + col
+					if idx >= len(hiddenEntries) {
+						ui.Box(c.Key(fmt.Sprintf("toolbar-hidden-empty-%d", idx))).Grow(1).MinWidth(0)
+						continue
+					}
+					entry := hiddenEntries[idx]
+					checked := false
+					ui.Row(c.Key("toolbar-cell-"+string(entry.id))).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(6).Children(func() {
+						iconColor := theme.TextMuted
+						ui.Box(c.Key("toolbar-hidden-icon-"+string(entry.id))).Size(16, 16).Draw(func(p *ui.Painter, r ui.Rect) {
+							paintToolbarIcon(p, r, entry.icon(), iconColor)
+						})
+						ui.Checkbox(c.Key("toolbar-toggle-"+string(entry.id)), &checked, entry.label()).
+							Disabled(s.saving).
+							OnChange(func() {
+								if checked {
+									s.toolbarOrder = addToolbarItem(s.toolbarOrder, entry.id)
+								}
+							})
+					})
+				}
+			})
+		}
+	})
+}
+
 func (s *settings) outputPage(c *ui.Context) {
 	settingsCard(c, "save-location", "保存目录", func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -184,39 +336,39 @@ func (s *settings) outputPage(c *ui.Context) {
 			ui.Select(c.Key("output-format"), &s.draft.OutputFormat, outputFormats).Label("默认导出格式").Width(110).Disabled(s.saving)
 		})
 		ui.TextInput(c.Key("filename-template"), &s.draft.Filename).Label("文件名模板").Placeholder(defaultFilename).Disabled(s.saving)
-		settingsNote(c, "文件名模板（不含扩展名）：{kind} {date} {time} {width} {height}。")
+		settingsNote(c, "默认示例：{kind}_{date}_{time}（不含扩展名）。可用占位符：{kind}、{date}、{time}、{width}、{height}。")
 	})
 }
 
 func (s *settings) ocrPage(c *ui.Context) {
-	settingsCard(c, "ocr-engine-card", "识别引擎", func() {
+	settingsCard(c, "ocr-engine-card", "识别方式", func() {
 		choices := []string{ocrLabelSystem, ocrLabelONNX}
-		ui.Select(c.Key("ocr-engine-select"), &s.ocrChoice, choices).Label("识别引擎").FillWidth().Disabled(s.saving || s.ocrBusy).
+		ui.Select(c.Key("ocr-engine-select"), &s.ocrChoice, choices).Label("识别方式").FillWidth().Disabled(s.saving || s.ocrBusy).
 			OnChange(func() {
 				s.draft.OCREngine = ocrEngineFromLabel(s.ocrChoice)
 			})
 		if s.draft.OCREngine == ocrEngineONNX && !s.ocrStatus.Ready {
-			settingsNote(c, "尚未下载离线模型包：未安装前将自动回退到「系统快速引擎 + 视觉网格增强」。")
+			settingsNote(c, "尚未下载离线识别文件：安装前会使用快速识别。")
 		} else if s.draft.OCREngine == ocrEngineONNX {
-			settingsNote(c, "已启用离线高精度引擎：使用 PP-OCRv4 识别中英文与数字，使用 SLANet_plus 还原合并单元格与复杂表头，macOS 与 Windows 效果一致。")
+			settingsNote(c, "已启用高精度离线识别：中英文、数字和复杂表格都在本机处理。")
 		} else {
-			settingsNote(c, "系统快速引擎免下载、响应快：结合去网格线、小字 2× 放大与漏字单元格补识，适合日常快速提取。")
+			settingsNote(c, "快速识别无需下载，适合日常提取文字和表格。")
 		}
 	})
 
-	settingsCard(c, "ocr-models-card", "离线高精度模型包（PP-OCRv4 + SLANet_plus）", func() {
+	settingsCard(c, "ocr-models-card", "离线识别文件", func() {
 		if s.ocrStatus.Ready {
 			ui.Text(c, fmt.Sprintf("状态：已安装（%.1f MB）", float64(s.ocrStatus.InstalledBytes)/(1024*1024))).FontSize(13).Bold()
 		} else if !s.ocrStatus.PlatformSupported {
-			ui.Text(c, "状态：当前平台暂不支持自动下载 ONNX Runtime").FontSize(13).TextColor(c.Theme().Danger)
+			ui.Text(c, "状态：当前系统暂不支持自动下载离线识别文件").FontSize(13).TextColor(c.Theme().Danger)
 		} else {
-			ui.Text(c, fmt.Sprintf("状态：未安装（缺少 %d 个组件，总计约 35 MB，完全本地运行）", len(s.ocrStatus.MissingAssets))).FontSize(13)
+			ui.Text(c, fmt.Sprintf("状态：未安装（缺少 %d 个文件，总计约 35 MB，完全本地运行）", len(s.ocrStatus.MissingAssets))).FontSize(13)
 		}
 		if s.ocrStatus.Dir != "" {
 			settingsNote(c, "存储路径："+s.ocrStatus.Dir)
 		}
 		ui.TextInput(c.Key("ocr-mirror"), &s.draft.ModelMirror).Label("可选镜像地址").
-			Placeholder("默认自动回退 HuggingFace / hf-mirror / ModelScope，可自定义如 https://hf-mirror.com").
+			Placeholder("默认自动选择下载地址，也可填写自定义镜像").
 			Disabled(s.saving || s.ocrBusy)
 		if s.ocrProgress != "" {
 			ui.Text(c, s.ocrProgress).FontSize(12).TextColor(c.Theme().Accent)
@@ -225,13 +377,13 @@ func (s *settings) ocrPage(c *ui.Context) {
 			if s.ocrBusy {
 				ui.Button(c.Key("ocr-cancel"), "取消下载").OnClick(s.cancelONNXInstall)
 			} else if !s.ocrStatus.Ready {
-				ui.PrimaryButton(c.Key("ocr-download"), "下载并启用离线引擎…").Disabled(s.saving || !s.ocrStatus.PlatformSupported).OnClick(s.installONNXModels)
+				ui.PrimaryButton(c.Key("ocr-download"), "下载并启用离线识别…").Disabled(s.saving || !s.ocrStatus.PlatformSupported).OnClick(s.installONNXModels)
 			} else {
 				ui.Button(c.Key("ocr-recheck"), "重新检查").Disabled(s.saving).OnClick(func() {
 					s.refreshOCRStatus()
-					s.ocrProgress = "已刷新本地模型状态。"
+					s.ocrProgress = "已刷新本地文件状态。"
 				})
-				ui.Button(c.Key("ocr-remove"), "删除离线模型").Disabled(s.saving).OnClick(s.removeONNXModels)
+				ui.Button(c.Key("ocr-remove"), "删除离线识别文件").Disabled(s.saving).OnClick(s.removeONNXModels)
 			}
 		})
 	})
@@ -248,11 +400,11 @@ func (s *settings) historyPage(c *ui.Context) {
 			ui.Select(c.Key("history-retention"), &s.historyChoice, choices).Label("保留张数").Width(110).Disabled(s.saving).
 				OnChange(func() { s.draft.HistoryLimit, _ = strconv.Atoi(s.historyChoice) })
 		})
-		settingsNote(c, "0 暂停记录；已有图片可在历史窗口清空。容量上限 256 MiB。")
+		settingsNote(c, "0 暂停记录；已有图片可在历史窗口清空。容量上限 256 MB。")
 	})
 	settingsCard(c, "history-privacy", "保存内容", func() {
 		ui.Checkbox(c.Key("flat-history"), &s.draft.FlatHistory, "仅保留合成图（不保留可编辑原图）").Disabled(s.saving)
-		settingsNote(c, "可编辑工程包含模糊与遮挡下的原图。此选项不清理已有记录。")
+		settingsNote(c, "可编辑原图会保留模糊与遮挡下的内容。此选项不清理已有记录。")
 	})
 }
 
@@ -283,10 +435,10 @@ func (s *settings) isShortcutPage() bool {
 func (s *settings) shortcutPage(c *ui.Context) {
 	switch s.page {
 	case pageAppKeys:
-		settingsCard(c, "global", "系统全局", func() {
+		settingsCard(c, "global", "全局快捷键", func() {
 			s.shortcutRows(c, func(spec shortcutSpec) bool { return spec.scope == scopeGlobal })
 		})
-		settingsCard(c, "menu", "应用内", func() {
+		settingsCard(c, "menu", "应用内快捷键", func() {
 			s.shortcutRows(c, func(spec shortcutSpec) bool { return spec.scope != scopeGlobal })
 		})
 	case pageCaptureKeys:
@@ -348,7 +500,7 @@ func (s *settings) shortcutRows(c *ui.Context, include func(shortcutSpec) bool) 
 					}
 					key := inputKey(event)
 					if name := shortcutKeyName(key); name != "" && !event.Repeat {
-						s.recordShortcut(keyChord{mods: event.Mods, key: key, name: name}.format(false))
+						s.recordShortcut(keyChord{mods: event.Mods, key: key, name: name}.formatDisplay())
 					}
 					return true
 				})
@@ -372,6 +524,8 @@ func (s *settings) resetPage() {
 	switch s.page {
 	case pageCapture:
 		s.draft.IncludeCursor, s.draft.ControlPick = defaults.IncludeCursor, defaults.ControlPick
+	case pageToolbar:
+		s.toolbarOrder = defaultToolbarOrder()
 	case pageOutput:
 		s.draft.SaveDir, s.draft.AutoSave = defaults.SaveDir, defaults.AutoSave
 		s.draft.OutputFormat, s.draft.Filename = defaults.OutputFormat, defaults.Filename
@@ -386,7 +540,7 @@ func (s *settings) resetPage() {
 	default:
 		for _, spec := range shortcutSpecs {
 			if spec.page == s.page {
-				s.shortcutDraft[spec.id].value = spec.initial
+				s.shortcutDraft[spec.id].value = formatShortcutDisplay(spec.initial)
 			}
 		}
 	}

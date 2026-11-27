@@ -45,7 +45,7 @@ func (s *session) recognize() {
 	language := s.app.ocrLanguage
 	s.ocrSequence++
 	sequence := s.ocrSequence
-	s.flash("正在本地识别文字与条码…")
+	s.flash("正在识别文字与条码…")
 	s.refresh(nil)
 	go func() {
 		var result ocr.Result
@@ -65,7 +65,7 @@ func (s *session) recognize() {
 				s.flash("识别失败：" + err.Error())
 			case strings.TrimSpace(text) == "":
 				if len(result.Codes) > 0 {
-					s.flash("检测到条码，但未读取到文本载荷")
+					s.flash("检测到条码，但没有可复制的文本")
 				} else {
 					s.flash("没有识别到文字或条码")
 				}
@@ -114,7 +114,7 @@ func (a *app) ocrLanguageItem() *mygo.MenuItem {
 	for _, language := range ocrLanguages {
 		items = append(items, &mygo.MenuItem{Label: language.name, Click: func(*mygo.MenuItem, *mygo.Window) {
 			a.ocrLanguage = language.tag
-			a.notify("识别语言："+language.name, "使用 macOS Vision 在本机识别。")
+			a.notify("识别语言："+language.name, "使用系统文字识别，在本机完成。")
 		}})
 	}
 	return &mygo.MenuItem{Label: "识别语言", Submenu: items}
