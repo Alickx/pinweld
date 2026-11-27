@@ -16,7 +16,7 @@ import (
 var axAPI struct {
 	once               sync.Once
 	err                error
-	createSystemWide   func() uintptr
+	createApplication  func(int32) uintptr
 	elementAt          func(system uintptr, x, y float32, out *uintptr) int32
 	copyAttribute      func(element, attribute uintptr, out *uintptr) int32
 	setMessagingTime   func(element uintptr, seconds float32) int32
@@ -45,7 +45,7 @@ func load() error {
 			name string
 			opt  bool
 		}{
-			{&axAPI.createSystemWide, "AXUIElementCreateSystemWide", false},
+			{&axAPI.createApplication, "AXUIElementCreateApplication", false},
 			{&axAPI.elementAt, "AXUIElementCopyElementAtPosition", false},
 			{&axAPI.copyAttribute, "AXUIElementCopyAttributeValue", false},
 			{&axAPI.setMessagingTime, "AXUIElementSetMessagingTimeout", true},
@@ -100,26 +100,41 @@ func request() bool {
 	return axAPI.trustedWithOptions(options) != 0
 }
 
-// at finds the element at a point of the screen, in points.
-func at(x, y int) (Element, bool) {
-	if err := load(); err != nil || !authorized() {
-		return Element{}, false
+func pathAt(pid, x, y int, parents bool) []Element {
+	if err := load(); err != nil || !authorized() || pid <= 0 {
+		return nil
 	}
-	system := axAPI.createSystemWide()
-	if system == 0 {
-		return Element{}, false
+	application := axAPI.createApplication(int32(pid))
+	if application == 0 {
+		return nil
 	}
-	defer bridge.Release(system)
+	defer bridge.Release(application)
 	// A window of an app that does not answer must not hold the capture:
 	// the API gives up on it after this long.
 	if axAPI.setMessagingTime != nil {
-		axAPI.setMessagingTime(system, 0.25)
+		axAPI.setMessagingTime(application, 0.25)
 	}
 	var element uintptr
-	if axAPI.elementAt(system, float32(x), float32(y), &element) != 0 || element == 0 {
-		return Element{}, false
+	if axAPI.elementAt(application, float32(x), float32(y), &element) != 0 || element == 0 {
+		return nil
 	}
-	defer bridge.Release(element)
+	var path []Element
+	for depth := 0; element != 0; depth++ {
+		entry := readElement(element, depth == 0)
+		if !entry.Bounds.Empty() {
+			path = append(path, entry)
+		}
+		var parent uintptr
+		if parents && depth < 15 && entry.Role != "AXWindow" && entry.Role != "AXApplication" {
+			parent = attribute(element, "AXParent")
+		}
+		bridge.Release(element)
+		element = parent
+	}
+	return path
+}
+
+func readElement(element uintptr, leaf bool) Element {
 	if axAPI.setMessagingTime != nil {
 		axAPI.setMessagingTime(element, 0.25)
 	}
@@ -127,7 +142,11 @@ func at(x, y int) (Element, bool) {
 		Role:      attributeString(element, "AXRole"),
 		RoleLabel: attributeString(element, "AXRoleDescription"),
 	}
-	for _, name := range []string{"AXTitle", "AXDescription", "AXValue", "AXPlaceholderValue"} {
+	names := []string{"AXTitle", "AXDescription"}
+	if leaf {
+		names = append(names, "AXValue", "AXPlaceholderValue")
+	}
+	for _, name := range names {
 		if out.Title = attributeString(element, name); out.Title != "" {
 			break
 		}
@@ -135,7 +154,7 @@ func at(x, y int) (Element, bool) {
 	if bounds, ok := elementBounds(element); ok {
 		out.Bounds = bounds
 	}
-	return out, out.Bounds.Dx() > 0 && out.Bounds.Dy() > 0
+	return out
 }
 
 // attribute reads one attribute of an element, which the caller releases.

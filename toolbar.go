@@ -33,6 +33,9 @@ const (
 	actApplyProject
 	actQuickAccess
 	actRoundedCapture
+	actPrint
+	actSticker
+	actPrivacy
 )
 
 // tbItem is a button of the toolbar.
@@ -44,10 +47,11 @@ type tbItem struct {
 	// swatch is the color of an actColor button, width the stroke of an
 	// actWidth button, size the font, mosaic block or corner radius of its
 	// own.
-	swatch ui.Color
-	width  float32
-	size   float32
-	shape  mosaicShape
+	swatch  ui.Color
+	width   float32
+	size    float32
+	shape   mosaicShape
+	sticker stickerID
 	// active marks the choice in effect, off one that does nothing now.
 	active  bool
 	enabled bool
@@ -67,6 +71,12 @@ func (it tbItem) tooltip() string {
 		return "复制　⏎"
 	case actSave:
 		return "保存　⌘S"
+	case actPrint:
+		return "系统打印　⌘P"
+	case actPrivacy:
+		return "智能隐私打码　⇧⌘R"
+	case actSticker:
+		return stickers[it.sticker].name
 	case actPin:
 		return "贴图　⌘T"
 	case actRecognize:
@@ -74,7 +84,7 @@ func (it tbItem) tooltip() string {
 	case actClose:
 		return "取消　Esc"
 	case actDimensions:
-		return "选区尺寸与比例　D"
+		return "选区尺寸与比例　⌥D"
 	case actQuickSave:
 		return "快捷保存到本地目录　⌘⇧S"
 	case actDash:
@@ -119,6 +129,10 @@ func actionIcon(a tbAction) icon {
 		return iconCopy
 	case actSave:
 		return iconSave
+	case actPrint:
+		return iconPrint
+	case actPrivacy:
+		return iconPrivacy
 	case actQuickSave:
 		return iconSparkles
 	case actQuickAccess:
@@ -166,7 +180,7 @@ var mosaicBlocks = [...]int{8, 14, 24}
 var cornerRadii = [...]float32{0, 14}
 
 // toolRow lists the tools in the order the toolbar shows them.
-var toolRow = [...]tool{toolSelect, toolRect, toolEllipse, toolArrow, toolLine, toolPolyline, toolPen, toolMarker, toolText, toolMosaic, toolBlur, toolLens, toolNumber, toolEraser}
+var toolRow = [...]tool{toolSelect, toolRect, toolEllipse, toolArrow, toolLine, toolPolyline, toolPen, toolMarker, toolText, toolMosaic, toolBlur, toolLens, toolNumber, toolEraser, toolSticker, toolWatermark, toolRepair, toolRedact}
 
 type toolbarLayout struct {
 	panel   box
@@ -255,25 +269,30 @@ func (o *overlay) layoutToolbar() toolbarLayout {
 	out := toolbarLayout{items: make([]tbItem, 0, 32), seps: make([]box, 0, 6), hover: -1}
 	rows := toolbarRows{layout: &out, x: tbPad, y: tbPad, maxWidth: area.W - 2*tbMargin - tbPad}
 	var tools [len(toolRow)]tbItem
+	redacted := hasRedaction(o.annots.list)
 	for index, kind := range toolRow {
-		tools[index] = tbItem{b: box{W: tbButton}, action: actTool, tool: kind, active: o.tool == kind, enabled: true}
+		tools[index] = tbItem{b: box{W: tbButton}, action: actTool, tool: kind, active: o.tool == kind, enabled: !redacted || kind == toolSelect || kind == toolRedact}
 	}
 	rows.group(tools[:]...)
 	snap := toolbarAction(actSnap, true)
 	snap.active = o.snap
-	if o.sess.project != nil {
-		rows.group(toolbarAction(actUndo, o.annots.canUndo()), toolbarAction(actRedo, o.annots.canRedo()), snap, toolbarAction(actApplyProject, true))
+	rows.group(toolbarAction(actUndo, o.annots.canUndo()), toolbarAction(actRedo, o.annots.canRedo()), snap)
+	rows.group(toolbarAction(actPrivacy, true))
+	if o.sess.pinned != nil {
+		rows.group(toolbarAction(actApplyProject, true), toolbarAction(actPrint, true))
 	} else {
-		rows.group(toolbarAction(actUndo, o.annots.canUndo()), toolbarAction(actRedo, o.annots.canRedo()), snap, toolbarAction(actDimensions, true))
-		round := toolbarAction(actRoundedCapture, true)
+		if o.sess.project == nil {
+			rows.group(toolbarAction(actDimensions, !redacted), toolbarAction(actQuickAccess, true))
+		}
+		round := toolbarAction(actRoundedCapture, !redacted)
 		round.active = o.sess.rounded
-		rows.group(toolbarAction(actRecognize, true), toolbarAction(actPin, true), toolbarAction(actSave, true), toolbarAction(actQuickSave, true), toolbarAction(actQuickAccess, true), round, toolbarAction(actCopy, true))
+		rows.group(toolbarAction(actRecognize, true), toolbarAction(actPin, true), toolbarAction(actSave, true), toolbarAction(actQuickSave, true), toolbarAction(actPrint, true), round, toolbarAction(actCopy, true))
 	}
 	rows.group(toolbarAction(actClose, true))
 	mainHeight := rows.y + tbButton + tbPad
 	mainItems, mainSeps := len(out.items), len(out.seps)
 	style, selected := o.currentStyle()
-	out.row2 = style.tool.drawable()
+	out.row2 = style.tool.drawable() && style.tool != toolRepair
 	if out.row2 {
 		rows.maxWidth = min(rows.maxWidth, rows.width-tbPad)
 		rows.x, rows.y = tbPad, mainHeight+tbPad
@@ -353,12 +372,18 @@ func (o *overlay) layoutToolOptions(rows *toolbarRows, style markStyle, editing 
 		rows.group(opacities[:]...)
 	}
 	switch style.tool {
-	case toolText:
+	case toolText, toolWatermark:
 		var values [len(fontSizes)]tbItem
 		for index, size := range fontSizes {
 			values[index] = tbItem{b: box{W: tbButton}, action: actFont, size: size, enabled: true, active: style.font == size}
 		}
 		rows.group(values[:]...)
+	case toolSticker:
+		var assets [len(stickers)]tbItem
+		for index := range assets {
+			assets[index] = tbItem{b: box{W: tbButton}, action: actSticker, sticker: stickerID(index), active: int(style.sticker) == index, enabled: true}
+		}
+		rows.group(assets[:]...)
 	case toolMosaic, toolBlur:
 		var values [len(mosaicBlocks)]tbItem
 		steps := mosaicBlocks
@@ -461,8 +486,10 @@ func (o *overlay) paintToolbar(p *ui.Painter, r ui.Rect) {
 				ink = ui.RGB(255, 179, 187)
 			}
 			paintToolbarIcon(p, rr, iconClose, ink)
-		case actUndo, actRedo, actSave, actQuickSave, actDimensions, actPin, actRecognize, actSnap, actQuickAccess, actApplyProject, actRoundedCapture:
+		case actUndo, actRedo, actSave, actQuickSave, actDimensions, actPin, actRecognize, actSnap, actQuickAccess, actApplyProject, actRoundedCapture, actPrint, actPrivacy:
 			paintToolbarIcon(p, rr, actionIcon(it.action), ink)
+		case actSticker:
+			paintToolbarIcon(p, rr, stickers[it.sticker].glyph, ink)
 		case actCorner:
 			glyph := iconSharp
 			if it.size > 0 {
@@ -511,6 +538,7 @@ func (o *overlay) toolbarInput(ev ui.InputEvent) bool {
 		o.sess.activate(o)
 		o.sess.pointing(o)
 		o.ptr, o.ptrKnown = pt{X: ev.X + o.tb.panel.X, Y: ev.Y + o.tb.panel.Y}, true
+		o.precise = false
 		return true
 	case ui.InputPointerDown:
 		if ev.Button == 0 {
@@ -538,10 +566,18 @@ func (o *overlay) act(it tbItem) {
 	switch it.action {
 	case actTool:
 		o.useTool(it.tool)
-		if it.tool != toolEraser && it.tool != toolSelect {
+		switch it.tool {
+		case toolSticker:
+			o.flash("选择贴纸图标后点按放置，或拖动设定大小")
+		case toolWatermark:
+			o.flash("点击放置文字水印 · ⌘Enter 确认")
+		case toolRepair:
+			o.flash("点按或框选要擦除的文字、条码或显著物体")
+		case toolSelect, toolEraser:
+		default:
 			o.flash(it.tool.label() + "：在选区内拖动")
 		}
-	case actColor, actWidth, actFont, actMosaic, actMosaicShape, actCorner, actDash, actOpacity:
+	case actColor, actWidth, actFont, actMosaic, actMosaicShape, actCorner, actDash, actOpacity, actSticker:
 		o.sess.applyStyle(it)
 	case actDimensions:
 		o.sess.openDimensions(o)
@@ -563,6 +599,10 @@ func (o *overlay) act(it tbItem) {
 		o.copyAndClose()
 	case actSave:
 		o.saveAndClose()
+	case actPrint:
+		o.sess.printSelection()
+	case actPrivacy:
+		o.sess.assistImage(nil)
 	case actPin:
 		o.pinAndClose()
 	case actRecognize:

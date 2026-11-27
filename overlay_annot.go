@@ -51,6 +51,11 @@ func (s *session) finishStroke() {
 	if a == nil {
 		return
 	}
+	if a.tool == toolRepair {
+		s.mode = modeIdle
+		s.assistImage(a)
+		return
+	}
 	if finish := a.kind().finish; finish == nil || finish(s, a) {
 		if a.tool == toolBlur {
 			s.bakeBlurAsync(*a, s.annots.add)

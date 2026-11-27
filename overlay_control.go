@@ -65,7 +65,7 @@ func (o *overlay) trackWindow() {
 	if found {
 		o.hover, o.hoverWin, o.hasHover = b, &w, true
 		if !o.sess.windowOnly {
-			o.trackControl(at, w.ID)
+			o.trackControl(at, w)
 		}
 	} else {
 		o.control = nil
@@ -73,16 +73,31 @@ func (o *overlay) trackWindow() {
 }
 
 type controlQuery struct {
-	point  image.Point
-	window uint32
-	frame  box
-	bounds box
-	label  string
-	ready  bool
+	point                  image.Point
+	window                 uint32
+	pid                    int
+	frame                  box
+	bounds                 box
+	label                  string
+	ready                  bool
+	levels                 []controlLevel
+	level                  int
+	hierarchy, loadingPath bool
+	pendingStep            int
 }
 
-func (o *overlay) trackControl(at image.Point, id uint32) {
-	if query := o.control; query != nil && query.point == at && query.window == id {
+type controlLevel struct {
+	bounds box
+	label  string
+}
+
+func (q *controlQuery) setLevel(level int) {
+	q.level = min(max(level, 0), len(q.levels)-1)
+	q.bounds, q.label = q.levels[q.level].bounds, q.levels[q.level].label
+}
+
+func (o *overlay) trackControl(at image.Point, window screen.Window) {
+	if query := o.control; query != nil && query.point == at && query.window == window.ID {
 		o.hoverCtrl, o.ctrlLabel = query.bounds, query.label
 		return
 	}
@@ -105,7 +120,7 @@ func (o *overlay) trackControl(at image.Point, id uint32) {
 		return
 	}
 	s.axRetry = false
-	query := &controlQuery{point: at, window: id, frame: o.hover}
+	query := &controlQuery{point: at, window: window.ID, pid: window.PID, frame: o.hover}
 	o.control, s.axHover, s.axAt = query, query, time.Now()
 	s.queryControl(o, query)
 }
@@ -139,6 +154,7 @@ func (s *session) pickWindow(o *overlay) {
 		if query.ready {
 			if !query.bounds.empty() {
 				s.sel = s.fitPickedFrame(query.bounds)
+				s.controlPick = query
 			}
 		} else {
 			s.axPick = query
@@ -147,7 +163,7 @@ func (s *session) pickWindow(o *overlay) {
 	}
 	if s.axOK && o.win != nil && o.hoverWin != nil {
 		sp := o.toScreen(o.ptr)
-		query := &controlQuery{point: image.Pt(int(round(sp.X)), int(round(sp.Y))), window: o.hoverWin.ID, frame: o.hover}
+		query := &controlQuery{point: image.Pt(int(round(sp.X)), int(round(sp.Y))), window: o.hoverWin.ID, pid: o.hoverWin.PID, frame: o.hover}
 		s.axPick = query
 		s.queryControl(o, query)
 	}
@@ -161,16 +177,16 @@ func (s *session) fitPickedFrame(bounds box) box {
 }
 
 func (s *session) queryControl(o *overlay, query *controlQuery) {
-	win, at := o.win, query.point
+	win, at, pid := o.win, query.point, query.pid
 	go func() {
-		el, ok := ax.At(at.X, at.Y)
+		path := ax.PathAt(pid, at.X, at.Y, false)
 		win.Update(func() {
-			s.finishControl(o, win, query, el, ok)
+			s.finishControl(o, win, query, path)
 		})
 	}()
 }
 
-func (s *session) finishControl(o *overlay, win *mygo.Window, query *controlQuery, el ax.Element, ok bool) {
+func (s *session) finishControl(o *overlay, win *mygo.Window, query *controlQuery, path []ax.Element) {
 	if s.axHover == query {
 		s.axHover = nil
 		defer s.retryControl()
@@ -179,16 +195,15 @@ func (s *session) finishControl(o *overlay, win *mygo.Window, query *controlQuer
 		return
 	}
 	query.ready = true
-	if ok {
-		bounds := box{X: float32(el.Bounds.Min.X), Y: float32(el.Bounds.Min.Y), W: float32(el.Bounds.Dx()), H: float32(el.Bounds.Dy())}
-		if query.point.In(el.Bounds) && query.frame.contains(bounds.center()) && bounds.W*bounds.H < query.frame.W*query.frame.H*0.98 {
-			query.bounds, query.label = bounds, el.Name()
-		}
+	query.levels = controlLevels(query, path)
+	if len(query.levels) > 0 {
+		query.setLevel(0)
 	}
 	if s.axPick == query {
 		s.axPick = nil
 		if !query.bounds.empty() && s.hasSel && s.mode == modeIdle && s.sel == s.fitPickedFrame(query.frame) {
 			s.sel = s.fitPickedFrame(query.bounds)
+			s.controlPick = query
 			s.refresh(nil)
 		}
 		return
@@ -196,4 +211,88 @@ func (s *session) finishControl(o *overlay, win *mygo.Window, query *controlQuer
 	if !s.hasSel && s.mode == modeIdle && o.control == query {
 		o.hoverCtrl, o.ctrlLabel = query.bounds, query.label
 	}
+}
+
+func controlLevels(query *controlQuery, path []ax.Element) []controlLevel {
+	var levels []controlLevel
+	for _, element := range path {
+		bounds := box{X: float32(element.Bounds.Min.X), Y: float32(element.Bounds.Min.Y), W: float32(element.Bounds.Dx()), H: float32(element.Bounds.Dy())}
+		if !query.point.In(element.Bounds) || !query.frame.contains(bounds.center()) {
+			continue
+		}
+		bounds = bounds.intersected(query.frame)
+		if bounds.empty() || bounds == query.frame {
+			continue
+		}
+		if len(levels) > 0 {
+			leaf := levels[len(levels)-1].bounds
+			if bounds == leaf || bounds.intersected(leaf) != leaf {
+				continue
+			}
+		}
+		levels = append(levels, controlLevel{bounds: bounds, label: element.Name()})
+	}
+	if len(levels) > 0 {
+		levels = append(levels, controlLevel{bounds: query.frame, label: "窗口"})
+	}
+	return levels
+}
+
+func (s *session) canStepSelection(query *controlQuery) bool {
+	return s.controlPick == query && s.sel == s.fitPickedFrame(query.bounds) && len(s.annots.list) == 0
+}
+
+func (s *session) stepControl(o *overlay, direction int) {
+	query := o.control
+	if s.hasSel {
+		query = s.controlPick
+		if query != nil && !s.canStepSelection(query) {
+			query = nil
+		}
+	}
+	if query == nil || !query.ready || len(query.levels) == 0 || s.windowOnly || s.region.fixed() {
+		s.flash("请先用辅助功能拾取一个控件")
+		return
+	}
+	if query.hierarchy {
+		s.applyControlLevel(o, query, direction)
+		return
+	}
+	if o.win == nil {
+		return
+	}
+	query.pendingStep += direction
+	if query.loadingPath {
+		return
+	}
+	query.loadingPath = true
+	win, at, pid := o.win, query.point, query.pid
+	go func() {
+		path := ax.PathAt(pid, at.X, at.Y, true)
+		win.Update(func() {
+			query.loadingPath = false
+			steps := query.pendingStep
+			query.pendingStep = 0
+			if o.win != win || s.mode != modeIdle || (s.hasSel && !s.canStepSelection(query)) || (!s.hasSel && o.control != query) {
+				return
+			}
+			levels := controlLevels(query, path)
+			if len(levels) > 0 && levels[0].bounds == query.levels[0].bounds {
+				query.levels = levels
+			}
+			query.hierarchy = true
+			s.applyControlLevel(o, query, steps)
+		})
+	}()
+}
+
+func (s *session) applyControlLevel(o *overlay, query *controlQuery, direction int) {
+	query.setLevel(query.level + direction)
+	if s.hasSel {
+		s.sel = s.fitPickedFrame(query.bounds)
+	} else {
+		o.hoverCtrl, o.ctrlLabel = query.bounds, query.label
+	}
+	s.flash(query.label + "  ·  " + itoa(query.level+1) + "/" + itoa(len(query.levels)) + "  ·  ⌥↑ 父 / ⌥↓ 子")
+	s.refresh(nil)
 }

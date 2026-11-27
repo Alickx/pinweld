@@ -14,14 +14,13 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/transfer"
-	_ "golang.org/x/image/bmp"
 	_ "golang.org/x/image/webp"
 )
 
 const transferLimit = 128 << 20
 
 var imageDrop = transfer.DropOptions{Formats: []transfer.Format{transfer.FileList, transfer.URIList, transfer.PNG}}
-var imageExtensions = []mygo.FileFilter{{Name: "图片", Extensions: []string{"png", "jpg", "jpeg", "gif", "bmp", "webp"}}}
+var imageExtensions = []mygo.FileFilter{{Name: "图片", Extensions: []string{"png", "jpg", "jpeg", "gif", "bmp", "tif", "tiff", "webp"}}}
 
 type imageTransfer struct {
 	png  []byte

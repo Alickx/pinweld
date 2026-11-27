@@ -20,6 +20,8 @@ func CaptureWindow(Window, bool) (*image.RGBA, float64, error) { return nil, 0, 
 
 func WindowID(uintptr) uint32 { return 0 }
 
+func WarpCursor(x, y float64) bool { return false }
+
 // windows lists the windows on screen.
 func windows() ([]Window, error) { return nil, ErrUnsupported }
 

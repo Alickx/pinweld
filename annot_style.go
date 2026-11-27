@@ -67,6 +67,7 @@ type markStyle struct {
 	block               int
 	shape               mosaicShape
 	dashed              bool
+	sticker             stickerID
 }
 
 func (e *editor) currentStyle() (markStyle, int) {
@@ -78,7 +79,7 @@ func (e *editor) currentStyle() (markStyle, int) {
 			shape = mosaicBrush
 		}
 		return markStyle{tool: mark.tool, color: mark.color, width: mark.width, font: mark.text().size,
-			corner: mark.radius(), block: payload.block, shape: shape, dashed: mark.dashed}, index
+			corner: mark.radius(), block: payload.block, shape: shape, dashed: mark.dashed, sticker: mark.sticker()}, index
 	}
 	block := e.block
 	if e.tool == toolBlur {
@@ -88,7 +89,7 @@ func (e *editor) currentStyle() (markStyle, int) {
 		}
 	}
 	return markStyle{tool: e.tool, color: e.color, width: e.width, font: e.fontSize, corner: e.corner,
-		block: block, shape: e.mosaic, dashed: e.dashed}, -1
+		block: block, shape: e.mosaic, dashed: e.dashed, sticker: e.sticker}, -1
 }
 
 func (s *session) applyStyle(item tbItem) {
@@ -114,6 +115,8 @@ func (s *session) applyStyle(item tbItem) {
 		next.corner = item.size
 	case actDash:
 		next.dashed = !style.dashed
+	case actSticker:
+		next.sticker = item.sticker
 	}
 	if style == next {
 		return
@@ -122,6 +125,7 @@ func (s *session) applyStyle(item tbItem) {
 		s.colors[style.tool] = next.color
 	}
 	if index < 0 {
+		s.sticker = next.sticker
 		s.color, s.width, s.fontSize, s.corner, s.mosaic, s.dashed = next.color, next.width, next.font, next.corner, next.shape, next.dashed
 		if s.tool == toolBlur {
 			s.blurStrength = next.block
@@ -133,12 +137,14 @@ func (s *session) applyStyle(item tbItem) {
 	mark := s.annots.list[index]
 	mark.color, mark.width, mark.dashed = next.color, next.width, next.dashed
 	switch mark.tool {
-	case toolText:
+	case toolText, toolWatermark:
 		text := mark.text()
 		text.size = next.font
 		mark.data = text
 	case toolRect:
 		mark.data = cornerRadius(next.corner)
+	case toolSticker:
+		mark.data = next.sticker
 	case toolMosaic, toolBlur:
 		payload := mark.mosaic()
 		payload.block = next.block

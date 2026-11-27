@@ -68,6 +68,7 @@ func (s *session) applyProject(action string) {
 		return
 	}
 	s.blurBusy = true
+	redacted := hasRedaction(job.annots)
 	win := p.win
 	go func() {
 		img, project := job.output()
@@ -78,6 +79,9 @@ func (s *session) applyProject(action string) {
 			}
 			p.img, p.source, p.bmp, p.project = img, img, bitmap, project
 			p.gray, p.inverted = false, false
+			if redacted {
+				p.text = ""
+			}
 			s.close()
 			p.updateAsset()
 			if changed {
@@ -106,6 +110,9 @@ func (o *overlay) paintProject(painter *ui.Painter) {
 	area, zoom := o.projectViewport()
 	painter.Fill(o.area().rect(), ui.RGB(31, 34, 42), 0)
 	painter.Fill(area.rect(), ui.RGB(58, 63, 74), 0)
+	if o.sess.boardAlpha {
+		paintBoardGrid(painter, area)
+	}
 	painter.Transform(ui.Scaling(zoom, zoom).Then(ui.Translation(area.X, area.Y)), 0, 0, func() {
 		bounds := o.sess.project.size.rect()
 		radius := float32(0)
@@ -127,6 +134,8 @@ func (o *overlay) paintProject(painter *ui.Painter) {
 	}
 	if o.sess.blurBusy {
 		o.paintPill(painter, o.area(), "正在处理图片…")
+	} else if o.hint != "" && o.text == nil {
+		o.paintHint(painter, o.area())
 	}
 }
 

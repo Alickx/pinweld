@@ -71,12 +71,14 @@ type editor struct {
 		changed   bool
 		duplicate bool
 		grip      int
+		precise   bool
 	}
 
 	tool         tool
 	color        ui.Color
 	width        float32
 	fontSize     float32
+	sticker      stickerID
 	block        int
 	mosaic       mosaicShape
 	dashed       bool
@@ -125,6 +127,7 @@ type overlay struct {
 	// with it: Shift draws a square, Alt from the center.
 	ptr      pt
 	ptrKnown bool
+	precise  bool
 	mods     ui.Modifiers
 
 	// hover is the window under the pointer, in screen points, which a
@@ -154,6 +157,7 @@ type textEdit struct {
 	value string
 	// editing is the text annotation being changed, -1 for a new one.
 	editing int
+	tool    tool
 }
 
 // newOverlay makes the overlay of a display, showing its frozen picture. The

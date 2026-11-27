@@ -31,9 +31,10 @@ type Code struct {
 }
 
 type Result struct {
-	Text    string
-	Codes   []Code
-	Regions []Region
+	Text                        string
+	Codes                       []Code
+	Regions                     []Region
+	CodeRegions, Faces, Objects []Region
 }
 
 type Region struct {
@@ -59,6 +60,19 @@ func (r Result) PlainText() string {
 }
 
 func Analyze(img image.Image, language string, codes bool) (Result, error) {
+	return analyze(img, language, codes, false, false)
+}
+
+func AnalyzeContent(img image.Image, language string, privacy bool) (Result, error) {
+	return analyze(img, language, true, privacy, false)
+}
+
+func DetectObjects(img image.Image) ([]Region, error) {
+	result, err := analyze(img, "", false, false, true)
+	return result.Objects, err
+}
+
+func analyze(img image.Image, language string, codes, faces, objects bool) (Result, error) {
 	if img == nil || img.Bounds().Empty() {
 		return Result{}, nil
 	}
@@ -66,7 +80,7 @@ func Analyze(img image.Image, language string, codes bool) (Result, error) {
 	if err := png.Encode(&buf, img); err != nil {
 		return Result{}, err
 	}
-	return recognizePNG(buf.Bytes(), language, codes)
+	return recognizePNG(buf.Bytes(), language, codes, faces, objects)
 }
 
 // line is a line of text the system read, and where it is.

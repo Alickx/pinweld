@@ -38,6 +38,14 @@ const (
 	iconPolyline
 	iconBlur
 	iconDimensions
+	iconPrint
+	iconCheck
+	iconStar
+	iconHeart
+	iconWarning
+	iconBubble
+	iconWatermark
+	iconPrivacy
 	iconCount
 )
 
@@ -48,6 +56,14 @@ var iconData = [iconCount]string{
 	iconPolyline:   "M3 19L9 5L15 17L21 8",
 	iconBlur:       "M12 3C9 7 5 11 5 15a7 7 0 0 0 14 0c0-4-4-8-7-12z M8 15h8 M10 18h4",
 	iconDimensions: "M4 4h16v16H4z M8 4v4 M12 4v3 M16 4v4 M4 12h4 M4 16h3",
+	iconPrint:      "M6 9V3h12v6 M6 17H3V9h18v8h-3 M6 14h12v7H6z M6 12h1",
+	iconCheck:      "M4 12l5 5L20 6",
+	iconStar:       "M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8-6.2-3.2-6.2 3.2 1.2-6.8-5-4.9 6.9-1z",
+	iconHeart:      "M12 21L4 13a5.7 5.7 0 1 1 8-8 5.7 5.7 0 1 1 8 8z",
+	iconWarning:    "M12 3l10 17H2z M12 9v5 M12 17h.01",
+	iconBubble:     "M3 5h18v12H10l-5 4v-4H3z M7 9h10 M7 13h7",
+	iconWatermark:  "M8 3H4v18h16v-4 M8 16l3-8 3 8m-5-3h4 M19 4v6m-3-3h6",
+	iconPrivacy:    "M12 21c-5-2-8-6-8-10V5l8-3 8 3v6c0 4-3 8-8 10z M9 10h6v5H9z M10 10V8a2 2 0 0 1 4 0v2",
 	iconSelect:     "M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z",                                                                                                                                                                                              // lucide/mouse-pointer-2
 	iconRect:       "M 5 3 h 14 a 2 2 0 0 1 2 2 v 14 a 2 2 0 0 1 -2 2 h -14 a 2 2 0 0 1 -2 -2 v -14 a 2 2 0 0 1 2 -2 Z",                                                                                                                                                                                                                                 // lucide/square
 	iconEllipse:    "M 2 12 a 10 10 0 1 0 20 0 a 10 10 0 1 0 -20 0 Z",                                                                                                                                                                                                                                                                                   // lucide/circle
@@ -184,6 +200,14 @@ func toolIcon(t tool) icon {
 		return iconBlur
 	case toolLens:
 		return iconEllipse
+	case toolSticker:
+		return iconStar
+	case toolWatermark:
+		return iconWatermark
+	case toolRepair:
+		return iconSparkles
+	case toolRedact:
+		return iconRect
 	}
 	return iconSelect
 }
@@ -197,7 +221,7 @@ func toolKey(t tool) string {
 	case toolEllipse:
 		return "O"
 	case toolArrow:
-		return "A"
+		return "⇧A"
 	case toolPen:
 		return "P"
 	case toolMarker:
@@ -218,6 +242,14 @@ func toolKey(t tool) string {
 		return "G"
 	case toolLens:
 		return "J"
+	case toolSticker:
+		return "B"
+	case toolWatermark:
+		return "Y"
+	case toolRepair:
+		return "I"
+	case toolRedact:
+		return "⇧R"
 	}
 	return "Esc"
 }

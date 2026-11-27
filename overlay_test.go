@@ -482,7 +482,7 @@ func TestAsyncControlPick(t *testing.T) {
 			o.sess.key(o, ui.InputEvent{Key: ui.KeyRight})
 		}
 		before := o.sel
-		o.sess.finishControl(o, nil, query, ax.Element{Bounds: image.Rect(120, 125, 180, 155)}, true)
+		o.sess.finishControl(o, nil, query, []ax.Element{{Bounds: image.Rect(120, 125, 180, 155)}})
 		want := box{X: 120, Y: 125, W: 60, H: 30}
 		if intervening {
 			want = before

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"image"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -33,6 +32,7 @@ func (o *overlay) input(ev ui.InputEvent) bool {
 		o.sess.activate(o)
 		o.sess.pointing(o)
 		o.ptr, o.ptrKnown, o.mods = pt{X: ev.X, Y: ev.Y}, true, ev.Mods
+		o.precise = false
 		o.trackWindow()
 		o.sess.dragging(o)
 		return true
@@ -40,6 +40,7 @@ func (o *overlay) input(ev ui.InputEvent) bool {
 		o.sess.activate(o)
 		o.sess.pointing(o)
 		o.ptr, o.ptrKnown, o.mods = pt{X: ev.X, Y: ev.Y}, true, ev.Mods
+		o.precise = false
 		o.sess.press(o, ev)
 		return true
 	case ui.InputPointerUp:
@@ -72,12 +73,13 @@ func (s *session) dragging(o *overlay) {
 
 func (s *session) updateDrag(o *overlay) bool {
 	sp := o.toScreen(o.ptr)
+	snap := s.snap && !o.precise
 	switch s.mode {
 	case modeDragSel:
 		// The corner under the pointer is what a new region snaps: the
 		// corner it came from stays where the drag began.
 		end := sp
-		if s.snap {
+		if snap {
 			end, s.guides = snapPoint(sp, s.dragTargets(), snapReach)
 		} else {
 			s.guides = nil
@@ -94,14 +96,14 @@ func (s *session) updateDrag(o *overlay) bool {
 		}
 	case modeMoveSel:
 		next := s.drag.sel.shifted(sp.X-s.drag.start.X, sp.Y-s.drag.start.Y)
-		next, s.guides = snappedBox(next, s.dragTargets(), s.snap)
+		next, s.guides = snappedBox(next, s.dragTargets(), snap)
 		if next = next.clamp(s.area()); s.regionVisible(next) {
 			s.sel = next
 		}
 	case modeResizeSel:
 		// A grip snaps the edges it drags, so the pointer is what snaps.
 		p := sp
-		if s.snap {
+		if snap {
 			p, s.guides = snapPoint(p, s.dragTargets(), snapReach)
 		} else {
 			s.guides = nil
@@ -130,7 +132,7 @@ func (s *session) updateDrag(o *overlay) bool {
 		// that come in order do not add up.
 		s.recordAnnotDrag()
 		next := s.drag.annot.moved(sp.X-s.drag.start.X, sp.Y-s.drag.start.Y)
-		next, s.guides = snappedAnnot(next, s.annotTargets(s.moving), s.snap)
+		next, s.guides = snappedAnnot(next, s.annotTargets(s.moving), snap)
 		s.annots.list[s.moving] = next
 	case modeRotateAnnot:
 		if s.moving < 0 || s.moving >= len(s.annots.list) || (!s.drag.changed && sp == s.drag.start) {
@@ -157,7 +159,7 @@ func (s *session) updateDrag(o *overlay) bool {
 	case modeDraw:
 		if s.cur != nil {
 			kind := s.cur.kind()
-			if kind.snapEnd && s.snap && len(s.cur.mosaic().points) == 0 {
+			if kind.snapEnd && snap && len(s.cur.mosaic().points) == 0 {
 				sp, s.guides = snapPoint(sp, s.annotTargets(-1), snapReach)
 			}
 			if kind.drag != nil {
@@ -204,6 +206,14 @@ func (s *session) press(o *overlay, ev ui.InputEvent) {
 		return
 	}
 	inside := s.hasSel && s.sel.contains(sp)
+	if inside && s.tool == toolRedact {
+		s.startStroke(sp)
+		return
+	}
+	if hasRedaction(s.annots.list) {
+		s.flash("打码后可输出或补画遮挡（⇧R）；撤销打码可继续编辑。")
+		return
+	}
 	if s.project != nil && s.tool == toolSelect && s.gripAt(sp) >= 0 {
 		s.startAnnotDrag(s.gripAt(sp), sp, modeRotateAnnot)
 		return
@@ -219,9 +229,11 @@ func (s *session) press(o *overlay, ev ui.InputEvent) {
 		if s.hasSel {
 			s.resetSelection()
 		}
+		s.controlPick = nil
 		o.trackWindow()
 		s.mode = modeDragSel
 		s.drag.start = sp
+		s.drag.precise = false
 		s.sel = box{X: sp.X, Y: sp.Y}
 		s.guides = nil
 		return
@@ -245,7 +257,7 @@ func (s *session) press(o *overlay, ev ui.InputEvent) {
 		// selection copies, as Snipaste does.
 		hitAnnot := s.annots.lastAt(sp)
 		if ev.Clicks >= 2 {
-			if hitAnnot >= 0 && s.annots.list[hitAnnot].tool == toolText {
+			if hitAnnot >= 0 && s.annots.list[hitAnnot].tool.textTool() {
 				s.editText(o, hitAnnot)
 				return
 			}
@@ -284,8 +296,8 @@ func (s *session) press(o *overlay, ev ui.InputEvent) {
 	if !s.tool.drawable() {
 		return
 	}
-	if s.tool == toolText {
-		o.text = &textEdit{pos: o.ptr, editing: -1}
+	if s.tool.textTool() {
+		o.text = &textEdit{pos: o.ptr, editing: -1, tool: s.tool}
 		s.mode = modeText
 		return
 	}
@@ -299,7 +311,7 @@ func (s *session) release(o *overlay) {
 	switch s.mode {
 	case modeDragSel:
 		b := boxBetween(s.drag.start, sp)
-		if !s.region.fixed() && b.W < 3 && b.H < 3 {
+		if !s.region.fixed() && !s.drag.precise && b.W < 3 && b.H < 3 {
 			// A click rather than a drag: the control or the window under
 			// it, if any, is what the user meant.
 			s.mode = modeIdle
@@ -355,6 +367,7 @@ func (s *session) cancel(o *overlay) {
 	case s.project != nil || s.pickColor:
 		s.close()
 	case s.hasSel:
+		s.controlPick = nil
 		s.resetSelection()
 		o.trackWindow()
 	default:
@@ -370,7 +383,7 @@ func (s *session) editText(o *overlay, i int) {
 	a := s.annots.list[i]
 	text := a.text()
 	s.annots.selectAt(i)
-	o.text = &textEdit{pos: o.toView(a.from), value: text.value, editing: i}
+	o.text = &textEdit{pos: o.toView(a.from), value: text.value, editing: i, tool: a.tool}
 	s.mode = modeText
 	o.focus.Focus()
 }
@@ -404,9 +417,13 @@ func (s *session) commitText(o *overlay) {
 	if t.value == "" {
 		return
 	}
+	kind := t.tool
+	if !kind.textTool() {
+		kind = toolText
+	}
 	at := o.toScreen(t.pos)
 	s.annots.add(annot{
-		tool:  toolText,
+		tool:  kind,
 		color: s.color,
 		width: s.width,
 		from:  at,
@@ -458,19 +475,25 @@ func (s *session) key(o *overlay, ev ui.InputEvent) bool {
 			s.copyAndClose()
 		case caps && ev.Key == ui.KeyS:
 			s.saveAndClose(shift)
+		case caps && ev.Key == ui.KeyP:
+			s.printSelection()
 		case caps && ev.Key == ui.KeyT:
 			s.pinAndClose()
 		}
 		return true
 	}
-	if s.project != nil && ev.Key == ui.KeySpace && ev.Mods == 0 {
+	if s.cursorKey(o, ev) {
+		return true
+	}
+	redacted := hasRedaction(s.annots.list)
+	if s.pinned != nil && ev.Key == ui.KeySpace && ev.Mods == 0 {
 		s.applyProject("")
 		return true
 	}
 	if s.project == nil && s.captureKey(o, ev) {
 		return true
 	}
-	if s.project == nil && ev.Key == ui.KeyD && ev.Mods == 0 {
+	if s.project == nil && !redacted && (ev.Key == ui.KeyD || ev.PhysicalKey == ui.KeyD) && ev.Mods == ui.Alt {
 		s.openDimensions(o)
 		return true
 	}
@@ -488,7 +511,15 @@ func (s *session) key(o *overlay, ev ui.InputEvent) bool {
 		}
 		return true
 	case ui.KeyLeft, ui.KeyRight, ui.KeyUp, ui.KeyDown:
-		if s.hasSel && s.project == nil {
+		if s.project == nil && ev.Mods == ui.Alt && s.mode == modeIdle && (ev.Key == ui.KeyUp || ev.Key == ui.KeyDown) {
+			step := 1
+			if ev.Key == ui.KeyDown {
+				step = -1
+			}
+			s.stepControl(o, step)
+			return true
+		}
+		if s.hasSel && s.project == nil && !redacted {
 			s.nudge(ev.Key, caps, shift)
 		}
 		return true
@@ -503,12 +534,15 @@ func (s *session) key(o *overlay, ev ui.InputEvent) bool {
 			}
 			return true
 		case ui.KeyV:
-			if shift {
+			if shift && !redacted {
 				s.pasteMark()
 			}
 			return true
 		case ui.KeyS:
 			s.saveAndClose(shift)
+			return true
+		case ui.KeyP:
+			s.printSelection()
 			return true
 		case ui.KeyT:
 			if s.pinned == nil {
@@ -517,20 +551,32 @@ func (s *session) key(o *overlay, ev ui.InputEvent) bool {
 			return true
 		case ui.KeyR:
 			if s.hasSel {
-				s.recognize()
+				if shift {
+					s.assistImage(nil)
+				} else {
+					s.recognize()
+				}
 			}
 			return true
 		case ui.KeyZ:
 			s.undo(shift)
 			return true
 		case ui.KeyA:
-			if s.project == nil {
+			if s.project == nil && !redacted {
 				s.selectDisplay(o)
 			}
 			return true
 		}
 	}
 	if s.hasSel {
+		if ev.Key == ui.KeyR && ev.Mods == ui.Shift {
+			s.useTool(toolRedact)
+			s.flash("拖动补画不透明遮挡 · ⌘Z 撤销")
+			return true
+		}
+		if redacted {
+			return true
+		}
 		switch ev.Key {
 		case ui.KeyR:
 			s.useTool(toolRect)
@@ -558,14 +604,23 @@ func (s *session) key(o *overlay, ev ui.InputEvent) bool {
 			s.useTool(toolBlur)
 		case ui.KeyJ:
 			s.useTool(toolLens)
+		case ui.KeyB:
+			s.useTool(toolSticker)
+			s.flash("选择贴纸图标后点按放置，或拖动设定大小")
+		case ui.KeyY:
+			s.useTool(toolWatermark)
+			s.flash("点击放置文字水印 · ⌘Enter 确认")
+		case ui.KeyI:
+			s.useTool(toolRepair)
+			s.flash("点按或框选要擦除的文字、条码或显著物体")
 		case ui.KeyC:
 			if s.project != nil {
 				return true
 			}
 			// The color under the pointer, as the loupe shows it.
-			x, y := int(round(o.ptr.X+o.pos.X)), int(round(o.ptr.Y+o.pos.Y))
-			r8, g8, b8, _ := o.shot.At(image.Pt(x, y))
-			s.lastCopy = "#" + hex2(r8) + hex2(g8) + hex2(b8)
+			pixel := o.cursorPixel()
+			value := o.shot.Image.RGBAAt(pixel.X, pixel.Y)
+			s.lastCopy = "#" + hex2(value.R) + hex2(value.G) + hex2(value.B)
 			s.flash("已复制颜色 " + s.lastCopy)
 			mygo.Clipboard.WriteText(s.lastCopy)
 			return true
@@ -633,6 +688,9 @@ func (e *editor) useTool(next tool) {
 		e.color = e.colors[next]
 		if e.color.A == 0 {
 			e.color = e.effectivePalette()[0]
+			if next == toolWatermark {
+				e.color = ui.RGBA(20, 22, 25, 0.5)
+			}
 		}
 	}
 	e.tool = next

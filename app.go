@@ -47,6 +47,8 @@ type app struct {
 	copiedAnnot    *annot
 	quick          *quickAccess
 	workbench      *imageWorkbench
+	board          *whiteboardForm
+	printing       bool
 	colorDesk      *colorDesk
 	colorsPicked   []ui.Color
 	pickedWrite    localWrite
@@ -70,12 +72,15 @@ type session struct {
 	axAt          time.Time
 	axHover       *controlQuery
 	axPick        *controlQuery
+	controlPick   *controlQuery
 	axRetry       bool
 	replay        *captureReplay
 	region        regionConstraint
 	dimensions    *dimensionForm
 	blurBusy      bool
 	project       *captureProject
+	whiteboard    bool
+	boardAlpha    bool
 	pinned        *pin
 	windowCapture bool
 	rounded       bool
@@ -294,7 +299,7 @@ func (a *app) setupMenu() {
 			Label: "文件",
 			Submenu: []*mygo.MenuItem{
 				{Label: "截图", Accelerator: a.prefs.CaptureShortcut, Click: a.onCapture},
-				a.repeatItem(), a.delayItem(),
+				a.activeWindowItem(), a.whiteboardItem(), a.repeatItem(), a.delayItem(),
 				{Label: "粘贴为贴图", Accelerator: a.prefs.PinShortcut, Click: a.onPastePin},
 				a.pinDeskItem(),
 				{Label: "截图历史…", Accelerator: "CmdOrCtrl+Shift+H", Click: a.onHistory},
@@ -346,7 +351,7 @@ func (a *app) setupTray() {
 func (a *app) trayMenu() *mygo.Menu {
 	return mygo.NewMenu([]*mygo.MenuItem{
 		{Label: "截图", Accelerator: a.prefs.CaptureShortcut, Click: a.onCapture},
-		a.repeatItem(), a.delayItem(),
+		a.activeWindowItem(), a.whiteboardItem(), a.repeatItem(), a.delayItem(),
 		{Label: "粘贴为贴图", Accelerator: a.prefs.PinShortcut, Click: a.onPastePin},
 		a.pinDeskItem(),
 		{Label: "截图历史…", Click: a.onHistory},
@@ -370,11 +375,13 @@ func (a *app) setupShortcuts() {
 	}
 }
 
-func shortcutKeys(p prefs) [3]string {
-	return [3]string{p.CaptureShortcut, p.PinShortcut, p.RepeatShortcut}
+func shortcutKeys(p prefs) [4]string {
+	return [4]string{p.CaptureShortcut, p.PinShortcut, p.RepeatShortcut, p.WindowShortcut}
 }
 
-func (a *app) shortcutActions() [3]func() { return [3]func(){a.capture, a.pasteAsPin, a.repeatCapture} }
+func (a *app) shortcutActions() [4]func() {
+	return [4]func(){a.capture, a.pasteAsPin, a.repeatCapture, a.captureActiveWindow}
+}
 
 // onCapture is the menu's and the tray's capture item.
 func (a *app) onCapture(*mygo.MenuItem, *mygo.Window) { a.capture() }
@@ -433,6 +440,10 @@ func (a *app) capture() {
 		return
 	}
 	if a.sess != nil {
+		if a.sess.whiteboard {
+			a.sess.active.win.Focus()
+			return
+		}
 		a.sess.close()
 		return
 	}

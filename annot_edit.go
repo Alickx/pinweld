@@ -12,7 +12,7 @@ func shapeGrips(mark annot) []pt {
 		return []pt{mark.from, mark.to}
 	case toolPolyline:
 		return mark.points()
-	case toolRect, toolEllipse, toolBlur, toolMosaic, toolPen, toolMarker:
+	case toolRect, toolEllipse, toolBlur, toolMosaic, toolPen, toolMarker, toolSticker:
 		corners := geometryBounds(mark).corners()
 		return corners[:]
 	default:

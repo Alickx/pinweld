@@ -11,9 +11,9 @@ import (
 )
 
 func TestShortcutPairSwapAndRollback(t *testing.T) {
-	for _, next := range [][3]string{{"F3", "F6", "F4"}, {"F5", "Invalid", "F6"}, {"F5", "F6", "F5"}} {
+	for _, next := range [][4]string{{"F3", "F6", "F4", "F7"}, {"F5", "Invalid", "F6", "F7"}, {"F5", "F6", "F8", "F5"}} {
 		t.Run(next[0]+"-"+next[1], func(t *testing.T) {
-			bound := map[string]int{"F4": 0, "F3": 1, "F6": 2}
+			bound := map[string]int{"F4": 0, "F3": 1, "F6": 2, "F7": 3}
 			register := func(key string, action int) error {
 				if _, ok := bound[key]; ok || key == "Invalid" {
 					return errors.New("invalid or occupied key")
@@ -21,9 +21,9 @@ func TestShortcutPairSwapAndRollback(t *testing.T) {
 				bound[key] = action
 				return nil
 			}
-			undo, err := switchShortcuts([3]string{"F4", "F3", "F6"}, next, register, func(key string) { delete(bound, key) })
-			if next == [3]string{"F3", "F6", "F4"} {
-				if err != nil || !reflect.DeepEqual(bound, map[string]int{"F3": 0, "F6": 1, "F4": 2}) {
+			undo, err := switchShortcuts([4]string{"F4", "F3", "F6", "F7"}, next, register, func(key string) { delete(bound, key) })
+			if next == [4]string{"F3", "F6", "F4", "F7"} {
+				if err != nil || !reflect.DeepEqual(bound, map[string]int{"F3": 0, "F6": 1, "F4": 2, "F7": 3}) {
 					t.Fatalf("swap = %v, %v", bound, err)
 				}
 				if err := undo(); err != nil {
@@ -32,7 +32,7 @@ func TestShortcutPairSwapAndRollback(t *testing.T) {
 			} else if err == nil {
 				t.Fatal("invalid pair succeeded")
 			}
-			if !reflect.DeepEqual(bound, map[string]int{"F4": 0, "F3": 1, "F6": 2}) {
+			if !reflect.DeepEqual(bound, map[string]int{"F4": 0, "F3": 1, "F6": 2, "F7": 3}) {
 				t.Errorf("rollback left %v", bound)
 			}
 		})

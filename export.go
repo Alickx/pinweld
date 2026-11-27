@@ -15,20 +15,20 @@ import (
 // still up: the capture closes at once and the render runs behind it, off
 // the main thread.
 type renderJob struct {
-	sel      box
-	scale    float32
-	shots    []screen.Shot
-	annots   []annot
-	replayed *image.RGBA
-	base     *image.RGBA
-	window   bool
-	rounded  bool
+	sel        box
+	scale      float32
+	shots      []screen.Shot
+	annots     []annot
+	replayed   *image.RGBA
+	base       *image.RGBA
+	skipRegion bool
+	rounded    bool
 }
 
 // renderJob takes the selection, its annotations and the frozen displays, or
 // returns nil when there is nothing to render.
 func (s *session) renderJob() *renderJob {
-	if s.blurBusy || s.mode == modePolyline || s.dimensions != nil {
+	if s.blurBusy || s.mode != modeIdle || s.dimensions != nil {
 		return nil
 	}
 	if replay := s.replay; replay != nil {
@@ -49,7 +49,7 @@ func (s *session) renderJob() *renderJob {
 		scale:  scale,
 		shots:  s.shots(),
 		annots: append([]annot(nil), s.annots.list...),
-		base:   s.projectBase(), window: s.windowCapture, rounded: s.rounded,
+		base:   s.projectBase(), skipRegion: s.windowCapture || s.whiteboard, rounded: s.rounded,
 	}
 }
 
@@ -79,7 +79,11 @@ func (j *renderJob) output() (*image.RGBA, *captureProject) {
 	if j.rounded {
 		project.radius = 16
 	}
-	return project.render(), project
+	img := project.render()
+	if hasRedaction(project.marks) {
+		return img, flatProject(img, float64(j.scale))
+	}
+	return img, project
 }
 
 // shots returns the frozen picture of every display, as the capture holds
@@ -165,6 +169,10 @@ func (s *session) saveAndClose(quick bool) {
 		return
 	}
 	a := s.app
+	kind := "截图"
+	if s.whiteboard {
+		kind = "白板"
+	}
 	out, instant := a.localOutput(), time.Now()
 	s.close()
 	go func() {
@@ -172,7 +180,7 @@ func (s *session) saveAndClose(quick bool) {
 		if img == nil {
 			return
 		}
-		path, err := out.write(img, "截图", instant, quick, nil)
+		path, err := out.write(img, kind, instant, quick, nil)
 		if err != nil {
 			a.notify("保存失败", err.Error())
 			return
@@ -194,6 +202,10 @@ func (s *session) pinAndClose() {
 	}
 	// Where the selection was, in screen coordinates.
 	at := image.Pt(int(round(job.sel.X)), int(round(job.sel.Y)))
+	if s.whiteboard {
+		cursor := mygo.Screen.CursorScreenPoint()
+		at = image.Pt(cursor.X, cursor.Y)
+	}
 	scale := float64(job.scale)
 	a := s.app
 	out := a.localOutput()
@@ -207,6 +219,38 @@ func (s *session) pinAndClose() {
 		mygo.RunOnMain(func() {
 			a.finishOutput(job, img, project, "贴图", out)
 			a.pinImage(img, at, scale, project, "")
+		})
+	}()
+}
+
+func (s *session) printSelection() {
+	job := s.renderJob()
+	if job == nil || s.mode != modeIdle || s.app.printing {
+		return
+	}
+	if s.project == nil {
+		s.close()
+	}
+	s.app.runPrint(job.render)
+}
+
+func (a *app) printImage(img *image.RGBA) { a.runPrint(func() *image.RGBA { return img }) }
+
+func (a *app) runPrint(render func() *image.RGBA) {
+	if a.printing {
+		return
+	}
+	a.printing = true
+	go func() {
+		data, err := encodePDF(render())
+		mygo.RunOnMain(func() {
+			defer func() { a.printing = false }()
+			if err == nil {
+				err = printPDF(data)
+			}
+			if err != nil {
+				a.notify("打印失败", err.Error())
+			}
 		})
 	}()
 }
@@ -228,7 +272,7 @@ func (a *app) finishOutput(job *renderJob, img *image.RGBA, project *captureProj
 	if job.replayed != nil {
 		return
 	}
-	if !job.window {
+	if !job.skipRegion {
 		a.recordRegion(job.sel)
 	}
 	a.rememberProject(img, project, action)

@@ -6,4 +6,4 @@ package ocr
 var errUnavailable = ErrUnavailable
 
 // recognizePNG reads the text of PNG data.
-func recognizePNG([]byte, string, bool) (Result, error) { return Result{}, errUnavailable }
+func recognizePNG([]byte, string, bool, bool, bool) (Result, error) { return Result{}, errUnavailable }

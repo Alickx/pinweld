@@ -29,12 +29,18 @@ const (
 	toolPolyline
 	toolBlur
 	toolLens
+	toolSticker
+	toolWatermark
+	toolRepair
+	toolRedact
 	toolCount
 )
 
 // drawable reports whether a tool draws annotations, which need the
 // selection and show its options.
-func (t tool) drawable() bool { return t != toolSelect && t != toolEraser }
+func (t tool) drawable() bool { return t != toolSelect && t != toolEraser && t != toolRedact }
+
+func (t tool) textTool() bool { return t == toolText || t == toolWatermark }
 
 // label names a tool for tooltips and assistive technology.
 func (t tool) label() string {
@@ -65,6 +71,14 @@ func (t tool) label() string {
 		return "高斯模糊"
 	case toolLens:
 		return "标注放大镜"
+	case toolSticker:
+		return "贴纸与图标"
+	case toolWatermark:
+		return "文字水印"
+	case toolRepair:
+		return "智能擦除"
+	case toolRedact:
+		return "手动隐私遮挡"
 	}
 	return "选择"
 }
@@ -148,18 +162,22 @@ type annotKind struct {
 // room a tool's annotations take, what the pointer finds on them, and how
 // they are drawn.
 var annotKinds = [toolCount]annotKind{
-	toolRect:     {localBounds: boxBounds, hit: hitRectFrame, paint: paintRect, drag: dragExtent, snapEnd: true, finish: finishRect},
-	toolEllipse:  {localBounds: boxBounds, hit: hitEllipse, paint: paintEllipse, drag: dragExtent, snapEnd: true, finish: finishArea},
-	toolArrow:    {localBounds: boxBounds, hit: hitArrow, paint: paintArrow, drag: dragExtent, snapEnd: true, finish: finishArrow},
-	toolPen:      {localBounds: pointsBounds, hit: hitStroke, paint: paintPen, start: startFreehand, drag: dragFreehand, finish: finishFreehand},
-	toolMarker:   {localBounds: pointsBounds, hit: hitStroke, paint: paintMarker, start: startFreehand, drag: dragFreehand, finish: finishFreehand},
-	toolText:     {localBounds: textBounds, hit: hitText, paint: paintText},
-	toolMosaic:   {localBounds: mosaicBounds, hit: hitMosaic, paint: paintMosaic, start: startMosaic, drag: dragMosaic, snapEnd: true, finish: finishMosaic},
-	toolNumber:   {localBounds: badgeBounds, hit: hitBadge, paint: paintNumber, start: startBadge},
-	toolLine:     {localBounds: boxBounds, hit: hitArrow, paint: paintLine, drag: dragExtent, snapEnd: true, finish: finishArrow},
-	toolPolyline: {localBounds: pointsBounds, hit: hitStroke, paint: paintPolyline, snapEnd: true},
-	toolBlur:     {localBounds: mosaicBounds, hit: hitMosaic, paint: paintMosaic, start: startBlur, drag: dragExtent, snapEnd: true, finish: finishArea},
-	toolLens:     {localBounds: boxBounds, hit: hitEllipse, paint: paintLens, drag: dragExtent, finish: finishLens},
+	toolRect:      {localBounds: boxBounds, hit: hitRectFrame, paint: paintRect, drag: dragExtent, snapEnd: true, finish: finishRect},
+	toolEllipse:   {localBounds: boxBounds, hit: hitEllipse, paint: paintEllipse, drag: dragExtent, snapEnd: true, finish: finishArea},
+	toolArrow:     {localBounds: boxBounds, hit: hitArrow, paint: paintArrow, drag: dragExtent, snapEnd: true, finish: finishArrow},
+	toolPen:       {localBounds: pointsBounds, hit: hitStroke, paint: paintPen, start: startFreehand, drag: dragFreehand, finish: finishFreehand},
+	toolMarker:    {localBounds: pointsBounds, hit: hitStroke, paint: paintMarker, start: startFreehand, drag: dragFreehand, finish: finishFreehand},
+	toolText:      {localBounds: textBounds, hit: hitText, paint: paintText},
+	toolMosaic:    {localBounds: mosaicBounds, hit: hitMosaic, paint: paintMosaic, start: startMosaic, drag: dragMosaic, snapEnd: true, finish: finishMosaic},
+	toolNumber:    {localBounds: badgeBounds, hit: hitBadge, paint: paintNumber, start: startBadge},
+	toolLine:      {localBounds: boxBounds, hit: hitArrow, paint: paintLine, drag: dragExtent, snapEnd: true, finish: finishArrow},
+	toolPolyline:  {localBounds: pointsBounds, hit: hitStroke, paint: paintPolyline, snapEnd: true},
+	toolBlur:      {localBounds: mosaicBounds, hit: hitMosaic, paint: paintMosaic, start: startBlur, drag: dragExtent, snapEnd: true, finish: finishArea},
+	toolLens:      {localBounds: boxBounds, hit: hitEllipse, paint: paintLens, drag: dragExtent, finish: finishLens},
+	toolSticker:   {localBounds: boxBounds, hit: hitSticker, paint: paintSticker, start: startSticker, drag: dragExtent, finish: finishSticker},
+	toolWatermark: {localBounds: textBounds, hit: hitText, paint: paintText},
+	toolRepair:    {localBounds: boxBounds, hit: noHit, paint: paintRepair, drag: dragExtent},
+	toolRedact:    {localBounds: boxBounds, hit: noHit, paint: paintRedaction, drag: dragExtent, finish: finishArea},
 }
 
 // kind returns what the annotation's tool does. A tool without annotations

@@ -1,8 +1,10 @@
 package main
 
 import (
+	"errors"
 	"image"
 	"image/color"
+	"slices"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -65,6 +67,7 @@ func (s *session) selectDisplay(o *overlay) {
 }
 
 func (s *session) resetCaptureMode(window bool) {
+	s.controlPick = nil
 	if s.hasSel || len(s.annots.list) != 0 {
 		s.resetSelection()
 	}
@@ -86,6 +89,13 @@ func (s *session) captureKey(o *overlay, event ui.InputEvent) bool {
 		}
 		return true
 	}
+	if hasRedaction(s.annots.list) {
+		switch event.Key {
+		case ui.Key1, ui.Key2, ui.Key3, ui.Key4, ui.KeyF5, ui.KeyF6, ui.KeyU:
+			s.flash("请先输出合成图，或撤销打码再改动选区和底图。")
+			return true
+		}
+	}
 	switch event.Key {
 	case ui.Key1:
 		s.resetCaptureMode(false)
@@ -104,6 +114,10 @@ func (s *session) captureKey(o *overlay, event ui.InputEvent) bool {
 		s.resetCaptureMode(false)
 		s.sel, s.hasSel = region, true
 	case ui.KeyF5, ui.KeyF6:
+		if slices.ContainsFunc(s.annots.list, func(mark annot) bool { return mark.tool == toolRepair }) {
+			s.flash("请先撤销智能擦除，再刷新底图。")
+			return true
+		}
 		if event.Key == ui.KeyF6 {
 			s.app.hideIcons = !s.app.hideIcons
 			s.app.setupMenu()
@@ -146,12 +160,57 @@ func rebakeRefreshed(shots []screen.Shot, intent captureIntent) {
 }
 
 func (s *session) captureIsolated(window screen.Window) {
-	a, style, out, rounded, cursor := s.app, s.app.windowStyle, s.app.localOutput(), s.rounded, s.app.prefs.IncludeCursor
+	a, rounded := s.app, s.rounded
 	s.close()
+	a.captureWindow(rounded, false, func() (screen.Window, error) { return window, nil })
+}
+
+func (a *app) activeWindowItem() *mygo.MenuItem {
+	return &mygo.MenuItem{Label: "一键截图活动窗口", Accelerator: a.prefs.WindowShortcut, Click: func(*mygo.MenuItem, *mygo.Window) { a.captureActiveWindow() }}
+}
+
+func (a *app) captureActiveWindow() {
+	if a.capturing || a.sess != nil {
+		return
+	}
+	a.cancelDelay()
+	if a.captureDenied {
+		a.askCapturePermission()
+		return
+	}
+	pid := screen.FrontmostPID()
+	a.captureWindow(false, true, func() (screen.Window, error) {
+		windows, err := screen.Windows()
+		if err != nil {
+			return screen.Window{}, err
+		}
+		if window, ok := activeWindow(windows, pid); ok {
+			return window, nil
+		}
+		return screen.Window{}, errors.New("前台应用没有可截图的窗口")
+	})
+}
+
+func activeWindow(windows []screen.Window, pid int) (screen.Window, bool) {
+	for _, window := range windows {
+		if pid > 0 && window.PID == pid && window.ID != 0 && window.Layer == 0 && window.Alpha > 0 && !window.Bounds.Empty() {
+			return window, true
+		}
+	}
+	return screen.Window{}, false
+}
+
+func (a *app) captureWindow(rounded, copyResult bool, target func() (screen.Window, error)) {
+	style, out, cursor := a.windowStyle, a.localOutput(), a.prefs.IncludeCursor
 	a.capturing = true
 	go func() {
-		img, scale, err := screen.CaptureWindow(window, cursor)
+		var img *image.RGBA
+		var scale float64
 		var project *captureProject
+		window, err := target()
+		if err == nil {
+			img, scale, err = screen.CaptureWindow(window, cursor)
+		}
 		if err == nil {
 			if style.shadow || style.background.A > 0 {
 				radius := 0
@@ -168,13 +227,32 @@ func (s *session) captureIsolated(window screen.Window) {
 				}
 			}
 		}
+		var copyErr error
+		if copyResult && err == nil {
+			data, encodeErr := encodePNG(img)
+			copyErr = encodeErr
+			if copyErr == nil {
+				copyErr = mygo.Clipboard.WriteImage(data)
+			}
+			if copyErr == nil {
+				go mygo.Clipboard.Flush()
+			}
+		}
 		mygo.RunOnMain(func() {
 			a.captureFinished()
+			if errors.Is(err, screen.ErrDenied) {
+				a.captureDenied = true
+				a.askCapturePermission()
+				return
+			}
 			if err != nil {
 				a.notify("窗口截图失败", err.Error())
 				return
 			}
-			a.finishOutput(&renderJob{window: true}, img, project, "窗口截图", out)
+			a.finishOutput(&renderJob{skipRegion: true}, img, project, "窗口截图", out)
+			if copyErr != nil {
+				a.notify("已截取窗口，复制失败", copyErr.Error())
+			}
 		})
 	}()
 }

@@ -88,7 +88,7 @@ type dimensionForm struct {
 }
 
 func (s *session) openDimensions(o *overlay) {
-	if s.mode != modeIdle || s.replay != nil {
+	if s.mode != modeIdle || s.replay != nil || hasRedaction(s.annots.list) {
 		return
 	}
 	form := &dimensionForm{host: o, mode: dimensionFree, unit: dimensionPoint, ratio: "16:9", width: "800", height: "600"}

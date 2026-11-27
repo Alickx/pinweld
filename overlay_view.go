@@ -1,7 +1,6 @@
 package main
 
 import (
-	"image"
 	"strconv"
 	"strings"
 	"time"
@@ -22,6 +21,14 @@ func (o *overlay) view(c *ui.Context) {
 	}
 
 	root := ui.Box(c).Fill().Cursor(o.cursor()).HandleInput(o.input).Draw(o.paint).Bind(&o.focus)
+	label := "截图画布"
+	if o.sess.whiteboard {
+		label = "白板画布"
+	}
+	if o.hint != "" && o.text == nil && time.Since(o.hintAt) <= 2500*time.Millisecond {
+		label += " · " + o.hint
+	}
+	root.Label(label)
 	// The overlay takes the keyboard while it captures; the text being typed
 	// takes it for itself, and commitText gives it back.
 	root.Focusable().AutoFocus()
@@ -73,7 +80,7 @@ func (o *overlay) cursor() ui.Cursor {
 	switch o.tool {
 	case toolSelect:
 		return ui.CursorMove
-	case toolText:
+	case toolText, toolWatermark:
 		return ui.CursorText
 	default:
 		return ui.CursorCrosshair
@@ -99,24 +106,40 @@ func resizeCursor(grip handle) ui.Cursor {
 func (o *overlay) buildText(c *ui.Context) {
 	fontSize := o.fontSize
 	color := o.color
+	background := ui.RGBA(0, 0, 0, 0.28)
 	if index := o.text.editing; index >= 0 && index < len(o.annots.list) {
 		mark := o.annots.list[index]
 		fontSize, color = mark.text().size, mark.color
+	}
+	if o.text.tool == toolWatermark {
+		color, background = c.Theme().Text, c.Theme().Surface
 	}
 	lines := 1 + countLines(o.text.value)
 	w := float32(260)
 	h := float32(lines)*fontSize*1.4 + 16
 	b := box{X: o.text.pos.X, Y: o.text.pos.Y, W: w, H: h}.clamp(o.area().inset(4))
-	input := ui.TextArea(c.Key("text"), &o.text.value).
+	edit := o.text
+	ui.TextArea(c.Key("text"), &edit.value).
 		Absolute().Left(b.X).Top(b.Y).Size(b.W, b.H).
 		FontSize(fontSize).
 		TextColor(color).
-		Background(ui.RGBA(0, 0, 0, 0.28)).Radius(4).Padding(4)
-	input.Focus()
-	if input.Submitted() {
-		// A text area submits on Enter only with a modifier; keep it simple
-		// and let the pointer or Escape finish the text.
-	}
+		Background(background).Radius(4).Padding(4).
+		OnTextKey(func(key ui.TextKey) bool {
+			if o.text != edit {
+				return false
+			}
+			switch {
+			case key.Key == ui.KeyEnter && key.Mods == ui.Cmd:
+				edit.value = key.Text()
+				o.sess.commitText(o)
+				return true
+			case key.Key == ui.KeyEscape && key.Mods == 0:
+				o.sess.cancel(o)
+				o.sess.refresh(nil)
+				return true
+			}
+			return false
+		}).Focus()
 }
 
 // countLines returns the number of line breaks in s.
@@ -172,7 +195,7 @@ func (o *overlay) paint(p *ui.Painter, _ ui.Rect) {
 		p.Fill(ui.Rect{X: 0, Y: o.ptr.Y, W: area.W, H: 1}, ui.RGBA(255, 255, 255, 0.55), 0)
 		p.Fill(ui.Rect{X: o.ptr.X, Y: 0, W: 1, H: area.H}, ui.RGBA(255, 255, 255, 0.55), 0)
 	}
-	if o.ptrKnown && !busy && o.mode != modeDraw && o.mode != modeText {
+	if o.ptrKnown && !onToolbar && (!busy || o.precise) && o.mode != modeDraw && o.mode != modeText {
 		o.paintMagnifier(p, area)
 	}
 	if o.text == nil {
@@ -369,10 +392,9 @@ func (o *overlay) paintMagnifier(p *ui.Painter, area box) {
 	y = min(max(y, 4), area.H-side-header-4)
 
 	// The pixels around the pointer, at the display's resolution.
-	scale := o.shot.Display.Scale
-	cx := (o.ptr.X + o.pos.X) * float32(scale)
-	cy := (o.ptr.Y + o.pos.Y) * float32(scale)
-	half := float32(side) / (2 * zoom) * float32(scale)
+	pixel := o.cursorPixel()
+	cx, cy := float32(pixel.X)+0.5, float32(pixel.Y)+0.5
+	half := float32(side-2) / (2 * zoom)
 	src := ui.Rect{X: cx - half, Y: cy - half, W: 2 * half, H: 2 * half}
 
 	p.Fill(ui.Rect{X: x, Y: y, W: side, H: side + header}, ui.RGBA(24, 24, 26, 0.96), 6)
@@ -385,15 +407,14 @@ func (o *overlay) paintMagnifier(p *ui.Painter, area box) {
 	p.Stroke(ui.Rect{X: center.X - 1, Y: center.Y - 1, W: center.W + 2, H: center.H + 2}, ui.RGBA(0, 0, 0, 0.5), 0, 1)
 
 	// Its color, its hex code and its place on the screen.
-	px := int(round((o.ptr.X + o.pos.X)))
-	py := int(round((o.ptr.Y + o.pos.Y)))
-	r8, g8, b8, _ := o.shot.At(image.Pt(px, py))
+	value := o.shot.Image.RGBAAt(pixel.X, pixel.Y)
+	r8, g8, b8 := value.R, value.G, value.B
 	hex := "#" + hex2(r8) + hex2(g8) + hex2(b8)
 	swatch := ui.Rect{X: x + 6, Y: y + side + 5, W: 13, H: 13}
 	p.Fill(swatch, ui.RGBA(r8, g8, b8, 1), 3)
 	p.Stroke(swatch, ui.RGBA(255, 255, 255, 0.35), 3, 1)
 	p.Text(x+26, y+side+5, hex, 12, ui.RGBA(255, 255, 255, 0.95))
-	pos := itoa(px) + "," + itoa(py)
+	pos := itoa(pixel.X) + "," + itoa(pixel.Y)
 	tw, _ := p.MeasureText(0, ui.Span{Text: pos, Size: 11})
 	p.Text(x+side-tw-6, y+side+6, pos, 11, ui.RGBA(255, 255, 255, 0.65))
 	p.Stroke(ui.Rect{X: x, Y: y, W: side, H: side + header}, ui.RGBA(255, 255, 255, 0.16), 6, 1)
@@ -417,7 +438,7 @@ func (o *overlay) paintHint(p *ui.Painter, area box) {
 				}
 				text = "单击选择窗口　·　" + name + "　·　1 返回区域"
 			default:
-				text = "拖选区域　·　2 窗口　·　3 全屏　·　4 上次　·　D 锁比例　·　F5 刷新"
+				text = "拖选区域　·　WASD 移光标　·　⌥↑/↓ 控件层级　·　⌥D 尺寸　·　2 窗口 / 3 全屏"
 			}
 		} else {
 			return

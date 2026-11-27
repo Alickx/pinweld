@@ -104,6 +104,4 @@ func Authorized() bool { return authorized() }
 // its next start.
 func Request() bool { return request() }
 
-// At returns the element at a point of the screen, in points, and whether
-// there is one.
-func At(x, y int) (Element, bool) { return at(x, y) }
+func PathAt(pid, x, y int, parents bool) []Element { return pathAt(pid, x, y, parents) }

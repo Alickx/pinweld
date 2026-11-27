@@ -23,6 +23,7 @@ const (
 	defaultCaptureShortcut = "CmdOrCtrl+Shift+A"
 	defaultPinShortcut     = "F3"
 	defaultRepeatShortcut  = "CmdOrCtrl+Shift+D"
+	defaultWindowShortcut  = "CmdOrCtrl+Alt+Shift+4"
 )
 
 // prefs are the app's settings, kept in a file of its own.
@@ -32,6 +33,7 @@ type prefs struct {
 	CaptureShortcut string `json:"captureShortcut"`
 	PinShortcut     string `json:"pinShortcut"`
 	RepeatShortcut  string `json:"repeatShortcut"`
+	WindowShortcut  string `json:"windowShortcut"`
 	// SaveDir is where a screenshot goes by default, "" for the pictures
 	// folder of the user.
 	SaveDir string `json:"saveDir"`
@@ -49,7 +51,7 @@ type prefs struct {
 
 func defaultPrefs() prefs {
 	return prefs{CaptureShortcut: defaultCaptureShortcut, PinShortcut: defaultPinShortcut, RepeatShortcut: defaultRepeatShortcut,
-		ControlPick: true, HistoryLimit: history.DefaultLimit, OutputFormat: "PNG", Filename: defaultFilename}
+		WindowShortcut: defaultWindowShortcut, ControlPick: true, HistoryLimit: history.DefaultLimit, OutputFormat: "PNG", Filename: defaultFilename}
 }
 
 func dataDir() (string, error) {
@@ -93,9 +95,10 @@ func loadPrefs() prefs {
 	if p.RepeatShortcut == "" {
 		p.RepeatShortcut = defaultRepeatShortcut
 	}
-	if p.OutputFormat != "PNG" && p.OutputFormat != "JPG" {
-		p.OutputFormat = "PNG"
+	if p.WindowShortcut == "" {
+		p.WindowShortcut = defaultWindowShortcut
 	}
+	p.OutputFormat, _ = outputFormat(p.OutputFormat)
 	if !validFilename(p.Filename) {
 		p.Filename = defaultFilename
 	}
@@ -185,6 +188,11 @@ func (s *settings) view(c *ui.Context) {
 						ui.TextInput(c.Key("repeat-ui"), &s.draft.RepeatShortcut).
 							Placeholder(defaultRepeatShortcut).Grow(1).Disabled(s.saving)
 					})
+					ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, "活动窗口").Width(72)
+						ui.TextInput(c.Key("window-ui"), &s.draft.WindowShortcut).
+							Placeholder(defaultWindowShortcut).Grow(1).Disabled(s.saving)
+					})
 					ui.Text(c, "写法同系统菜单：⌘⇧A 写作 CmdOrCtrl+Shift+A，功能键直接写 F3。").
 						FontSize(12).TextColor(t.TextMuted)
 				})
@@ -195,7 +203,7 @@ func (s *settings) view(c *ui.Context) {
 					ui.Checkbox(c.Key("controls"), &s.draft.ControlPick, "识别窗口里的控件（需要辅助功能权限）").Disabled(s.saving)
 					ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 						if ax.Authorized() {
-							ui.Text(c, "已授权：悬停显示控件，单击选中控件。").
+							ui.Text(c, "已授权：悬停或单击拾取控件，用 ⌥↑ / ⌥↓ 切换层级。").
 								FontSize(12).TextColor(t.TextMuted)
 							return
 						}
@@ -222,7 +230,7 @@ func (s *settings) view(c *ui.Context) {
 					}
 				})
 				ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-					ui.Select(c.Key("output-format"), &s.draft.OutputFormat, []string{"PNG", "JPG"}).Width(100).Disabled(s.saving)
+					ui.Select(c.Key("output-format"), &s.draft.OutputFormat, outputFormats).Label("默认导出格式").Width(100).Disabled(s.saving)
 					ui.Checkbox(c.Key("auto-save"), &s.draft.AutoSave, "复制或贴图后自动保存").Disabled(s.saving)
 				})
 				ui.TextInput(c.Key("filename-template"), &s.draft.Filename).Placeholder(defaultFilename).Disabled(s.saving)
@@ -326,9 +334,10 @@ func (s *settings) save() {
 	next.CaptureShortcut = strings.TrimSpace(next.CaptureShortcut)
 	next.PinShortcut = strings.TrimSpace(next.PinShortcut)
 	next.RepeatShortcut = strings.TrimSpace(next.RepeatShortcut)
+	next.WindowShortcut = strings.TrimSpace(next.WindowShortcut)
 	next.Filename = strings.TrimSpace(next.Filename)
-	if next.CaptureShortcut == "" || next.PinShortcut == "" || next.RepeatShortcut == "" {
-		s.err = "三个快捷键都要填。"
+	if next.CaptureShortcut == "" || next.PinShortcut == "" || next.RepeatShortcut == "" || next.WindowShortcut == "" {
+		s.err = "四个快捷键都要填。"
 		return
 	}
 	if !validFilename(next.Filename) {
@@ -395,7 +404,7 @@ func (a *app) applyPrefs(next prefs) (func() error, error) {
 // switchShortcuts replaces the keys together, allowing them to swap.
 // Register remains the authority for key syntax and equivalent accelerators.
 // The returned undo is used if persisting the new settings fails.
-func switchShortcuts(old, next [3]string, register func(string, int) error, unregister func(string)) (func() error, error) {
+func switchShortcuts(old, next [4]string, register func(string, int) error, unregister func(string)) (func() error, error) {
 	noop := func() error { return nil }
 	if old == next {
 		return noop, nil
@@ -421,7 +430,7 @@ func switchShortcuts(old, next [3]string, register func(string, int) error, unre
 			for _, added := range next[:i] {
 				unregister(added)
 			}
-			return noop, errors.Join(fmt.Errorf("%s快捷键用不了：%w", []string{"截图", "贴图", "上次区域"}[i], err), restore())
+			return noop, errors.Join(fmt.Errorf("%s快捷键用不了：%w", []string{"截图", "贴图", "上次区域", "活动窗口"}[i], err), restore())
 		}
 	}
 	return func() error {

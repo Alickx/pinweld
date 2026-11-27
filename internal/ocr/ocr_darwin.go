@@ -23,7 +23,7 @@ var (
 var errUnavailable = ErrUnavailable
 
 // recognizePNG reads the text of PNG data with Vision.
-func recognizePNG(data []byte, language string, codes bool) (Result, error) {
+func recognizePNG(data []byte, language string, codes, faces, objects bool) (Result, error) {
 	loadOnce.Do(func() {
 		if err := bridge.Load("Vision"); err != nil {
 			loadErr = fmt.Errorf("ocr: %w", err)
@@ -54,6 +54,9 @@ func recognizePNG(data []byte, language string, codes bool) (Result, error) {
 		return Result{}, errors.New("ocr: the picture could not be read")
 	}
 	defer bridge.Release(handler)
+	if objects {
+		return detectObjects(handler)
+	}
 
 	request := bridge.Send(bridge.Send(bridge.Class("VNRecognizeTextRequest"), bridge.Sel("alloc")), bridge.Sel("init"))
 	if request == 0 {
@@ -85,7 +88,15 @@ func recognizePNG(data []byte, language string, codes bool) (Result, error) {
 			requestsIDs = append(requestsIDs, barcode)
 		}
 	}
-
+	var face uintptr
+	if faces {
+		face = bridge.Send(bridge.Class("VNDetectFaceRectanglesRequest"), bridge.Sel("new"))
+		if face == 0 {
+			return Result{}, ErrUnavailable
+		}
+		defer bridge.Release(face)
+		requestsIDs = append(requestsIDs, face)
+	}
 	requests := bridge.NewArray(requestsIDs...)
 	defer bridge.Release(requests)
 	var errPtr uintptr
@@ -122,6 +133,7 @@ func recognizePNG(data []byte, language string, codes bool) (Result, error) {
 	if barcode != 0 {
 		seen := make(map[Code]bool)
 		for _, observation := range bridge.Items(bridge.Send(barcode, bridge.Sel("results"))) {
+			result.CodeRegions = append(result.CodeRegions, observationRegion(observation))
 			kind := strings.TrimPrefix(bridge.String(bridge.Send(observation, bridge.Sel("symbology"))), "VNBarcodeSymbology")
 			value := bridge.String(bridge.Send(observation, bridge.Sel("payloadStringValue")))
 			code := Code{Kind: kind, Value: value}
@@ -131,5 +143,36 @@ func recognizePNG(data []byte, language string, codes bool) (Result, error) {
 			}
 		}
 	}
+	if face != 0 {
+		for _, observation := range bridge.Items(bridge.Send(face, bridge.Sel("results"))) {
+			result.Faces = append(result.Faces, observationRegion(observation))
+		}
+	}
 	return result, nil
+}
+
+func detectObjects(handler uintptr) (Result, error) {
+	object := bridge.Send(bridge.Class("VNGenerateObjectnessBasedSaliencyImageRequest"), bridge.Sel("new"))
+	if object == 0 {
+		return Result{}, ErrUnavailable
+	}
+	defer bridge.Release(object)
+	request := bridge.NewArray(object)
+	defer bridge.Release(request)
+	var errPtr uintptr
+	if !bridge.SendBool2(handler, bridge.Sel("performRequests:error:"), request, uintptr(unsafe.Pointer(&errPtr))) {
+		return Result{}, errors.New("ocr: object detection failed")
+	}
+	var result Result
+	for _, observation := range bridge.Items(bridge.Send(object, bridge.Sel("results"))) {
+		for _, region := range bridge.Items(bridge.Send(observation, bridge.Sel("salientObjects"))) {
+			result.Objects = append(result.Objects, observationRegion(region))
+		}
+	}
+	return result, nil
+}
+
+func observationRegion(observation uintptr) Region {
+	bounds := bridge.SendRect(observation, bridge.Sel("boundingBox"))
+	return Region{X: float32(bounds.X), Y: float32(1 - bounds.Y - bounds.Height), Width: float32(bounds.Width), Height: float32(bounds.Height)}
 }

@@ -194,6 +194,9 @@ func (p *pin) input(ev ui.InputEvent) bool {
 		case ev.Key == ui.KeyS && caps:
 			p.save()
 			return true
+		case ev.Key == ui.KeyP && caps:
+			p.app.printImage(p.img)
+			return true
 		case ev.Mods == 0 && ev.Key >= ui.Key1 && ev.Key <= ui.Key6:
 			p.edit(pinOperation(ev.Key-ui.Key1+1), image.Rectangle{})
 			return true
@@ -296,6 +299,9 @@ func (p *pin) menu(m *ui.Menu) {
 	}
 	if m.Item("保存图片…").Shortcut(ui.Cmd, ui.KeyS).Chosen() {
 		p.save()
+	}
+	if m.Item("打印…").Shortcut(ui.Cmd, ui.KeyP).Chosen() {
+		p.app.printImage(p.img)
 	}
 	if p.text != "" && m.Item("复制原文").Chosen() {
 		mygo.Clipboard.WriteText(p.text)

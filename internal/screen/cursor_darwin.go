@@ -21,6 +21,7 @@ type pointerImage struct {
 var pointerAPI struct {
 	event    func(uintptr) uintptr
 	location func(uintptr) cgPoint
+	warp     func(cgPoint) int32
 }
 
 var loadPointer = sync.OnceValue(func() bool {
@@ -36,6 +37,17 @@ var loadPointer = sync.OnceValue(func() bool {
 	purego.RegisterFunc(&pointerAPI.location, location)
 	return true
 })
+
+var loadWarp = sync.OnceValue(func() bool {
+	symbol := bridge.Symbol("CoreGraphics", "CGWarpMouseCursorPosition")
+	if symbol == 0 {
+		return false
+	}
+	purego.RegisterFunc(&pointerAPI.warp, symbol)
+	return true
+})
+
+func WarpCursor(x, y float64) bool { return loadWarp() && pointerAPI.warp(cgPoint{X: x, Y: y}) == 0 }
 
 func capturePointer() pointerImage {
 	if !loadPointer() {

@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/color"
 	"image/draw"
+	"image/gif"
 	"image/jpeg"
 	"io/fs"
 	"os"
@@ -16,6 +17,8 @@ import (
 	"unicode"
 
 	"github.com/egoist/mygo"
+	"golang.org/x/image/bmp"
+	"golang.org/x/image/tiff"
 	"snipaste/internal/fileutil"
 )
 
@@ -43,39 +46,86 @@ func (a *app) localOutput() localOutput {
 	return localOutput{dir: a.saveDir(), format: a.prefs.OutputFormat, template: a.prefs.Filename, auto: a.prefs.AutoSave}
 }
 
+var outputFormats = []string{"PNG", "JPG", "TIFF", "BMP", "GIF", "PDF"}
+
+func outputFormat(ext string) (string, bool) {
+	switch format := strings.ToUpper(strings.TrimPrefix(ext, ".")); format {
+	case "JPEG":
+		return "JPG", true
+	case "TIF":
+		return "TIFF", true
+	case "PNG", "JPG", "TIFF", "BMP", "GIF", "PDF":
+		return format, true
+	default:
+		return "PNG", false
+	}
+}
+
 func encodeOutput(img *image.RGBA, format string) ([]byte, string, error) {
-	if format != "JPG" {
+	var data bytes.Buffer
+	var err error
+	switch format {
+	case "JPG":
+		err = jpeg.Encode(&data, opaqueWhite(img), &jpeg.Options{Quality: 92})
+	case "TIFF":
+		err = tiff.Encode(&data, img, &tiff.Options{Compression: tiff.Deflate})
+	case "BMP":
+		err = bmp.Encode(&data, opaqueWhite(img))
+	case "GIF":
+		err = gif.Encode(&data, opaqueWhite(img), nil)
+	case "PDF":
+		pdf, err := encodePDF(img)
+		return pdf, "pdf", err
+	default:
 		data, err := encodePNG(img)
 		return data, "png", err
+	}
+	return data.Bytes(), strings.ToLower(format), err
+}
+
+func opaqueWhite(img *image.RGBA) *image.RGBA {
+	if img.Opaque() {
+		return img
 	}
 	opaque := image.NewRGBA(img.Bounds())
 	draw.Draw(opaque, opaque.Bounds(), image.NewUniform(color.White), image.Point{}, draw.Src)
 	draw.Draw(opaque, opaque.Bounds(), img, img.Bounds().Min, draw.Over)
-	var data bytes.Buffer
-	err := jpeg.Encode(&data, opaque, &jpeg.Options{Quality: 92})
-	return data.Bytes(), "jpg", err
+	return opaque
 }
 
 func (out localOutput) write(img *image.RGBA, kind string, instant time.Time, quick bool, parent *mygo.Window) (string, error) {
-	data, ext, err := encodeOutput(img, out.format)
-	if err != nil {
-		return "", err
-	}
+	format, _ := outputFormat(out.format)
+	ext := strings.ToLower(format)
 	if !validFilename(out.template) {
 		out.template = defaultFilename
 	}
 	base := outputName(out.template, kind, instant, img.Bounds().Size())
 	if quick {
+		data, _, err := encodeOutput(img, format)
+		if err != nil {
+			return "", err
+		}
 		return writeUnique(out.dir, base, ext, data)
 	}
-	extensions := []string{ext}
-	if ext == "jpg" {
-		extensions = append(extensions, "jpeg")
+	extensions := []string{ext, "jpeg", "tif"}
+	for _, other := range outputFormats {
+		if other != format {
+			extensions = append(extensions, strings.ToLower(other))
+		}
 	}
 	path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{Parent: parent, Title: "保存" + kind,
 		DefaultPath: filepath.Join(out.dir, base+"."+ext),
-		Filters:     []mygo.FileFilter{{Name: strings.ToUpper(ext) + " 图片", Extensions: extensions}}})
+		Message:     "可在文件名中指定 .png、.jpg、.tiff、.bmp、.gif 或 .pdf。",
+		Filters:     []mygo.FileFilter{{Name: "图片 / PDF", Extensions: extensions}}})
 	if err != nil || path == "" {
+		return "", err
+	}
+	format, ok := outputFormat(filepath.Ext(path))
+	if !ok {
+		return "", errors.New("不支持的导出扩展名")
+	}
+	data, _, err := encodeOutput(img, format)
+	if err != nil {
 		return "", err
 	}
 	return path, fileutil.WriteFile(path, data, 0o644)

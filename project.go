@@ -45,7 +45,7 @@ func (p *captureProject) render() *image.RGBA {
 	marks := slices.Clone(p.marks)
 	for index, mark := range marks {
 		if effect := mark.mosaic(); effect.pixels != nil {
-			mark.data = effect.withPixels(effect.pixels, mark.tool != toolBlur)
+			mark.data = effect.withPixels(effect.pixels, mark.tool == toolMosaic || mark.tool == toolLens)
 			marks[index] = mark
 		}
 	}
@@ -60,6 +60,7 @@ func (p *captureProject) render() *image.RGBA {
 	out := image.NewRGBA(p.base.Bounds())
 	copyPixels(out, out.Bounds(), p.base, p.base.Bounds())
 	draw.Draw(out, out.Bounds(), layer, layer.Bounds().Min, draw.Over)
+	applyRedactions(out, p.size, marks)
 	if p.radius > 0 {
 		return roundImage(out, int(round32(p.radius, float64(p.scale))))
 	}
@@ -84,10 +85,14 @@ type projectMark struct {
 	Radius, Font    float32      `json:",omitempty"`
 	Text            string       `json:",omitempty"`
 	Number, Block   int          `json:",omitempty"`
+	Sticker         stickerID    `json:",omitempty"`
 	Effect          []byte       `json:",omitempty"`
 }
 
 func (p *captureProject) encode() ([]byte, error) {
+	if hasRedaction(p.marks) {
+		return nil, errors.New("隐私打码后的图片不能保存为含原图的工程")
+	}
 	if len(p.marks) == 0 && p.radius == 0 {
 		return nil, nil
 	}
@@ -99,7 +104,7 @@ func (p *captureProject) encode() ([]byte, error) {
 	for _, mark := range p.marks {
 		item := projectMark{Tool: mark.tool, Color: mark.color, Width: mark.width, Rotation: mark.rot,
 			From: mark.from, To: mark.to, Dashed: mark.dashed, Points: mark.points(), Radius: mark.radius(),
-			Text: mark.text().value, Font: mark.text().size, Number: mark.number()}
+			Text: mark.text().value, Font: mark.text().size, Number: mark.number(), Sticker: mark.sticker()}
 		if effect, ok := mark.data.(mosaicMark); ok {
 			item.Block, item.Points = effect.block, effect.points
 			if effect.pixels != nil {
@@ -134,7 +139,7 @@ func decodeProject(data []byte) (*captureProject, error) {
 	result := &captureProject{base: base, size: box{W: file.Width, H: file.Height}, scale: file.Scale, radius: file.Radius}
 	effectPixels := 0
 	for _, item := range file.Marks {
-		if item.Tool <= toolSelect || item.Tool >= toolCount || item.Tool == toolEraser || item.Width < 0 || item.Width > 128 ||
+		if item.Tool <= toolSelect || item.Tool >= toolCount || item.Tool == toolEraser || item.Tool == toolRedact || item.Width < 0 || item.Width > 128 ||
 			abs(item.Rotation) > 360 || len(item.Text) > 1<<20 || len(item.Points) > 500000 ||
 			item.Font < 0 || item.Font > 200 || item.Radius < 0 || item.Radius > 512 || !validMarkPoint(item.From) || !validMarkPoint(item.To) {
 			return nil, invalid
@@ -148,13 +153,18 @@ func decodeProject(data []byte) (*captureProject, error) {
 		switch mark.tool {
 		case toolRect:
 			mark.data = cornerRadius(item.Radius)
-		case toolText:
+		case toolText, toolWatermark:
 			mark.data = textMark{value: item.Text, size: item.Font}
 		case toolNumber:
 			mark.data = badgeNumber(item.Number)
 		case toolPen, toolMarker, toolPolyline:
 			mark.data = item.Points
-		case toolMosaic, toolBlur, toolLens:
+		case toolSticker:
+			if item.Sticker < 0 || int(item.Sticker) >= len(stickers) {
+				return nil, invalid
+			}
+			mark.data = item.Sticker
+		case toolMosaic, toolBlur, toolLens, toolRepair:
 			if item.Block < 0 || item.Block > 128 {
 				return nil, invalid
 			}
@@ -170,7 +180,7 @@ func decodeProject(data []byte) (*captureProject, error) {
 			if effectPixels > 60_000_000 {
 				return nil, invalid
 			}
-			mark.data = (mosaicMark{block: item.Block, points: item.Points}).withPixels(pixels, mark.tool != toolBlur)
+			mark.data = (mosaicMark{block: item.Block, points: item.Points}).withPixels(pixels, mark.tool == toolMosaic || mark.tool == toolLens)
 		}
 		result.marks = append(result.marks, mark)
 	}

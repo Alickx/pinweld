@@ -52,7 +52,7 @@ func TestDimensionsOverlayAcceptsAndCancels(t *testing.T) {
 	overlay.ready = true
 	overlay.sel = box{X: 120, Y: 100, W: 220, H: 150}
 	tester := ui.NewTester(overlay.view, 800, 600)
-	tester.Key(0, ui.KeyD)
+	tester.Key(ui.Alt, ui.KeyD)
 	if overlay.sess.dimensions == nil {
 		t.Fatal("D did not open dimensions")
 	}
@@ -68,7 +68,7 @@ func TestDimensionsOverlayAcceptsAndCancels(t *testing.T) {
 	if !overlay.sess.region.fixed() || overlay.sess.dimensions != nil || overlay.sel.W != 220 {
 		t.Fatalf("size did not apply: %+v (form %+v)", overlay.sess.region, overlay.sess.dimensions)
 	}
-	tester.Key(0, ui.KeyD)
+	tester.Key(ui.Alt, ui.KeyD)
 	if overlay.sess.dimensions == nil {
 		t.Fatal("dimensions lost keyboard focus after apply")
 	}
