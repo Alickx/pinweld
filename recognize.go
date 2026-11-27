@@ -13,24 +13,23 @@ import (
 // framework, puts it on the clipboard, and says how much there was. The
 // capture stays open: the picture is still there to copy, save or pin.
 func (s *session) recognize() {
-	img := s.renderSelection()
-	if img == nil {
+	job := s.renderJob()
+	if job == nil || s.active == nil || s.active.win == nil {
 		return
 	}
-	win := (*mygo.Window)(nil)
-	if s.active != nil {
-		win = s.active.win
-	}
+	view, win := s.active, s.active.win
 	s.flash("正在识别文字…")
 	s.refresh(nil)
 	go func() {
-		text, err := ocr.Recognize(img)
-		// The window may have gone while Vision read: the user copied and
-		// the capture closed.
-		if win == nil {
-			return
+		var text string
+		var err error
+		if img := job.render(); img != nil {
+			text, err = ocr.Recognize(img)
 		}
 		win.Update(func() {
+			if view.win != win {
+				return
+			}
 			switch {
 			case errors.Is(err, ocr.ErrUnavailable):
 				s.flash("这台系统没有可用的文字识别")

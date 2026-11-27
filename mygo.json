@@ -1,10 +1,11 @@
 {
-  "name": "Snipaste",
-  "identifier": "dev.snipaste.mygo",
-  "version": "0.1.0",
+  "name": "Snipaste MyGo",
+  "identifier": "dev.snipaste.mygo.app",
+  "version": "0.1.1",
   "out": "build",
   "macos": {
     "infoPlist": {
+      "LSUIElement": true,
       "NSHumanReadableCopyright": "MIT"
     }
   }

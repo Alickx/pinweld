@@ -59,6 +59,7 @@ def wait(check, description, timeout=12):
 
 
 def main():
+    history_png = Path(os.environ.get("SNIPASTE_QA_HISTORY_PNG", ROOT / "docs" / "history.png"))
     with tempfile.TemporaryDirectory(prefix="snipaste-qa-") as temporary:
         temp = Path(temporary)
         binary = temp / "SnipasteQA"
@@ -68,6 +69,7 @@ def main():
             "SNIPASTE_HISTORY_ON_START": "1",
             "SNIPASTE_QA_FIXTURE": str(ROOT / "docs" / "screenshot.png"),
             "MYGO_AUTOMATION": str(temp / "app.sock"),
+            "MYGO_ENV": "development",
         }
         # No startup capture/demo from a caller's shell can alter this fixture.
         env.pop("SNIPASTE_CAPTURE_ON_START", None)
@@ -100,9 +102,19 @@ def main():
                     {"type": "pointerUp", "x": 580, "y": 400},
                 ])
                 client.call("idle", window=capture_id, timeout=3000)
-                group = next(n for n in client.nodes(capture_id) if n["role"] == "group")
-                client.call("act", window=capture_id, id=group["id"], action="focus")
-                client.call("input", window=capture_id, events=[{"type": "key", "key": action}])
+                toolbar = next(n for n in client.nodes(capture_id) if n.get("label") == "截图工具栏")
+                assert toolbar["bounds"]["y"] > 400, "toolbar did not appear below the selection on release"
+                if action == "copy-button":
+                    panel = toolbar["bounds"]
+                    x, y = panel["x"] + panel["width"] - 74, panel["y"] + 20
+                    client.call("input", window=capture_id, events=[
+                        {"type": "pointerDown", "x": x, "y": y},
+                        {"type": "pointerUp", "x": x, "y": y},
+                    ])
+                else:
+                    group = next(n for n in client.nodes(capture_id) if "focus" in n.get("actions", []))
+                    client.call("act", window=capture_id, id=group["id"], action="focus")
+                    client.call("input", window=capture_id, events=[{"type": "key", "key": action}])
                 wait(lambda: count() == previous + 1, "output recorded in history")
                 wait(lambda: client.window("截图") is None, "capture closure")
 
@@ -120,7 +132,7 @@ def main():
                 wait(lambda: client.window("Snipaste 设置") is None, "successful settings save")
                 saved = json.loads((temp / "data" / "prefs.json").read_text())
                 assert (saved["captureShortcut"], saved["pinShortcut"]) == ("F4", "F3")
-                output("Enter")
+                output("copy-button")
                 output("CmdOrCtrl+T")
                 client.call("menu", window=history_id, path=["文件", "关闭所有贴图"])
                 stop()
@@ -129,7 +141,7 @@ def main():
                                  for n in client.nodes(history_id)), "restored preview")
                 assert count() == 2, "restart lost history"
                 preview = client.call("capture", window=history_id)
-                (ROOT / "docs" / "history.png").write_bytes(base64.b64decode(preview["png"]))
+                history_png.write_bytes(base64.b64decode(preview["png"]))
                 client.press(history_id, "history-copy")
                 wait(lambda: any("已复制到剪贴板" in n.get("label", "") for n in client.nodes(history_id)), "history copy")
                 client.press(history_id, "history-pin")
@@ -144,7 +156,20 @@ def main():
                 client.press(history_id, "history-confirm-clear")
                 wait(lambda: count() == 0, "clear history")
                 wait(lambda: any("还没有截图" in n.get("label", "") for n in client.nodes(history_id)), "empty view")
-                print("PASS: native settings validation/save, selection/copy/pin, history restart/preview/copy/pin/delete/clear")
+                stop()
+                env["SNIPASTE_QA_FIXTURE"] = "permission-denied"
+                process, history_id = start()
+                for repeat in range(2):
+                    client.call("menu", window=history_id, path=["文件", "截图"])
+                    shown = wait(lambda: client.window("屏幕录制权限"), "capture permission guide")
+                    if repeat == 0:
+                        guide_id = shown["id"]
+                    assert shown["id"] == guide_id
+                    assert sum(window["title"] == "屏幕录制权限" for window in client.windows()) == 1
+                    assert client.window("截图") is None
+                client.press(guide_id, "capture-later")
+                wait(lambda: client.window("屏幕录制权限") is None, "permission guide dismissal")
+                print("PASS: native settings, selection/release/toolbar copy/pin, history, and single permission guide on denied capture")
             except Exception:
                 log.flush()
                 log.seek(0)

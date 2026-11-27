@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"snipaste/internal/ax"
 	"snipaste/internal/screen"
 )
 
@@ -33,13 +34,13 @@ func TestDrawStroke(t *testing.T) {
 		o.hasSel = true
 		o.tool = toolRect
 		o.ptr = pt{X: 80, Y: 80}
-		o.press(ui.InputEvent{})
+		o.sess.press(o, ui.InputEvent{})
 		if o.mode != modeDraw || o.cur == nil {
 			t.Fatalf("press started mode %v with %v", o.mode, o.cur)
 		}
 		o.ptr = pt{X: 200, Y: 180}
-		o.dragging()
-		o.release(ui.InputEvent{})
+		o.sess.dragging(o)
+		o.sess.release(o)
 		if o.mode != modeIdle || o.cur != nil || len(o.annots.list) != 1 {
 			t.Fatalf("after release: mode %v, cur %v, %d annotations", o.mode, o.cur, len(o.annots.list))
 		}
@@ -55,16 +56,16 @@ func TestDrawStroke(t *testing.T) {
 		o.hasSel = true
 		o.tool = toolPen
 		o.ptr = pt{X: 60, Y: 70}
-		o.press(ui.InputEvent{})
+		o.sess.press(o, ui.InputEvent{})
 		for _, p := range []pt{{X: 80, Y: 90}, {X: 100, Y: 110}} {
 			o.ptr = p
-			o.dragging()
+			o.sess.dragging(o)
 		}
-		o.release(ui.InputEvent{})
+		o.sess.release(o)
 		if len(o.annots.list) != 1 {
 			t.Fatalf("%d annotations after a stroke, want 1", len(o.annots.list))
 		}
-		if got := len(o.annots.list[0].pts); got < 3 {
+		if got := len(o.annots.list[0].points()); got < 3 {
 			t.Errorf("stroke = %d points, want at least 3", got)
 		}
 	})
@@ -76,14 +77,14 @@ func TestDrawStroke(t *testing.T) {
 		o.hasSel = true
 		o.tool = toolMosaic
 		o.ptr = pt{X: 60, Y: 60}
-		o.press(ui.InputEvent{})
+		o.sess.press(o, ui.InputEvent{})
 		o.ptr = pt{X: 120, Y: 110}
-		o.dragging()
-		o.release(ui.InputEvent{})
+		o.sess.dragging(o)
+		o.sess.release(o)
 		if len(o.annots.list) != 1 {
 			t.Fatalf("%d annotations after a mosaic, want 1", len(o.annots.list))
 		}
-		if o.annots.list[0].mosaic == nil {
+		if o.annots.list[0].mosaic().bitmap == nil {
 			t.Error("the mosaic was not baked")
 		}
 	})
@@ -96,39 +97,37 @@ func TestKeyRoutes(t *testing.T) {
 	o.hasSel = true
 	o.sel = box{X: 20, Y: 30, W: 100, H: 60}
 
-	o.key(ui.InputEvent{Key: ui.KeyR})
+	o.sess.key(o, ui.InputEvent{Key: ui.KeyR})
 	if o.tool != toolRect {
 		t.Errorf("R picked %v, want the rectangle", o.tool)
 	}
-	o.key(ui.InputEvent{Key: ui.KeyM})
+	o.sess.key(o, ui.InputEvent{Key: ui.KeyM})
 	if o.tool != toolMosaic {
 		t.Errorf("M picked %v, want the mosaic", o.tool)
 	}
 
 	o.annots.add(annot{tool: toolRect})
-	o.key(ui.InputEvent{Key: ui.KeyZ, Mods: ui.Cmd})
+	o.sess.key(o, ui.InputEvent{Key: ui.KeyZ, Mods: ui.Cmd})
 	if len(o.annots.list) != 0 {
 		t.Errorf("Command-Z left %d annotations", len(o.annots.list))
 	}
-	o.key(ui.InputEvent{Key: ui.KeyZ, Mods: ui.Cmd | ui.Shift})
+	o.sess.key(o, ui.InputEvent{Key: ui.KeyZ, Mods: ui.Cmd | ui.Shift})
 	if len(o.annots.list) != 1 {
 		t.Errorf("Shift-Command-Z brought back %d annotations, want 1", len(o.annots.list))
 	}
 
-	// Delete undoes, as it does in a capture: nothing is selected for it to
-	// remove.
-	o.key(ui.InputEvent{Key: ui.KeyDelete})
-	if len(o.annots.list) != 0 {
-		t.Errorf("Delete left %d annotations, want the undo it stands for", len(o.annots.list))
+	o.sess.key(o, ui.InputEvent{Key: ui.KeyDelete})
+	if len(o.annots.list) != 1 {
+		t.Errorf("Delete without a selected annotation left %d annotations", len(o.annots.list))
 	}
 
-	o.key(ui.InputEvent{Key: ui.KeyA, Mods: ui.Cmd})
+	o.sess.key(o, ui.InputEvent{Key: ui.KeyA, Mods: ui.Cmd})
 	if got, want := o.sel, o.viewArea(); got != want || !o.hasSel {
 		t.Errorf("Command-A selected %+v (there %v), want %+v", got, o.hasSel, want)
 	}
 
 	o.tool = toolArrow
-	o.key(ui.InputEvent{Key: ui.KeyEscape})
+	o.sess.key(o, ui.InputEvent{Key: ui.KeyEscape})
 	if o.tool != toolSelect {
 		t.Errorf("Escape left the tool %v, want the selection tool", o.tool)
 	}
@@ -196,6 +195,9 @@ func TestOverlayInputWiring(t *testing.T) {
 
 	tester.Press(100, 100)
 	tester.Move(300, 250)
+	if !o.tb.panel.empty() {
+		t.Fatal("toolbar appeared before release")
+	}
 	tester.Release(300, 250)
 	if !o.hasSel {
 		t.Fatal("a drag left no selection")
@@ -203,9 +205,307 @@ func TestOverlayInputWiring(t *testing.T) {
 	if got, want := o.sel, (box{X: 100, Y: 100, W: 200, H: 150}); got != want {
 		t.Errorf("the drag selected %+v, want %+v", got, want)
 	}
+	if _, ok := tester.AccessByRole(ui.RoleGroup, "截图工具栏"); !ok || o.tb.panel.empty() {
+		t.Fatal("toolbar missing from the release frame")
+	}
 
 	tester.Key(0, ui.KeyEscape)
 	if o.hasSel || !o.sel.empty() {
 		t.Errorf("Escape left selection %+v (there %v)", o.sel, o.hasSel)
+	}
+	if _, ok := tester.AccessByRole(ui.RoleGroup, "截图工具栏"); ok {
+		t.Fatal("toolbar still visible after clearing the selection")
+	}
+}
+
+func TestToolbarNarrowAndEdgeLayout(t *testing.T) {
+	for _, width := range []int{320, 490, 900} {
+		o := testOverlay(width, 620)
+		for _, top := range []float32{40, 430} {
+			o.sel = box{X: float32(width - 160), Y: top, W: 142, H: 110}
+			o.tool = toolSelect
+			main := o.layoutToolbar()
+			o.tool = toolRect
+			withOptions := o.layoutToolbar()
+			if main.panel.empty() || withOptions.panel.empty() || !withOptions.row2 {
+				t.Fatalf("missing dock or options for width %d", width)
+			}
+			if main.items[0].b != withOptions.items[0].b {
+				t.Errorf("tool buttons jumped when opening options: width %d, y %.0f", width, top)
+			}
+			if withOptions.panel.intersected(o.area().inset(tbMargin)) != withOptions.panel {
+				t.Errorf("dock escaped the screen: %+v", withOptions.panel)
+			}
+			for index, item := range withOptions.items {
+				if item.b.intersected(withOptions.panel) != item.b || withOptions.hit(item.b.center()) != index {
+					t.Errorf("button %d out of reach at width %d: %+v", index, width, item.b)
+				}
+			}
+		}
+	}
+}
+
+func TestToolbarIconSheetTransparency(t *testing.T) {
+	img := ui.Render(func(c *ui.Context) {
+		ui.Box(c).Fill().Draw(func(p *ui.Painter, rect ui.Rect) {
+			p.Fill(rect, ui.RGB(31, 34, 42), 0)
+			paintToolbarIcon(p, rect, iconClose, ui.RGB(255, 255, 255))
+		})
+	}, 20, 20, 2)
+	if corner, center := img.RGBAAt(2, 2), img.RGBAAt(20, 20); corner.R != 31 || center.R < 180 {
+		t.Fatalf("icon on dark background: corner %+v, center %+v", corner, center)
+	}
+}
+
+func TestDeleteSelectedAnnotation(t *testing.T) {
+	o := testOverlay(900, 700)
+	o.ready = true
+	o.sel = box{X: 50, Y: 50, W: 550, H: 400}
+	first := annot{tool: toolRect, from: pt{X: 110, Y: 110}, to: pt{X: 220, Y: 200}, width: 2}
+	last := annot{tool: toolEllipse, from: pt{X: 300, Y: 200}, to: pt{X: 400, Y: 320}, width: 2}
+	o.annots.add(first)
+	o.annots.add(last)
+	tester := ui.NewTester(o.view, 900, 700)
+	tester.Press(150, 110)
+	tester.Release(150, 110)
+	if selected := o.annots.selected(); selected != 0 || len(o.annots.past) != 2 {
+		t.Fatalf("click selected %d and left %d undo entries", selected, len(o.annots.past))
+	}
+	tester.Key(0, ui.KeyDelete)
+	if list := o.annots.list; len(list) != 1 || list[0].tool != toolEllipse {
+		t.Fatalf("Delete removed the wrong annotation: %+v", list)
+	}
+	tester.Key(ui.Cmd, ui.KeyZ)
+	if list := o.annots.list; len(list) != 2 || list[0].tool != toolRect || o.annots.selected() != 0 {
+		t.Fatalf("undo did not restore the selected rectangle: %+v", list)
+	}
+	tester.Key(0, ui.KeyEscape)
+	tester.Key(0, ui.KeyBackspace)
+	if len(o.annots.list) != 2 || o.annots.selected() >= 0 || !o.hasSel {
+		t.Fatal("Escape should deselect the annotation and Backspace should leave both marks")
+	}
+	tester.Key(ui.Cmd|ui.Shift, ui.KeyZ)
+	if len(o.annots.list) != 1 || o.annots.list[0].tool != toolEllipse {
+		t.Fatal("redo did not remove only the rectangle")
+	}
+}
+
+func TestCaptureEditCommands(t *testing.T) {
+	o := testOverlay(900, 700)
+	o.sel = box{X: 50, Y: 50, W: 550, H: 400}
+	o.annots.add(annot{tool: toolPen})
+	o.annots.add(annot{tool: toolRect})
+	tester := ui.NewTester(o.view, 900, 700)
+	tester.Command("undo")
+	if list := o.annots.list; len(list) != 1 || list[0].tool != toolPen {
+		t.Fatalf("Edit > Undo should remove only the last mark: %+v", list)
+	}
+	tester.Command("redo")
+	if list := o.annots.list; len(list) != 2 || list[1].tool != toolRect {
+		t.Fatalf("Edit > Redo did not restore the last mark: %+v", list)
+	}
+
+	tester.Key(0, ui.KeyT)
+	tester.Press(150, 150)
+	tester.Release(150, 150)
+	if o.text == nil {
+		t.Fatal("text tool did not open the editor")
+	}
+	tester.Type("caption")
+	tester.Command("undo")
+	if o.text.value != "" || len(o.annots.list) != 2 {
+		t.Fatalf("undo while typing should affect only the text: %q, %d marks", o.text.value, len(o.annots.list))
+	}
+	tester.Command("redo")
+	if o.text.value != "caption" || len(o.annots.list) != 2 {
+		t.Fatalf("redo while typing should affect only the text: %q, %d marks", o.text.value, len(o.annots.list))
+	}
+}
+
+func TestOverlayToolCursor(t *testing.T) {
+	o := testOverlay(900, 700)
+	o.hasSel = false
+	tester := ui.NewTester(o.view, 900, 700)
+	check := func(stage string, want ui.Cursor) {
+		t.Helper()
+		if got := tester.Cursor(); got != want {
+			t.Errorf("%s: cursor = %v, want %v", stage, got, want)
+		}
+	}
+
+	tester.Move(100, 100)
+	check("picking with painted guides", ui.CursorCrosshair)
+	tester.Press(100, 100)
+	tester.Move(550, 400)
+	check("dragging the initial selection", ui.CursorCrosshair)
+	tester.Release(550, 400)
+	tester.Move(250, 220)
+	check("moving a selection", ui.CursorMove)
+
+	o.tb = o.layoutToolbar()
+	for _, item := range o.tb.items {
+		if item.action == actTool && item.tool == toolPen {
+			center := item.b.center()
+			tester.Move(center.X, center.Y)
+			check("toolbar", ui.CursorDefault)
+			tester.Press(center.X, center.Y)
+			tester.Release(center.X, center.Y)
+			break
+		}
+	}
+	if o.tool != toolPen {
+		t.Fatal("toolbar did not select the pen")
+	}
+	tester.Move(160, 150)
+	check("pen enters selection", ui.CursorCrosshair)
+	tester.Press(160, 150)
+	tester.Move(230, 200)
+	check("pen drag", ui.CursorCrosshair)
+	tester.Release(230, 200)
+	tester.Key(0, ui.KeyE)
+	check("eraser", ui.CursorCrosshair)
+	tester.Key(0, ui.KeyT)
+	check("text tool", ui.CursorText)
+	tester.Move(550-1, 250)
+	check("selection side handle", ui.CursorResizeEW)
+}
+
+func TestCursorOverOverlappingWindows(t *testing.T) {
+	o := testOverlay(900, 700)
+	o.hasSel = false
+	o.sess.wins = []screen.Window{
+		{PID: -1, Bounds: image.Rect(20, 20, 460, 390), Alpha: 1},
+		{PID: -1, Bounds: image.Rect(260, 100, 670, 330), Alpha: 1},
+	}
+	tester := ui.NewTester(o.view, 900, 700)
+	for _, coord := range []pt{{X: 100, Y: 200}, {X: 300, Y: 200}, {X: 560, Y: 200}, {X: 730, Y: 450}} {
+		tester.Move(coord.X, coord.Y)
+		if got := tester.Cursor(); got != ui.CursorCrosshair {
+			t.Fatalf("pointer disappeared near overlapping windows at %+v: %v", coord, got)
+		}
+	}
+}
+
+func TestMosaicModesViaToolbar(t *testing.T) {
+	o := testOverlay(900, 700)
+	o.sel = box{X: 60, Y: 60, W: 530, H: 360}
+	o.block = 14
+	o.shot = gradientShot(900, 700)
+	o.bmp = ui.NewBitmap(o.shot.Image)
+	o.ready = true
+	tester := ui.NewTester(o.view, 900, 700)
+	tester.Key(0, ui.KeyM)
+	if o.tool != toolMosaic || o.mosaic != mosaicBox {
+		t.Fatal("M should select rectangular mosaic by default")
+	}
+	tester.Press(110, 120)
+	tester.Move(220, 210)
+	preview := tester.Image()
+	if got := preview.RGBAAt(140, 120); got == o.shot.Image.RGBAAt(140, 120) {
+		t.Error("the in-progress rectangular mosaic has no outline")
+	}
+	tester.Release(220, 210)
+	if list := o.annots.list; len(list) != 1 || list[0].mosaic().bitmap == nil || len(list[0].mosaic().points) != 0 {
+		t.Fatalf("the box did not produce a rectangular mosaic: %+v", list)
+	}
+
+	chooseShape := func(shape mosaicShape) {
+		t.Helper()
+		for _, item := range o.tb.items {
+			if item.action == actMosaicShape && item.shape == shape {
+				at := item.b.center()
+				tester.Move(at.X, at.Y)
+				tester.Press(at.X, at.Y)
+				tester.Release(at.X, at.Y)
+				return
+			}
+		}
+		t.Fatalf("mosaic mode %v not in toolbar", shape)
+	}
+	chooseShape(mosaicBrush)
+	if o.mosaic != mosaicBrush {
+		t.Fatal("brush button did not select the brush")
+	}
+	tester.Press(302, 121)
+	tester.Move(422, 121)
+	tester.Move(422, 235)
+	brushPixel := image.Pt(360, 121)
+	unpainted := image.Pt(360, 200)
+	if got := tester.Image().RGBAAt(brushPixel.X, brushPixel.Y); got == o.shot.Image.RGBAAt(brushPixel.X, brushPixel.Y) {
+		t.Error("the brush did not preview between pointer events")
+	}
+	tester.Release(422, 235)
+	if len(o.annots.list) != 2 || len(o.annots.list[1].mosaic().points) != 3 {
+		t.Fatalf("one gesture should add one brush annotation: %+v", o.annots.list)
+	}
+	if mark := o.annots.list[1]; !mark.hit(pt{X: 360, Y: 121}) || mark.hit(pt{X: 360, Y: 200}) {
+		t.Error("the brush should be hit only along the stroke")
+	}
+	output := o.sess.renderJob().render()
+	for _, sample := range []struct {
+		at      image.Point
+		changed bool
+	}{
+		{image.Pt(165, 175), true},
+		{brushPixel, true},
+		{unpainted, false},
+	} {
+		got := output.RGBAAt(sample.at.X-int(o.sel.X), sample.at.Y-int(o.sel.Y))
+		if differs := got != o.shot.Image.RGBAAt(sample.at.X, sample.at.Y); differs != sample.changed {
+			t.Errorf("export pixel at %v changed = %v, want %v", sample.at, differs, sample.changed)
+		}
+	}
+	chooseShape(mosaicBox)
+	tester.Command("undo")
+	if len(o.annots.list) != 1 {
+		t.Fatal("undo should remove the entire brush stroke but keep the box")
+	}
+	tester.Command("redo")
+	if len(o.annots.list) != 2 || len(o.annots.list[1].mosaic().points) != 3 || o.mosaic != mosaicBox {
+		t.Fatal("redo should restore the brush stroke without changing the selected mode")
+	}
+}
+
+func TestAsyncControlPick(t *testing.T) {
+	for _, intervening := range []bool{false, true} {
+		o := testOverlay(900, 700)
+		o.hasSel = false
+		o.hasHover = true
+		o.hover = box{X: 100, Y: 100, W: 400, H: 250}
+		query := &controlQuery{point: image.Pt(140, 135), frame: o.hover}
+		o.control, o.sess.axHover = query, query
+		o.sess.pickWindow(o)
+		if o.sel != o.hover || o.sess.axPick != query {
+			t.Fatal("waiting for AX did not immediately select the window")
+		}
+		if intervening {
+			o.sess.key(o, ui.InputEvent{Key: ui.KeyRight})
+		}
+		before := o.sel
+		o.sess.finishControl(o, nil, query, ax.Element{Bounds: image.Rect(120, 125, 180, 155)}, true)
+		want := box{X: 120, Y: 125, W: 60, H: 30}
+		if intervening {
+			want = before
+		}
+		if o.sel != want || o.sess.axPick != nil || o.sess.axHover != nil {
+			t.Fatalf("intervening input %v: selected %+v, wanted %+v", intervening, o.sel, want)
+		}
+	}
+}
+
+func TestSessionCompletesDragAcrossOverlays(t *testing.T) {
+	left := testOverlay(400, 300)
+	right := &overlay{editor: left.editor, sess: left.sess, size: image.Pt(400, 300), shot: &screen.Shot{
+		Display: screen.Display{Bounds: image.Rect(400, 0, 800, 300), Scale: 2},
+	}}
+	s := left.sess
+	s.hasSel = false
+	s.overlays = append(s.overlays, right)
+	left.input(ui.InputEvent{Kind: ui.InputPointerDown, X: 350, Y: 60})
+	right.input(ui.InputEvent{Kind: ui.InputPointerMove, X: 110, Y: 140})
+	right.input(ui.InputEvent{Kind: ui.InputPointerUp, X: 110, Y: 140})
+	want := box{X: 350, Y: 60, W: 160, H: 80}
+	if !s.hasSel || s.mode != modeIdle || s.sel != want || s.active != right {
+		t.Fatalf("cross-display drag left selection %+v, mode %d, active right %v", s.sel, s.mode, s.active == right)
 	}
 }

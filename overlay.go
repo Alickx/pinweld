@@ -55,12 +55,7 @@ const (
 // the selection in screen points, so that one drag can cross displays, the
 // annotations on it, the tool in effect, and the guides a drag snapped to.
 type editor struct {
-	sess *session
-
-	// sel is the selection in screen points, and hasSel says there is one.
-	sel    box
-	hasSel bool
-	mode   mode
+	mode mode
 	// handle is the grip being dragged, when mode is modeResizeSel.
 	handle handle
 	drag   struct {
@@ -70,7 +65,8 @@ type editor struct {
 		sel   box
 		annot annot
 		// angle is the direction the pointer began at, for a turn.
-		angle float32
+		angle   float32
+		changed bool
 	}
 
 	tool     tool
@@ -78,12 +74,13 @@ type editor struct {
 	width    float32
 	fontSize float32
 	block    int
+	mosaic   mosaicShape
 	// corner is the radius a new rectangle is drawn with.
 	corner float32
 	// snap aligns annotations and the selection with what is around them.
 	snap bool
 
-	annots annots
+	annots
 	// cur is the annotation being drawn, and moving the one being dragged.
 	cur    *annot
 	moving int
@@ -100,11 +97,13 @@ type editor struct {
 // the selection and the annotations on it.
 type overlay struct {
 	*editor
-	win *mygo.Window
+	sess *session
+	win  *mygo.Window
 	// shot is what the display showed as the capture began, and bmp its
 	// bitmap, which the window draws and the export crops.
-	shot *screen.Shot
-	bmp  *ui.Bitmap
+	shot  *screen.Shot
+	bmp   *ui.Bitmap
+	loupe *ui.Bitmap
 	// pos is where the window sits, in points from the display's corner: it
 	// is 0,0 unless the system moved the window out of the menu bar's way.
 	pos pt
@@ -128,6 +127,7 @@ type overlay struct {
 	hoverCtrl box
 	ctrlLabel string
 	hasHover  bool
+	control   *controlQuery
 
 	// text is the text being typed, if any, in this window.
 	text *textEdit
@@ -153,11 +153,20 @@ type textEdit struct {
 // first view of one asks the others where they are.
 func newOverlay(s *session, shot screen.Shot, frame image.Rectangle) *overlay {
 	return &overlay{
-		editor: s.editor,
+		editor: &s.editor,
+		sess:   s,
 		shot:   &shot,
-		bmp:    ui.NewBitmap(shot.Image).Pixelated(),
+		bmp:    ui.NewBitmap(shot.Image),
 		frame:  frame,
 	}
+}
+
+func (o *overlay) loupeImage() *ui.Bitmap {
+	if o.loupe == nil {
+		view := *o.bmp
+		o.loupe = view.Pixelated()
+	}
+	return o.loupe
 }
 
 // open makes the window of an overlay and shows it.
@@ -227,30 +236,31 @@ func (o *overlay) demo() {
 	o.corner = 12
 	s := o.sel
 	mk := func(t tool, ax, ay, bx, by float32, f func(*annot)) {
-		a := annot{tool: t, color: palette[1], width: 3, fontSize: 22, from: pt{X: s.X + s.W*ax, Y: s.Y + s.H*ay}, to: pt{X: s.X + s.W*bx, Y: s.Y + s.H*by}}
+		a := annot{tool: t, color: palette[1], width: 3, from: pt{X: s.X + s.W*ax, Y: s.Y + s.H*ay}, to: pt{X: s.X + s.W*bx, Y: s.Y + s.H*by}}
 		if f != nil {
 			f(&a)
 		}
 		o.annots.list = append(o.annots.list, a)
 	}
-	mk(toolRect, 0.05, 0.08, 0.32, 0.36, func(a *annot) { a.radius = 14 })
+	mk(toolRect, 0.05, 0.08, 0.32, 0.36, func(a *annot) { a.data = cornerRadius(14) })
 	mk(toolEllipse, 0.38, 0.06, 0.62, 0.34, func(a *annot) { a.color = palette[3] })
 	mk(toolArrow, 0.66, 0.1, 0.92, 0.34, func(a *annot) { a.color = palette[0] })
-	mk(toolText, 0.05, 0.45, 0, 0, func(a *annot) { a.text, a.color = "示例文字 Example", palette[4] })
-	mk(toolNumber, 0.4, 0.42, 0, 0, func(a *annot) { a.num = 1 })
+	mk(toolText, 0.05, 0.45, 0, 0, func(a *annot) { a.data, a.color = textMark{value: "示例文字 Example", size: 22}, palette[4] })
+	mk(toolNumber, 0.4, 0.42, 0, 0, func(a *annot) { a.data = badgeNumber(1) })
 	mk(toolPen, 0.05, 0.75, 0, 0, func(a *annot) {
 		for i := 0; i < 12; i++ {
-			a.pts = append(a.pts, pt{X: a.from.X + float32(i)*18, Y: a.from.Y - float32(i%3)*12})
+			a.data = append(a.points(), pt{X: a.from.X + float32(i)*18, Y: a.from.Y - float32(i%3)*12})
 		}
 	})
 	mk(toolMarker, 0.5, 0.8, 0, 0, func(a *annot) {
 		a.color = palette[2]
 		for i := 0; i < 10; i++ {
-			a.pts = append(a.pts, pt{X: a.from.X + float32(i)*16, Y: a.from.Y})
+			a.data = append(a.points(), pt{X: a.from.X + float32(i)*16, Y: a.from.Y})
 		}
 	})
 	mk(toolMosaic, 0.72, 0.42, 0.95, 0.75, func(a *annot) {
-		a.mosaic = o.bakeMosaic(a)
+		startMosaic(o.sess, a)
+		finishMosaic(o.sess, a)
 	})
 }
 

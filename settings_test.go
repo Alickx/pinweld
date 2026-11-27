@@ -41,6 +41,7 @@ func TestShortcutPairSwapAndRollback(t *testing.T) {
 
 func TestPrefsBackwardCompatibleAndAtomic(t *testing.T) {
 	dir := t.TempDir()
+	t.Setenv("MYGO_ENV", "development")
 	t.Setenv("SNIPASTE_DATA_DIR", dir)
 	path := filepath.Join(dir, "prefs.json")
 	if err := os.WriteFile(path, []byte(`{"captureShortcut":"F4","pinShortcut":"F3","controlPick":false}`), 0o600); err != nil {

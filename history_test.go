@@ -54,9 +54,9 @@ func TestSelectionReleaseMatchesModifierPreview(t *testing.T) {
 		o.hasSel = false
 		o.drag.start = pt{X: 200, Y: 200}
 		o.ptr, o.mods, o.mode = pt{X: 310, Y: 250}, mods, modeDragSel
-		o.dragging()
+		o.sess.dragging(o)
 		preview := o.sel
-		o.release(ui.InputEvent{})
+		o.sess.release(o)
 		if o.sel != preview || !o.hasSel || o.mode != modeIdle {
 			t.Errorf("modifiers %v: preview %+v, released %+v", mods, preview, o.sel)
 		}

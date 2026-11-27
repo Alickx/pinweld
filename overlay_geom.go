@@ -8,14 +8,14 @@ import (
 
 // dragTargets are what the selection lines up with while it moves: the
 // displays it can cover, and the annotations on it.
-func (o *overlay) dragTargets() []box {
-	out := make([]box, 0, len(o.sess.overlays)+len(o.annots.list))
-	for _, ov := range o.sess.overlays {
+func (s *session) dragTargets() []box {
+	out := make([]box, 0, len(s.overlays)+len(s.annots.list))
+	for _, ov := range s.overlays {
 		if ov.shot != nil {
 			out = append(out, ov.viewArea())
 		}
 	}
-	for _, a := range o.annots.list {
+	for _, a := range s.annots.list {
 		out = append(out, a.bounds())
 	}
 	return out
@@ -23,10 +23,10 @@ func (o *overlay) dragTargets() []box {
 
 // annotTargets are what an annotation lines up with: the selection, and the
 // other annotations. except is the one being dragged, -1 for none.
-func (o *overlay) annotTargets(except int) []box {
-	out := make([]box, 0, len(o.annots.list)+1)
-	out = append(out, o.sel)
-	for i, a := range o.annots.list {
+func (e *editor) annotTargets(except int) []box {
+	out := make([]box, 0, len(e.annots.list)+1)
+	out = append(out, e.sel)
+	for i, a := range e.annots.list {
 		if i == except {
 			continue
 		}

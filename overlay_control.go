@@ -5,6 +5,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/egoist/mygo"
 	"snipaste/internal/ax"
 	"snipaste/internal/screen"
 )
@@ -14,6 +15,7 @@ import (
 func (o *overlay) trackWindow() {
 	o.hasHover, o.hoverWin, o.hoverCtrl, o.ctrlLabel = false, nil, box{}, ""
 	if o.hasSel || o.mode != modeIdle || o.sess == nil || !o.ptrKnown {
+		o.control = nil
 		return
 	}
 	sp := o.toScreen(o.ptr)
@@ -22,7 +24,7 @@ func (o *overlay) trackWindow() {
 	// one of another app that happens to lie there, as a see-through overlay
 	// of a utility does. Then the smallest window: the one inside the other.
 	own := os.Getpid()
-	front := screen.FrontmostPID()
+	front := o.sess.frontPID
 	if front == own {
 		// An app that is not a bundle sees itself as the one in front.
 		front = 0
@@ -62,80 +64,119 @@ func (o *overlay) trackWindow() {
 	}
 	if found {
 		o.hover, o.hoverWin, o.hasHover = b, &w, true
-		o.askControl(sp)
+		o.trackControl(at, w.ID)
+	} else {
+		o.control = nil
 	}
 }
 
-// askControl asks the accessibility API what control is under the pointer,
-// off the main thread, and shows it when the pointer is still there: the
-// window list stops at windows, and a control is what a click should pick.
-func (o *overlay) askControl(sp pt) {
+type controlQuery struct {
+	point  image.Point
+	window uint32
+	frame  box
+	bounds box
+	label  string
+	ready  bool
+}
+
+func (o *overlay) trackControl(at image.Point, id uint32) {
+	if query := o.control; query != nil && query.point == at && query.window == id {
+		o.hoverCtrl, o.ctrlLabel = query.bounds, query.label
+		return
+	}
+	o.control = nil
 	s := o.sess
-	if !s.axOK || o.win == nil || o.hoverWin == nil || s.axBusy {
+	if !s.axOK || o.win == nil {
 		return
 	}
-	if dist(sp, s.axPoint) < 1.5 {
-		return // the pointer has not moved: the last answer still holds
-	}
-	if time.Since(s.axAt) < 60*time.Millisecond {
+	if s.axHover != nil {
+		s.axRetry = true
 		return
 	}
-	s.axBusy, s.axAt, s.axPoint = true, time.Now(), sp
-	x, y := int(round(sp.X)), int(round(sp.Y))
-	win := o.win
+	if delay := 60*time.Millisecond - time.Since(s.axAt); delay > 0 {
+		if !s.axRetry {
+			s.axRetry = true
+			time.AfterFunc(delay, func() {
+				mygo.RunOnMain(s.retryControl)
+			})
+		}
+		return
+	}
+	s.axRetry = false
+	query := &controlQuery{point: at, window: id, frame: o.hover}
+	o.control, s.axHover, s.axAt = query, query, time.Now()
+	s.queryControl(o, query)
+}
+
+func (s *session) retryControl() {
+	if !s.axRetry || s.axHover != nil {
+		return
+	}
+	s.axRetry = false
+	if o := s.active; o != nil && o.win != nil && !s.hasSel && s.mode == modeIdle {
+		o.trackWindow()
+		o.win.Invalidate()
+	}
+}
+
+func (s *session) pickWindow(o *overlay) {
+	if !o.hasHover {
+		s.sel, s.hasSel = box{}, false
+		return
+	}
+	s.sel, s.hasSel, s.tool = o.hover.clamp(s.area()), true, toolSelect
+	if query := o.control; query != nil {
+		if query.ready {
+			if !query.bounds.empty() {
+				s.sel = query.bounds.clamp(s.area())
+			}
+		} else {
+			s.axPick = query
+		}
+		return
+	}
+	if s.axOK && o.win != nil && o.hoverWin != nil {
+		sp := o.toScreen(o.ptr)
+		query := &controlQuery{point: image.Pt(int(round(sp.X)), int(round(sp.Y))), window: o.hoverWin.ID, frame: o.hover}
+		s.axPick = query
+		s.queryControl(o, query)
+	}
+}
+
+func (s *session) queryControl(o *overlay, query *controlQuery) {
+	win, at := o.win, query.point
 	go func() {
-		el, ok := ax.At(x, y)
+		el, ok := ax.At(at.X, at.Y)
 		win.Update(func() {
-			s.axBusy = false
-			if o.win != win {
-				return
-			}
-			if !ok || !o.ptrKnown || o.toScreen(o.ptr) != sp {
-				return
-			}
-			o.showControl(el)
+			s.finishControl(o, win, query, el, ok)
 		})
 	}()
 }
 
-// showControl puts the control the API found under the pointer on the hover
-// highlight, when it is a part of the window that is there.
-func (o *overlay) showControl(el ax.Element) {
-	b := box{
-		X: float32(el.Bounds.Min.X),
-		Y: float32(el.Bounds.Min.Y),
-		W: float32(el.Bounds.Dx()),
-		H: float32(el.Bounds.Dy()),
+func (s *session) finishControl(o *overlay, win *mygo.Window, query *controlQuery, el ax.Element, ok bool) {
+	if s.axHover == query {
+		s.axHover = nil
+		defer s.retryControl()
 	}
-	if b.empty() || !o.hover.contains(b.center()) {
+	if o.win != win {
 		return
 	}
-	if b.W*b.H >= o.hover.W*o.hover.H*0.98 {
-		return // the whole window: nothing more than what a click picks
+	query.ready = true
+	if ok {
+		bounds := box{X: float32(el.Bounds.Min.X), Y: float32(el.Bounds.Min.Y), W: float32(el.Bounds.Dx()), H: float32(el.Bounds.Dy())}
+		if query.point.In(el.Bounds) && query.frame.contains(bounds.center()) && bounds.W*bounds.H < query.frame.W*query.frame.H*0.98 {
+			query.bounds, query.label = bounds, el.Name()
+		}
 	}
-	// The window redraws with the answer when Update returns from it.
-	o.hoverCtrl, o.ctrlLabel = b, el.Name()
-}
-
-// controlUnder returns the control at a point of the screen, asking the
-// accessibility API now: a click picks it before the pointer had time to
-// look it up in the background.
-func (o *overlay) controlUnder(sp pt) (box, string, bool) {
-	if !o.sess.axOK {
-		return box{}, "", false
+	if s.axPick == query {
+		s.axPick = nil
+		if !query.bounds.empty() && s.hasSel && s.mode == modeIdle && s.sel == query.frame.clamp(s.area()) {
+			s.sel = query.bounds.clamp(s.area())
+			s.refresh(nil)
+		}
+		return
 	}
-	el, ok := ax.At(int(round(sp.X)), int(round(sp.Y)))
-	if !ok {
-		return box{}, "", false
+	if !s.hasSel && s.mode == modeIdle && o.control == query {
+		o.hoverCtrl, o.ctrlLabel = query.bounds, query.label
 	}
-	b := box{
-		X: float32(el.Bounds.Min.X),
-		Y: float32(el.Bounds.Min.Y),
-		W: float32(el.Bounds.Dx()),
-		H: float32(el.Bounds.Dy()),
-	}
-	if b.empty() || !o.hover.contains(b.center()) || b.W*b.H >= o.hover.W*o.hover.H*0.98 {
-		return box{}, "", false
-	}
-	return b, el.Name(), true
 }

@@ -3,87 +3,137 @@ package main
 import "github.com/egoist/mygo/ui"
 
 // startRotate begins turning the annotation at i around its center.
-func (o *overlay) startRotate(i int, sp pt) {
-	if i < 0 || i >= len(o.annots.list) {
-		return
+func (e *editor) startAnnotDrag(i int, sp pt, action mode) {
+	e.annots.selectAt(i)
+	e.moving = i
+	e.drag.start = sp
+	e.drag.annot = e.annots.list[i]
+	e.drag.angle = angleTo(e.drag.annot.center(), sp)
+	e.drag.changed = false
+	e.mode = action
+}
+
+func (e *editor) recordAnnotDrag() {
+	if !e.drag.changed {
+		e.annots.begin()
+		e.drag.changed = true
 	}
-	o.annots.begin()
-	o.moving = i
-	o.drag.annot = o.annots.list[i]
-	o.drag.angle = angleTo(o.drag.annot.center(), sp)
-	o.mode = modeRotateAnnot
+}
+
+func (s *session) startStroke(sp pt) {
+	mark := &annot{tool: s.tool, color: s.color, width: s.width, from: sp, to: sp}
+	if start := mark.kind().start; start != nil {
+		start(s, mark)
+	}
+	s.cur, s.guides, s.mode = mark, nil, modeDraw
 }
 
 // finishStroke commits the annotation being drawn.
-func (o *overlay) finishStroke() {
-	a := o.cur
-	o.cur = nil
+func (s *session) finishStroke() {
+	a := s.cur
+	s.cur = nil
 	if a == nil {
 		return
 	}
-	switch a.tool {
-	case toolPen, toolMarker:
-		if len(a.pts) < 2 {
-			// A dot: a short stroke, so that it shows.
-			a.pts = append(a.pts, pt{X: a.pts[0].X + 0.5, Y: a.pts[0].Y + 0.5})
-		}
-	case toolNumber:
-		// A click is enough for a badge.
-	case toolMosaic:
-		if a.mosaic = o.bakeMosaic(a); a.mosaic == nil {
-			return
-		}
-	case toolRect:
-		if abs(a.to.X-a.from.X) < 3 || abs(a.to.Y-a.from.Y) < 3 {
-			return
-		}
-		if o.corner > 0 {
-			a.radius = min(o.corner, min(abs(a.to.X-a.from.X), abs(a.to.Y-a.from.Y))/2)
-		}
-	default:
-		if abs(a.to.X-a.from.X) < 3 || abs(a.to.Y-a.from.Y) < 3 {
-			if a.tool == toolEllipse {
-				return
-			}
-			if dist(a.from, a.to) < 4 {
-				return
-			}
-		}
+	if finish := a.kind().finish; finish == nil || finish(s, a) {
+		s.annots.add(*a)
 	}
-	o.annots.add(*a)
+}
+
+func startFreehand(_ *session, a *annot) { a.data = strokePoints{a.from} }
+func startBadge(s *session, a *annot)    { a.data = badgeNumber(s.annots.nextNumber()) }
+
+func startMosaic(s *session, a *annot) {
+	mark := mosaicMark{block: s.block}
+	if s.mosaic == mosaicBrush {
+		mark.points = strokePoints{a.from}
+	}
+	a.data = mark
+	if len(mark.points) > 0 {
+		finishMosaic(s, a)
+	}
+}
+
+func dragFreehand(_ *session, a *annot, sp pt) {
+	points := a.points()
+	if dist(points[len(points)-1], sp) >= 1.2 {
+		a.data = append(points, sp)
+	}
+}
+
+func dragExtent(_ *session, a *annot, sp pt) { a.to = sp }
+
+func dragMosaic(s *session, a *annot, sp pt) {
+	mark := a.mosaic()
+	if len(mark.points) == 0 {
+		a.to = sp
+		return
+	}
+	if dist(mark.points[len(mark.points)-1], sp) >= 1.2 {
+		mark.points = append(mark.points, sp)
+		a.data = mark
+		finishMosaic(s, a)
+	}
+}
+
+func finishFreehand(_ *session, a *annot) bool {
+	if points := a.points(); len(points) == 1 {
+		a.data = append(points, pt{X: points[0].X + 0.5, Y: points[0].Y + 0.5})
+	}
+	return true
+}
+
+func finishArea(_ *session, a *annot) bool {
+	return abs(a.to.X-a.from.X) >= 3 && abs(a.to.Y-a.from.Y) >= 3
+}
+
+func finishArrow(s *session, a *annot) bool { return finishArea(s, a) || dist(a.from, a.to) >= 4 }
+
+func finishRect(s *session, a *annot) bool {
+	if !finishArea(s, a) {
+		return false
+	}
+	a.data = cornerRadius(min(s.corner, min(abs(a.to.X-a.from.X), abs(a.to.Y-a.from.Y))/2))
+	return true
+}
+
+func finishMosaic(s *session, a *annot) bool {
+	mark := a.mosaic()
+	mark.bitmap = s.bakeMosaic(a, mark.block)
+	a.data = mark
+	return mark.bitmap != nil
 }
 
 // rebakeMosaic bakes the mosaic annotation at i again where it is now, after
 // it was moved: it covers other pixels than the ones it began on.
-func (o *overlay) rebakeMosaic(i int) {
-	if i < 0 || i >= len(o.annots.list) {
+func (s *session) rebakeMosaic(i int) {
+	if i < 0 || i >= len(s.annots.list) {
 		return
 	}
-	a := &o.annots.list[i]
+	a := &s.annots.list[i]
 	if a.tool != toolMosaic {
 		return
 	}
-	if b := o.bakeMosaic(a); b != nil {
-		a.mosaic = b
-	}
+	finishMosaic(s, a)
 }
 
 // bakeMosaic renders the region of a mosaic annotation blocky, from the
 // frozen pictures of the displays it covers.
-func (o *overlay) bakeMosaic(a *annot) *ui.Bitmap {
-	r := boxBetween(a.from, a.to)
+func (s *session) bakeMosaic(a *annot, block int) *ui.Bitmap {
+	r := a.mosaicArea()
 	if r.W < 2 || r.H < 2 {
 		return nil
 	}
-	scale := o.shot.Display.Scale
-	if scale <= 0 {
-		scale = 1
+	scale := s.outputScale()
+	if len(a.mosaic().points) > 0 {
+		img := s.compose(r, scale/float64(max(block, 2)))
+		return ui.NewBitmap(img).Pixelated()
 	}
-	img := o.sess.compose(r, scale)
+	img := s.compose(r, scale)
 	if img == nil {
 		return nil
 	}
-	return pixelate(img, img.Bounds(), o.block)
+	return pixelate(img, img.Bounds(), max(block, 1))
 }
 
 // rotationGripGap is how far above an annotation its turning grip sits.
@@ -98,9 +148,15 @@ func rotationGrip(a annot) pt {
 }
 
 // gripAt returns the annotation whose turning grip is under p, -1 for none.
-func (o *overlay) gripAt(p pt) int {
-	for i := len(o.annots.list) - 1; i >= 0; i-- {
-		if dist(p, rotationGrip(o.annots.list[i])) <= 11 {
+func (e *editor) gripAt(p pt) int {
+	if i := e.annots.selected(); i >= 0 {
+		if dist(p, rotationGrip(e.annots.list[i])) <= 11 {
+			return i
+		}
+		return -1
+	}
+	for i := len(e.annots.list) - 1; i >= 0; i-- {
+		if dist(p, rotationGrip(e.annots.list[i])) <= 11 {
 			return i
 		}
 	}
@@ -109,9 +165,15 @@ func (o *overlay) gripAt(p pt) int {
 
 // paintRotationGrip draws the grip that turns the annotation under the
 // pointer, and the line that ties it to the annotation.
-func (o *overlay) paintRotationGrip(p *ui.Painter, origin pt) {
+func (o *overlay) paintRotationGrip(p *ui.Painter) {
 	sp := o.toScreen(o.ptr)
-	i := o.annots.lastAt(sp)
+	i := o.annots.selected()
+	if i < 0 && !o.ptrKnown {
+		return
+	}
+	if i < 0 {
+		i = o.annots.lastAt(sp)
+	}
 	if i < 0 {
 		i = o.gripAt(sp)
 	}
@@ -133,15 +195,14 @@ func (o *overlay) paintRotationGrip(p *ui.Painter, origin pt) {
 
 // resetSelection drops the selection and its annotations. The undo brings
 // both back: the annotations went with the selection.
-func (o *overlay) resetSelection() {
-	if len(o.annots.list) > 0 {
-		o.annots.change(nil)
+func (e *editor) resetSelection() {
+	if len(e.annots.list) > 0 {
+		e.annots.change(nil)
 	}
-	o.hasSel = false
-	o.sel = box{}
-	o.cur = nil
-	o.mode = modeIdle
-	o.tool = toolSelect
-	o.guides = nil
-	o.hoverCtrl, o.ctrlLabel = box{}, ""
+	e.hasSel = false
+	e.sel = box{}
+	e.cur = nil
+	e.mode = modeIdle
+	e.useTool(toolSelect)
+	e.guides = nil
 }

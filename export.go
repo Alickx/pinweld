@@ -63,16 +63,6 @@ func (j *renderJob) render() *image.RGBA {
 	}, int(w), int(h), j.scale)
 }
 
-// renderSelection renders the selection now, on the calling goroutine, for
-// the callers that need the picture before they go on.
-func (s *session) renderSelection() *image.RGBA {
-	job := s.renderJob()
-	if job == nil {
-		return nil
-	}
-	return job.render()
-}
-
 // shots returns the frozen picture of every display, as the capture holds
 // them.
 func (s *session) shots() []screen.Shot {
@@ -178,17 +168,26 @@ func (s *session) saveAndClose() {
 // pinAndClose puts the selection on the screen as a pinned picture, where it
 // was taken, and closes the capture.
 func (s *session) pinAndClose() {
-	img := s.renderSelection()
-	if img == nil {
+	job := s.renderJob()
+	if job == nil {
 		return
 	}
 	// Where the selection was, in screen coordinates.
 	at := image.Pt(int(round(s.sel.X)), int(round(s.sel.Y)))
-	scale := s.outputScale()
+	scale := float64(job.scale)
 	a := s.app
-	a.remember(img, scale, "贴图")
 	s.close()
-	a.pinImage(img, at, scale)
+	go func() {
+		img := job.render()
+		if img == nil {
+			a.notify("贴图失败", "选区是空的")
+			return
+		}
+		mygo.RunOnMain(func() {
+			a.remember(img, scale, "贴图")
+			a.pinImage(img, at, scale)
+		})
+	}()
 }
 
 func (s *session) outputScale() float64 {

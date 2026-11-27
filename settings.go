@@ -44,7 +44,17 @@ func defaultPrefs() prefs {
 }
 
 func dataDir() (string, error) {
-	if dir := os.Getenv("SNIPASTE_DATA_DIR"); dir != "" {
+	if !mygo.IsDev() && mygo.App.IsPackaged() {
+		// Keep the production data in place after changing the bundle name
+		// so it can be distinguished from the original app in System Settings.
+		base, err := os.UserConfigDir()
+		if err != nil {
+			return "", err
+		}
+		dir := filepath.Join(base, "Snipaste")
+		return dir, os.MkdirAll(dir, 0o755)
+	}
+	if dir := os.Getenv("SNIPASTE_DATA_DIR"); mygo.IsDev() && dir != "" {
 		return filepath.Abs(dir)
 	}
 	return mygo.App.Path(mygo.PathUserData)

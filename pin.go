@@ -21,8 +21,9 @@ type pin struct {
 	bmp  *ui.Bitmap
 	zoom float32
 	// opacity is how see-through the picture shows, 1 for solid.
-	opacity float64
-	hover   bool
+	opacity     float64
+	hover       bool
+	noHighlight bool
 }
 
 // pinImage shows img on the screen at the point at, in screen coordinates,
@@ -38,6 +39,7 @@ func (a *app) pinImage(img *image.RGBA, at image.Point, scale float64) *pin {
 	p.win = mygo.NewWindow(mygo.WindowOptions{
 		Title:             "贴图",
 		Frameless:         true,
+		CornerRadius:      16,
 		Panel:             true,
 		AlwaysOnTop:       true,
 		Hidden:            true,
@@ -46,7 +48,6 @@ func (a *app) pinImage(img *image.RGBA, at image.Point, scale float64) *pin {
 		Content:           ui.View(p.view),
 		DisableFullScreen: true,
 		DisableResize:     true,
-		DisableMove:       true,
 	})
 	p.win.SetBounds(mygo.Rectangle{X: at.X, Y: at.Y, Width: w, Height: h})
 	p.win.Show()
@@ -65,23 +66,30 @@ func (p *pin) sizePts(scale float64) (w, h int) {
 
 // view builds the picture, which the window shows whole.
 func (p *pin) view(c *ui.Context) {
-	root := ui.Box(c).Fill().Cursor(ui.CursorMove).DragWindow().
+	radius := float32(0)
+	if p.win != nil {
+		radius = float32(p.win.CornerRadius())
+	}
+	root := ui.Box(c).Fill().Cursor(ui.CursorMove).
 		ContextMenu(p.menu).
 		HandleInput(p.input).
 		Focusable().AutoFocus().
 		Draw(func(paint *ui.Painter, r ui.Rect) {
-			paint.Image(p.bmp, r, ui.FillBox)
-			if p.hover {
-				paint.Stroke(ui.Rect{X: r.X + 1, Y: r.Y + 1, W: r.W - 2, H: r.H - 2}, ui.RGBA(10, 132, 255, 0.85), 0, 2)
-			}
+			p.paint(paint, r, radius)
 		})
-	// A double click takes the picture away, as Snipaste's pins do, rather
-	// than zooming the window a title bar would.
-	if root.WindowDoubleClicked() {
-		p.close()
-		return
-	}
+	root.Children(func() {
+		if ui.Box(c.Key("drag")).Fill().DragWindow().WindowDoubleClicked() {
+			p.close()
+		}
+	})
 	p.hover = root.Hovered()
+}
+
+func (p *pin) paint(paint *ui.Painter, rect ui.Rect, radius float32) {
+	paint.Image(p.bmp, rect, ui.FillBox)
+	if p.hover && !p.noHighlight {
+		paint.Stroke(rect, ui.RGBA(10, 132, 255, 0.85), radius, 2)
+	}
 }
 
 // input handles the wheel, the keys and the presses of a pin.
@@ -165,6 +173,9 @@ func (p *pin) menu(m *ui.Menu) {
 		if p.win != nil {
 			p.win.SetAlwaysOnTop(!p.win.IsAlwaysOnTop())
 		}
+	}
+	if m.Item("显示高亮边框").Checked(!p.noHighlight).Chosen() {
+		p.noHighlight = !p.noHighlight
 	}
 	m.Separator()
 	if m.Item("原始大小").Shortcut(ui.Cmd, ui.Key0).Chosen() {

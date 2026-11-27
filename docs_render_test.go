@@ -115,7 +115,7 @@ func docsDesktop(w, h int, scale float32) *screen.Shot {
 func docsSelection(shot *screen.Shot) *overlay {
 	o := testOverlay(shot.Display.Bounds.Dx(), shot.Display.Bounds.Dy())
 	o.shot = shot
-	o.bmp = ui.NewBitmap(shot.Image).Pixelated()
+	o.bmp = ui.NewBitmap(shot.Image)
 	o.ready = true
 	o.color = palette[0]
 	o.width = strokeWidths[0]
@@ -131,12 +131,7 @@ func renderOverlay(o *overlay, showToolbar bool) *image.RGBA {
 		ui.Box(c).Size(float32(o.size.X), float32(o.size.Y)).Draw(func(p *ui.Painter, r ui.Rect) {
 			o.paint(p, r)
 			if showToolbar && o.tb.panel.W > 0 {
-				panel := o.tb.panel.rect()
-				p.Shadow(panel, 14, 0, 10, 26, 2, ui.RGBA(0, 0, 0, 0.5))
-				p.Fill(panel, ui.RGBA(28, 28, 32, 0.96), 14)
-				p.Stroke(panel, ui.RGBA(255, 255, 255, 0.10), 14, 1)
-				o.paintToolbar(p, panel)
-				o.paintTooltip(p, o.area())
+				o.paintToolbar(p, o.tb.panel.rect())
 			}
 		})
 	}, o.size.X, o.size.Y, float32(o.shot.Display.Scale))
@@ -170,14 +165,15 @@ func TestRenderDocs(t *testing.T) {
 	o.tool = toolRect
 	o.ptrKnown = false
 	o.annots.list = []annot{
-		{tool: toolRect, color: palette[0], width: 4, radius: 14, from: pt{X: 208, Y: 212}, to: pt{X: 402, Y: 256}},
+		{tool: toolRect, color: palette[0], width: 4, data: cornerRadius(14), from: pt{X: 208, Y: 212}, to: pt{X: 402, Y: 256}},
 		{tool: toolArrow, color: palette[1], width: 4, from: pt{X: 600, Y: 352}, to: pt{X: 512, Y: 248}},
-		{tool: toolText, color: palette[4], width: 2, fontSize: 18, from: pt{X: 410, Y: 330}, to: pt{X: 410, Y: 330}, text: "列已经对齐"},
-		{tool: toolNumber, color: palette[0], width: 3, num: 1, from: pt{X: 650, Y: 320}, to: pt{X: 650, Y: 320}},
+		{tool: toolText, color: palette[4], width: 2, from: pt{X: 410, Y: 330}, to: pt{X: 410, Y: 330}, data: textMark{value: "列已经对齐", size: 18}},
+		{tool: toolNumber, color: palette[0], width: 3, data: badgeNumber(1), from: pt{X: 650, Y: 320}, to: pt{X: 650, Y: 320}},
 		{tool: toolMosaic, width: 2, from: pt{X: 208, Y: 298}, to: pt{X: 344, Y: 320}},
 	}
 	// The mosaic takes its blocks from the picture under it.
-	o.annots.list[4].mosaic = o.bakeMosaic(&o.annots.list[4])
+	startMosaic(o.sess, &o.annots.list[4])
+	finishMosaic(o.sess, &o.annots.list[4])
 	o.tb = o.layoutToolbar()
 	// The name of a tool shows over the one under the pointer.
 	for i, it := range o.tb.items {
@@ -207,9 +203,10 @@ func TestRenderDocs(t *testing.T) {
 	rightShot.Display.Bounds = image.Rect(w, 0, 2*w, h)
 	left := docsSelection(leftShot)
 	right := docsSelection(rightShot)
+	right.sess = left.sess
 	right.editor = left.editor
 	right.shot = rightShot
-	right.bmp = ui.NewBitmap(rightShot.Image).Pixelated()
+	right.bmp = ui.NewBitmap(rightShot.Image)
 	left.sess.overlays = append(left.sess.overlays, right)
 	// The selection begins on the left display and ends on the right.
 	left.sel = box{X: w - 160, Y: 150, W: 340, H: 300}
@@ -217,7 +214,7 @@ func TestRenderDocs(t *testing.T) {
 	left.tool = toolArrow
 	left.annots.list = []annot{
 		{tool: toolArrow, color: palette[1], width: 4, from: pt{X: w - 90, Y: 400}, to: pt{X: w + 150, Y: 270}},
-		{tool: toolText, color: palette[4], width: 2, fontSize: 18, from: pt{X: w + 60, Y: 420}, to: pt{X: w + 60, Y: 420}, text: "一次框选，两屏都进"},
+		{tool: toolText, color: palette[4], width: 2, from: pt{X: w + 60, Y: 420}, to: pt{X: w + 60, Y: 420}, data: textMark{value: "一次框选，两屏都进", size: 18}},
 	}
 	// The toolbar belongs to the display showing the most of the selection.
 	left.tb = toolbarLayout{}

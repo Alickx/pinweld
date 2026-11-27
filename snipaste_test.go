@@ -12,11 +12,9 @@ import (
 // testOverlay makes an overlay of a size, sharing an editor with a session
 // of its own, as a display of a capture would.
 func testOverlay(w, h int) *overlay {
-	e := &editor{hasSel: true}
 	s := &session{}
-	s.editor = e
-	e.sess = s
-	o := &overlay{editor: e, size: image.Pt(w, h)}
+	s.hasSel = true
+	o := &overlay{sess: s, editor: &s.editor, size: image.Pt(w, h)}
 	s.overlays = []*overlay{o}
 	s.active = o
 	return o
@@ -173,26 +171,26 @@ func TestNudge(t *testing.T) {
 	// it, and Shift makes the step ten.
 	o := testOverlay(400, 300)
 	o.sel = box{X: 100, Y: 100, W: 100, H: 100}
-	o.nudge(ui.KeyRight, false, false)
+	o.sess.nudge(ui.KeyRight, false, false)
 	if want := (box{X: 100, Y: 100, W: 101, H: 100}); o.sel != want {
 		t.Errorf("an arrow right resized to %+v, want %+v", o.sel, want)
 	}
-	o.nudge(ui.KeyRight, false, true)
+	o.sess.nudge(ui.KeyRight, false, true)
 	if want := (box{X: 100, Y: 100, W: 111, H: 100}); o.sel != want {
 		t.Errorf("Shift with it resized to %+v, want %+v", o.sel, want)
 	}
-	o.nudge(ui.KeyLeft, false, false)
+	o.sess.nudge(ui.KeyLeft, false, false)
 	if want := (box{X: 99, Y: 100, W: 112, H: 100}); o.sel != want {
 		t.Errorf("an arrow left resized to %+v, want %+v", o.sel, want)
 	}
-	o.nudge(ui.KeyLeft, true, false)
+	o.sess.nudge(ui.KeyLeft, true, false)
 	if want := (box{X: 98, Y: 100, W: 112, H: 100}); o.sel != want {
 		t.Errorf("Command with it moved to %+v, want %+v", o.sel, want)
 	}
 	// It stays inside the window, and a point thick.
 	o.sel = box{X: 390, Y: 290, W: 10, H: 10}
-	o.nudge(ui.KeyRight, false, true)
-	o.nudge(ui.KeyDown, false, true)
+	o.sess.nudge(ui.KeyRight, false, true)
+	o.sess.nudge(ui.KeyDown, false, true)
 	if o.sel.maxX() > 400 || o.sel.maxY() > 300 || o.sel.X < 0 || o.sel.Y < 0 {
 		t.Errorf("a selection at the edge grew past it: %+v", o.sel)
 	}
@@ -294,13 +292,13 @@ func TestAnnotTurned(t *testing.T) {
 // TestAnnotMoved checks that a drag shifts a stroke whole, and leaves the
 // annotation it came from as it was.
 func TestAnnotMoved(t *testing.T) {
-	pen := annot{tool: toolPen, from: pt{X: 0, Y: 0}, pts: []pt{{X: 1, Y: 1}, {X: 2, Y: 2}}}
+	pen := annot{tool: toolPen, from: pt{X: 0, Y: 0}, data: strokePoints{{X: 1, Y: 1}, {X: 2, Y: 2}}}
 	moved := pen.moved(10, 20)
-	if moved.from != (pt{X: 10, Y: 20}) || moved.pts[0] != (pt{X: 11, Y: 21}) {
+	if moved.from != (pt{X: 10, Y: 20}) || moved.points()[0] != (pt{X: 11, Y: 21}) {
 		t.Errorf("moved = %+v", moved)
 	}
-	if pen.pts[0] != (pt{X: 1, Y: 1}) {
-		t.Errorf("the stroke moved under the copy: %+v", pen.pts)
+	if pen.points()[0] != (pt{X: 1, Y: 1}) {
+		t.Errorf("the stroke moved under the copy: %+v", pen.points())
 	}
 }
 
@@ -321,7 +319,7 @@ func TestAnnotsUndoRedo(t *testing.T) {
 	}
 	// A new annotation drops what redo would have brought back.
 	a.undo()
-	a.add(annot{tool: toolNumber, num: 3})
+	a.add(annot{tool: toolNumber, data: badgeNumber(3)})
 	if a.canRedo() {
 		t.Error("an addition kept the redo")
 	}
@@ -351,9 +349,9 @@ func TestAnnotsLastAt(t *testing.T) {
 
 func TestBadgeNumbers(t *testing.T) {
 	var a annots
-	a.add(annot{tool: toolNumber, num: a.nextNumber()})
-	a.add(annot{tool: toolNumber, num: a.nextNumber()})
-	if len(a.list) != 2 || a.list[0].num != 1 || a.list[1].num != 2 {
+	a.add(annot{tool: toolNumber, data: badgeNumber(a.nextNumber())})
+	a.add(annot{tool: toolNumber, data: badgeNumber(a.nextNumber())})
+	if len(a.list) != 2 || a.list[0].number() != 1 || a.list[1].number() != 2 {
 		t.Fatalf("badges = %+v", a.list)
 	}
 	// Undoing a badge frees its number: the next one fills the gap instead
@@ -370,7 +368,6 @@ func TestUndoRestoresSelection(t *testing.T) {
 	o := testOverlay(400, 300)
 	o.sel = box{X: 10, Y: 20, W: 100, H: 50}
 	o.hasSel = true
-	o.annots.owner = o.editor
 	o.annots.add(annot{tool: toolRect, from: pt{X: 20, Y: 30}, to: pt{X: 60, Y: 70}})
 	o.resetSelection()
 	if o.hasSel || len(o.annots.list) != 0 {
@@ -425,15 +422,15 @@ func TestMosaicRebakesAfterMove(t *testing.T) {
 		Image:   img,
 	}
 	a := annot{tool: toolMosaic, from: pt{X: 10, Y: 10}, to: pt{X: 50, Y: 50}}
-	a.mosaic = o.bakeMosaic(&a)
-	if a.mosaic == nil {
+	a.data = mosaicMark{block: 8}
+	if !finishMosaic(o.sess, &a) {
 		t.Fatal("the mosaic did not bake")
 	}
 	o.annots.list = []annot{a}
-	before := o.annots.list[0].mosaic
+	before := o.annots.list[0].mosaic()
 	o.annots.list[0] = o.annots.list[0].moved(200, 0)
-	o.rebakeMosaic(0)
-	if o.annots.list[0].mosaic == before {
+	o.sess.rebakeMosaic(0)
+	if after := o.annots.list[0].mosaic(); after.bitmap == before.bitmap || after.block != before.block {
 		t.Error("the mosaic kept the pixels of where it was")
 	}
 }
@@ -469,7 +466,7 @@ func TestRenderPaintsAnnotations(t *testing.T) {
 // TestRenderRoundedRect checks that a rectangle with rounded corners leaves
 // its corners clear, and keeps its edges where they are.
 func TestRenderRoundedRect(t *testing.T) {
-	a := annot{tool: toolRect, color: ui.RGB(255, 0, 0), width: 4, radius: 16, from: pt{X: 10, Y: 10}, to: pt{X: 90, Y: 90}}
+	a := annot{tool: toolRect, color: ui.RGB(255, 0, 0), width: 4, data: cornerRadius(16), from: pt{X: 10, Y: 10}, to: pt{X: 90, Y: 90}}
 	img := ui.Render(func(c *ui.Context) {
 		ui.Box(c).Size(100, 100).Draw(func(p *ui.Painter, r ui.Rect) {
 			p.Fill(ui.Rect{W: 100, H: 100}, ui.RGB(255, 255, 255), 0)
@@ -495,7 +492,7 @@ func TestRenderPaintsMosaic(t *testing.T) {
 	}
 	blocks := pixelate(src, image.Rect(0, 0, 40, 40), 8)
 	list := []annot{{
-		tool: toolMosaic, width: 2, from: pt{X: 0, Y: 0}, to: pt{X: 40, Y: 40}, mosaic: blocks,
+		tool: toolMosaic, width: 2, from: pt{X: 0, Y: 0}, to: pt{X: 40, Y: 40}, data: mosaicMark{bitmap: blocks},
 	}}
 	img := ui.Render(func(c *ui.Context) {
 		ui.Box(c).Size(40, 40).Draw(func(p *ui.Painter, r ui.Rect) {
@@ -613,12 +610,9 @@ func TestSelectionAcrossDisplays(t *testing.T) {
 // TestEditorShared checks that the overlays of a capture edit one selection
 // and one list of annotations.
 func TestEditorShared(t *testing.T) {
-	e := &editor{}
 	s := &session{}
-	s.editor = e
-	e.sess = s
-	a := &overlay{editor: e, size: image.Pt(400, 300)}
-	b := &overlay{editor: e, size: image.Pt(400, 300)}
+	a := &overlay{sess: s, editor: &s.editor, size: image.Pt(400, 300)}
+	b := &overlay{sess: s, editor: &s.editor, size: image.Pt(400, 300)}
 	s.overlays = []*overlay{a, b}
 	a.sel = box{X: 1, Y: 2, W: 3, H: 4}
 	if b.sel != a.sel {

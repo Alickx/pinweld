@@ -14,11 +14,11 @@ func (o *overlay) view(c *ui.Context) {
 		o.measure()
 	}
 	o.tb = toolbarLayout{}
-	if o.hasSel && o.sess.toolbarHost() == o {
+	if o.hasSel && o.mode != modeMoveSel && o.mode != modeResizeSel && o.sess.toolbarHost() == o {
 		o.tb = o.layoutToolbar()
 	}
 
-	root := ui.Box(c).Fill().Cursor(ui.CursorNone).HandleInput(o.input).Draw(o.paint).Bind(&o.focus)
+	root := ui.Box(c).Fill().Cursor(o.cursor()).HandleInput(o.input).Draw(o.paint).Bind(&o.focus)
 	// The overlay takes the keyboard while it captures; the text being typed
 	// takes it for itself, and commitText gives it back.
 	root.Focusable().AutoFocus()
@@ -28,14 +28,61 @@ func (o *overlay) view(c *ui.Context) {
 	}
 	if o.hasSel && o.tb.panel.W > 0 {
 		ui.Box(c).Key("toolbar").
+			Role(ui.RoleGroup).Label("截图工具栏").
 			Absolute().Left(o.tb.panel.X).Top(o.tb.panel.Y).
 			Size(o.tb.panel.W, o.tb.panel.H).
-			Background(ui.RGBA(28, 28, 32, 0.96)).Radius(14).
-			Border(1, ui.RGBA(255, 255, 255, 0.10)).
-			Shadow(0, 10, 26, 2, ui.RGBA(0, 0, 0, 0.5)).
 			Cursor(ui.CursorDefault).
+			KeepFocus().
 			HandleInput(o.toolbarInput).
 			Draw(o.paintToolbar)
+	}
+}
+
+func (o *overlay) cursor() ui.Cursor {
+	switch o.mode {
+	case modeDragSel:
+		return ui.CursorCrosshair
+	case modeMoveSel, modeMoveAnnot, modeRotateAnnot:
+		return ui.CursorGrabbing
+	case modeResizeSel:
+		return resizeCursor(o.handle)
+	case modeDraw:
+		return ui.CursorCrosshair
+	case modeText:
+		return ui.CursorDefault
+	}
+	if !o.hasSel {
+		return ui.CursorCrosshair
+	}
+	pointer := o.toScreen(o.ptr)
+	if !o.sel.contains(pointer) {
+		return ui.CursorCrosshair
+	}
+	if grip := selectionHandle(o.sel, pointer); grip != handleNone {
+		return resizeCursor(grip)
+	}
+	switch o.tool {
+	case toolSelect:
+		return ui.CursorMove
+	case toolText:
+		return ui.CursorText
+	default:
+		return ui.CursorCrosshair
+	}
+}
+
+func resizeCursor(grip handle) ui.Cursor {
+	switch grip {
+	case handleN, handleS:
+		return ui.CursorResizeNS
+	case handleW, handleE:
+		return ui.CursorResizeEW
+	case handleNW, handleSE:
+		return ui.CursorResizeNWSE
+	case handleNE, handleSW:
+		return ui.CursorResizeNESW
+	default:
+		return ui.CursorDefault
 	}
 }
 
@@ -74,7 +121,7 @@ var accent = ui.RGBA(10, 132, 255, 1)
 
 // paint draws the frozen picture, the selection, the annotations, the
 // crosshair, the magnifier and the hints.
-func (o *overlay) paint(p *ui.Painter, r ui.Rect) {
+func (o *overlay) paint(p *ui.Painter, _ ui.Rect) {
 	if o.shot == nil || o.bmp == nil {
 		return // the capture is over and its picture gone
 	}
@@ -96,11 +143,9 @@ func (o *overlay) paint(p *ui.Painter, r ui.Rect) {
 		o.paintSelection(p, area, sel, origin)
 	}
 
-	// The crosshair follows the pointer while a region is being picked, and
-	// the loupe with it, unless it is busy on what it already picked: inside
-	// the selection or on the toolbar.
+	// The loupe is only needed while picking or fine-tuning the region.
 	onToolbar := o.tb.panel.contains(o.ptr)
-	busy := o.hasSel && o.mode == modeIdle && (sel.contains(o.ptr) || onToolbar)
+	busy := o.hasSel && o.mode != modeResizeSel
 	if o.ptrKnown && !onToolbar && (o.mode == modeDragSel || !o.hasSel) {
 		p.Fill(ui.Rect{X: 0, Y: o.ptr.Y, W: area.W, H: 1}, ui.RGBA(255, 255, 255, 0.55), 0)
 		p.Fill(ui.Rect{X: o.ptr.X, Y: 0, W: 1, H: area.H}, ui.RGBA(255, 255, 255, 0.55), 0)
@@ -109,7 +154,6 @@ func (o *overlay) paint(p *ui.Painter, r ui.Rect) {
 		o.paintMagnifier(p, area)
 	}
 	if o.text == nil {
-		o.paintTooltip(p, area)
 		o.paintHint(p, area)
 	}
 }
@@ -128,6 +172,15 @@ func (o *overlay) paintSelection(p *ui.Painter, area, sel box, origin pt) {
 		paintAnnots(p, o.annots.list, origin.X, origin.Y)
 		if o.cur != nil {
 			o.cur.paint(p, origin.X, origin.Y)
+			if o.cur.tool == toolMosaic && len(o.cur.mosaic().points) == 0 {
+				bounds := o.toViewBox(o.cur.mosaicArea()).rect()
+				p.Stroke(bounds, ui.RGBA(0, 0, 0, 0.8), 0, 2)
+				p.StrokeDashed(bounds, ui.RGBA(255, 255, 255, 1), 0, 1)
+			}
+		}
+		if i := o.annots.selected(); i >= 0 && o.tool == toolSelect && o.mode != modeText {
+			bounds := o.toViewBox(o.annots.list[i].bounds())
+			p.Stroke(bounds.rect(), accent, 0, 1)
 		}
 	})
 	// The frame itself.
@@ -139,7 +192,7 @@ func (o *overlay) paintSelection(p *ui.Painter, area, sel box, origin pt) {
 		o.paintSizeLabel(p, sel)
 	}
 	if o.tool == toolSelect && o.mode == modeIdle && o.hasSel {
-		o.paintRotationGrip(p, origin)
+		o.paintRotationGrip(p)
 	}
 	// The lines a drag snapped to show over everything, outside the frame
 	// as well as inside it.
@@ -300,7 +353,7 @@ func (o *overlay) paintMagnifier(p *ui.Painter, area box) {
 
 	p.Fill(ui.Rect{X: x, Y: y, W: side, H: side + header}, ui.RGBA(24, 24, 26, 0.96), 6)
 	p.Clip(ui.Rect{X: x + 1, Y: y + 1, W: side - 2, H: side - 2}, 5, func() {
-		p.ImageRegion(o.bmp, src, ui.Rect{X: x + 1, Y: y + 1, W: side - 2, H: side - 2}, ui.ImageOptions{})
+		p.ImageRegion(o.loupeImage(), src, ui.Rect{X: x + 1, Y: y + 1, W: side - 2, H: side - 2}, ui.ImageOptions{})
 	})
 	// The pixel under the pointer, ringed.
 	center := ui.Rect{X: x + side/2 - zoom/2, Y: y + side/2 - zoom/2, W: zoom, H: zoom}
@@ -332,7 +385,7 @@ func (o *overlay) paintHint(p *ui.Painter, area box) {
 		if !o.hasSel {
 			text = "拖动选择区域　·　单击选中窗口　·　Esc 退出"
 		} else {
-			text = "Enter 复制　⌘S 保存　⌘T 贴图　⌘R 识别　⌘Z 撤销　⌥ 拖动旋转　Esc 取消"
+			return
 		}
 	}
 	o.paintPill(p, area, text)
@@ -364,13 +417,15 @@ func (o *overlay) paintTooltip(p *ui.Painter, area box) {
 	if text == "" {
 		return
 	}
-	tw, th := p.MeasureText(0, ui.Span{Text: text, Size: 12, Weight: 500})
+	tw, th := p.MeasureText(0, ui.Span{Text: text, Size: 12})
 	bw, bh := tw+16, th+9
-	b := o.tb.items[o.tb.hover].b
-	x := min(max(b.center().X-bw/2, 6), area.W-bw-6)
+	x := min(max(it.b.center().X-bw/2, 6), area.W-bw-6)
 	y := o.tb.panel.Y - bh - 8
 	if y < 4 {
 		y = o.tb.panel.maxY() + 8
+	}
+	if y+bh > area.H-4 {
+		return
 	}
 	p.Fill(ui.Rect{X: x, Y: y, W: bw, H: bh}, ui.RGBA(24, 24, 28, 0.96), 7)
 	p.Stroke(ui.Rect{X: x, Y: y, W: bw, H: bh}, ui.RGBA(255, 255, 255, 0.14), 7, 1)

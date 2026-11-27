@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"errors"
 	"fmt"
 	"image"
@@ -15,7 +14,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/plugins/permissionflow"
 	"snipaste/internal/ax"
 	"snipaste/internal/history"
 	"snipaste/internal/screen"
@@ -26,9 +24,11 @@ type app struct {
 	sess *session
 	// capturing says the displays are being frozen, before the capture's
 	// windows exist: a second shortcut while it does is ignored.
-	capturing bool
-	pins      []*pin
-	tray      *mygo.Tray
+	capturing     bool
+	captureDenied bool
+	captureGuide  *capturePermissionGuide
+	pins          []*pin
+	tray          *mygo.Tray
 	// prefs are the settings in effect, and settings the window showing
 	// them, nil while it is closed.
 	prefs        prefs
@@ -46,17 +46,14 @@ type session struct {
 	active   *overlay
 	// wins are the windows on screen as the capture began, for picking one
 	// with a click; the capture's own windows come after and are left out.
-	wins []screen.Window
-	// editor is what the overlays share, and what they embed: the
-	// selection in screen points, its annotations, and the tool in effect.
-	*editor
-	// axOK tells whether the accessibility API may be asked for the
-	// controls inside windows, and axBusy that it is being asked; axAt and
-	// axPoint are when and where the last answer was asked for.
+	wins     []screen.Window
+	frontPID int
+	editor
 	axOK    bool
-	axBusy  bool
 	axAt    time.Time
-	axPoint pt
+	axHover *controlQuery
+	axPick  *controlQuery
+	axRetry bool
 }
 
 // activate makes o the overlay that takes the pointer and the keys, unless
@@ -92,6 +89,7 @@ func (s *session) pointing(o *overlay) {
 		other.ptrKnown = false
 		other.hasHover, other.hoverWin = false, nil
 		other.hoverCtrl, other.ctrlLabel = box{}, ""
+		other.control = nil
 		other.win.Invalidate()
 	}
 }
@@ -185,7 +183,7 @@ func (s *session) close() {
 		s.app.sess = nil
 	}
 	for _, o := range s.overlays {
-		o.bmp = nil
+		o.bmp, o.loupe = nil, nil
 		o.shot = nil
 		if o.win != nil {
 			o.win.Close()
@@ -193,13 +191,18 @@ func (s *session) close() {
 		}
 	}
 	s.overlays = nil
-	s.axBusy = false
+	s.axHover, s.axPick = nil, nil
+	s.axRetry = false
 }
 
 // run starts the app: its menu, its tray icon and its shortcuts, then the
 // main loop.
 func run() error {
+	if !mygo.App.RequestSingleInstanceLock() {
+		return nil
+	}
 	a := &app{prefs: loadPrefs()}
+	mygo.App.SetActivationPolicy(mygo.ActivationPolicyAccessory)
 	// The app lives in the menu bar: closing the last window, as a capture
 	// does, leaves it running with its tray icon.
 	mygo.App.OnWindowAllClosed(func() {})
@@ -364,14 +367,19 @@ func (a *app) capture() {
 	if a.capturing {
 		return
 	}
-	if !capturePermitted() {
-		a.askPermission()
+	if a.captureDenied {
+		a.askCapturePermission()
 		return
 	}
 	a.capturing = true
 	go func() {
 		shots, err := captureScreens()
-		wins, winsErr := screen.Windows()
+		var wins []screen.Window
+		var winsErr error
+		if err == nil {
+			wins, winsErr = screen.Windows()
+			toolbarIcons()
+		}
 		mygo.RunOnMain(func() {
 			a.capturing = false
 			a.showCapture(shots, wins, err, winsErr)
@@ -383,16 +391,17 @@ func (a *app) capture() {
 // once the freeze behind it is done.
 func (a *app) showCapture(shots []screen.Shot, wins []screen.Window, err, winsErr error) {
 	if err != nil {
+		log.Printf("capture: %v", err)
 		if errors.Is(err, screen.ErrDenied) {
-			a.askPermission()
+			a.captureDenied = true
+			a.askCapturePermission()
 			return
 		}
 		a.notify("截图失败", err.Error())
 		return
 	}
-	s := &session{app: a}
-	s.editor = &editor{
-		sess:     s,
+	s := &session{app: a, frontPID: screen.FrontmostPID()}
+	s.editor = editor{
 		color:    palette[0],
 		width:    strokeWidths[0],
 		fontSize: fontSizes[1],
@@ -400,9 +409,6 @@ func (a *app) showCapture(shots []screen.Shot, wins []screen.Window, err, winsEr
 		moving:   -1,
 		snap:     true,
 	}
-	// An undo brings back the selection its annotations were drawn on, so
-	// the undo stack has to know the editor that holds it.
-	s.editor.annots.owner = s.editor
 	// Control picking is what the accessibility API answers, when the user
 	// has let the app have it.
 	s.axOK = a.prefs.ControlPick && ax.Authorized()
@@ -424,30 +430,6 @@ func (a *app) showCapture(shots []screen.Shot, wins []screen.Window, err, winsEr
 	for _, o := range s.overlays {
 		o.open()
 	}
-}
-
-// askPermission sends the user to the system's settings for screen
-// recording, which macOS wants before an app sees the screen, and starts the
-// app again once they have given it: macOS reports the new permission to a
-// run of the app that starts after it.
-func (a *app) askPermission() {
-	a.notify("Snipaste 需要屏幕录制权限", "在系统设置中允许 Snipaste 录制屏幕，然后回到 Snipaste 再截图一次。")
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-		defer cancel()
-		st, err := permissionflow.Check(permissionflow.ScreenRecording)
-		if err == nil && st == permissionflow.Granted {
-			return
-		}
-		st, err = permissionflow.Guide(ctx, permissionflow.ScreenRecording, permissionflow.GuideOptions{})
-		if err != nil || st != permissionflow.Granted {
-			return
-		}
-		if !screen.Authorized() {
-			log.Println("screen recording granted: starting again")
-			mygo.App.Relaunch()
-		}
-	}()
 }
 
 // pasteAsPin pins the picture the clipboard holds, where the pointer is.

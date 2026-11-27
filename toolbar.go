@@ -16,6 +16,7 @@ const (
 	actWidth
 	actFont
 	actMosaic
+	actMosaicShape
 	actCorner
 	actSnap
 	actUndo
@@ -39,6 +40,7 @@ type tbItem struct {
 	swatch ui.Color
 	width  float32
 	size   float32
+	shape  mosaicShape
 	// active marks the choice in effect, off one that does nothing now.
 	active  bool
 	enabled bool
@@ -79,6 +81,8 @@ func (it tbItem) tooltip() string {
 		return "字号"
 	case actMosaic:
 		return "马赛克块"
+	case actMosaicShape:
+		return it.shape.label() + "马赛克"
 	}
 	return ""
 }
@@ -107,7 +111,7 @@ func actionIcon(a tbAction) icon {
 }
 
 // palette is the colors the toolbar offers.
-var palette = []ui.Color{
+var palette = [...]ui.Color{
 	ui.RGB(255, 59, 48),
 	ui.RGB(255, 149, 0),
 	ui.RGB(255, 204, 0),
@@ -119,46 +123,90 @@ var palette = []ui.Color{
 }
 
 // strokeWidths are the widths the toolbar offers.
-var strokeWidths = []float32{2, 4, 6}
+var strokeWidths = [...]float32{2, 4, 6}
 
 // fontSizes are the text sizes the toolbar offers.
-var fontSizes = []float32{14, 20, 28}
+var fontSizes = [...]float32{14, 20, 28}
 
 // mosaicBlocks are the block sizes a mosaic offers, in pixels.
-var mosaicBlocks = []int{8, 14, 24}
+var mosaicBlocks = [...]int{8, 14, 24}
 
 // cornerRadii are the corners a rectangle offers: sharp, and rounded.
-var cornerRadii = []float32{0, 14}
+var cornerRadii = [...]float32{0, 14}
 
 // toolRow lists the tools in the order the toolbar shows them.
-var toolRow = []tool{toolSelect, toolRect, toolEllipse, toolArrow, toolPen, toolMarker, toolText, toolMosaic, toolNumber, toolEraser}
+var toolRow = [...]tool{toolSelect, toolRect, toolEllipse, toolArrow, toolPen, toolMarker, toolText, toolMosaic, toolNumber, toolEraser}
 
-// toolbarLayout is where the toolbar of an overlay is, and its buttons: it
-// sits under the selection, over it when there is no room, and holds a
-// second row of options for the tool in effect.
 type toolbarLayout struct {
-	panel box
-	items []tbItem
-	// seps are where the separators between groups of buttons are, in the
-	// panel's points; seps2 those of the options row.
-	seps, seps2 []float32
-	// row2 tells whether the options row shows.
-	row2 bool
-	// hover is the item under the pointer, -1 for none.
-	hover int
+	panel   box
+	options box
+	items   []tbItem
+	seps    []box
+	row2    bool
+	hover   int
 }
 
 const (
-	tbButton = 32
+	tbButton = 28
 	tbGap    = 2
-	tbPad    = 8
-	tbRow2   = 30
+	tbPad    = 6
+	tbGroup  = 8
+	tbMargin = 8
+	tbOffset = 9
+	tbRadius = 11
 )
 
-// optionsRow reports whether the toolbar shows the options of the tool in
-// effect.
-func (o *overlay) optionsRow() bool {
-	return o.tool.drawable() && o.tool != toolEraser
+type toolbarRows struct {
+	layout                *toolbarLayout
+	x, y, maxWidth, width float32
+}
+
+func (rows *toolbarRows) group(items ...tbItem) {
+	if len(items) == 0 {
+		return
+	}
+	width := float32((len(items) - 1) * tbGap)
+	for _, item := range items {
+		width += item.b.W
+	}
+	if rows.x > tbPad {
+		if rows.x+tbGroup+width > rows.maxWidth {
+			rows.newRow()
+		} else {
+			rows.layout.seps = append(rows.layout.seps, box{X: rows.x + 2, Y: rows.y + 5, W: 1, H: tbButton - 10})
+			rows.x += tbGroup
+		}
+	}
+	for _, item := range items {
+		item.b.W = min(item.b.W, rows.maxWidth-tbPad)
+		if rows.x+item.b.W > rows.maxWidth {
+			rows.newRow()
+		}
+		item.b.X, item.b.Y, item.b.H = rows.x, rows.y, tbButton
+		rows.layout.items = append(rows.layout.items, item)
+		rows.width = max(rows.width, item.b.maxX()+tbPad)
+		rows.x += item.b.W + tbGap
+	}
+}
+
+func (rows *toolbarRows) newRow() {
+	rows.x = tbPad
+	rows.y += tbButton + tbGap
+}
+
+func toolbarAction(action tbAction, enabled bool) tbItem {
+	width := float32(tbButton)
+	if action == actCopy {
+		width = 64
+	}
+	return tbItem{b: box{W: width}, action: action, enabled: enabled}
+}
+
+func (shape mosaicShape) label() string {
+	if shape == mosaicBrush {
+		return "刷子"
+	}
+	return "选框"
 }
 
 // layoutToolbar computes the toolbar of an overlay: which buttons it has,
@@ -166,138 +214,135 @@ func (o *overlay) optionsRow() bool {
 // in effect.
 func (o *overlay) layoutToolbar() toolbarLayout {
 	area := o.area()
+	if area.W <= 2*(tbMargin+tbPad) || area.H <= 2*tbMargin {
+		return toolbarLayout{}
+	}
 	sel := o.toViewBox(o.sel).intersected(area)
 	if sel.empty() {
 		sel = box{X: area.W / 2, Y: area.H / 2, W: 1, H: 1}
 	}
-	var out toolbarLayout
-	out.hover = -1
-	row2 := o.optionsRow()
-	out.row2 = row2
-	height := float32(tbButton + 2*tbPad)
-	if row2 {
-		height += tbRow2
+	out := toolbarLayout{items: make([]tbItem, 0, 32), seps: make([]box, 0, 6), hover: -1}
+	rows := toolbarRows{layout: &out, x: tbPad, y: tbPad, maxWidth: area.W - 2*tbMargin - tbPad}
+	var tools [len(toolRow)]tbItem
+	for index, kind := range toolRow {
+		tools[index] = tbItem{b: box{W: tbButton}, action: actTool, tool: kind, active: o.tool == kind, enabled: true}
 	}
-
-	// First row: the tools, then the actions.
-	x := float32(tbPad)
-	y := float32(tbPad)
-	add := func(it tbItem) {
-		it.b = box{X: x, Y: y, W: tbButton, H: tbButton}
-		x += tbButton + tbGap
-		out.items = append(out.items, it)
+	rows.group(tools[:]...)
+	snap := toolbarAction(actSnap, true)
+	snap.active = o.snap
+	rows.group(toolbarAction(actUndo, o.annots.canUndo()), toolbarAction(actRedo, o.annots.canRedo()), snap)
+	rows.group(toolbarAction(actRecognize, true), toolbarAction(actPin, true), toolbarAction(actSave, true), toolbarAction(actCopy, true))
+	rows.group(toolbarAction(actClose, true))
+	mainHeight := rows.y + tbButton + tbPad
+	mainItems, mainSeps := len(out.items), len(out.seps)
+	out.row2 = o.tool.drawable() && o.tool != toolEraser
+	if out.row2 {
+		rows.x, rows.y = tbPad, mainHeight+tbPad
+		o.layoutToolOptions(&rows)
 	}
-	sep := func() {
-		x += 6
-		out.seps = append(out.seps, x-4)
+	width, height := rows.width, rows.y+tbButton+tbPad
+	if height > area.H-2*tbMargin {
+		return toolbarLayout{}
 	}
-	for _, t := range toolRow {
-		add(tbItem{action: actTool, tool: t, active: o.tool == t, enabled: true})
-	}
-	sep()
-	add(tbItem{action: actUndo, enabled: o.annots.canUndo()})
-	add(tbItem{action: actRedo, enabled: o.annots.canRedo()})
-	sep()
-	for _, act := range []tbAction{actCopy, actSave, actPin, actRecognize, actClose} {
-		add(tbItem{action: act, enabled: true})
-	}
-	width := x - tbGap + tbPad
-
-	// Second row: the options of the tool in effect.
-	if row2 {
-		y2 := float32(tbPad + tbButton + 2)
-		cy := y2 + (tbRow2-20)/2
-		x = tbPad
-		size := float32(20)
-		for _, c := range palette {
-			it := tbItem{action: actColor, swatch: c, enabled: true, active: sameColor(o.color, c)}
-			it.b = box{X: x, Y: cy, W: size, H: size}
-			x += size + 6
-			out.items = append(out.items, it)
+	px := max(tbMargin, min(sel.maxX()-width, area.W-width-tbMargin))
+	mainY := sel.maxY() + tbOffset
+	below := mainY+mainHeight <= area.H-tbMargin
+	if !below {
+		mainY = sel.Y - mainHeight - tbOffset
+		if mainY < tbMargin {
+			mainY = min(sel.maxY()-mainHeight-tbOffset, area.H-mainHeight-tbMargin)
 		}
-		x += 4
-		out.seps2 = append(out.seps2, x-2)
-		if o.tool == toolText {
-			for _, fs := range fontSizes {
-				it := tbItem{action: actFont, size: fs, enabled: true, active: o.fontSize == fs}
-				it.b = box{X: x, Y: y2, W: 26, H: tbRow2}
-				x += 26 + 2
-				out.items = append(out.items, it)
-			}
-		} else if o.tool == toolMosaic {
-			for _, bs := range mosaicBlocks {
-				it := tbItem{action: actMosaic, size: float32(bs), enabled: true, active: o.block == bs}
-				it.b = box{X: x, Y: y2, W: 26, H: tbRow2}
-				x += 26 + 2
-				out.items = append(out.items, it)
-			}
-		} else {
-			for _, w := range strokeWidths {
-				it := tbItem{action: actWidth, width: w, enabled: true, active: o.width == w}
-				it.b = box{X: x, Y: y2 + tbRow2/2 - 10, W: 26, H: 20}
-				x += 26 + 2
-				out.items = append(out.items, it)
-			}
-			if o.tool == toolRect {
-				x += 6
-				out.seps2 = append(out.seps2, x-4)
-				for _, r := range cornerRadii {
-					it := tbItem{action: actCorner, size: r, enabled: true, active: o.corner == r}
-					it.b = box{X: x, Y: y2, W: 28, H: tbRow2}
-					x += 28 + 2
-					out.items = append(out.items, it)
+	}
+	mainY = max(mainY, tbMargin)
+	py := mainY
+	if out.row2 {
+		optionsHeight := height - mainHeight
+		above := !below && mainY-optionsHeight >= tbMargin || mainY+height > area.H-tbMargin
+		if above {
+			py = mainY - optionsHeight
+			for index := range out.items {
+				if index < mainItems {
+					out.items[index].b.Y += optionsHeight
+				} else {
+					out.items[index].b.Y -= mainHeight
 				}
 			}
+			for index := range out.seps {
+				if index < mainSeps {
+					out.seps[index].Y += optionsHeight
+				} else {
+					out.seps[index].Y -= mainHeight
+				}
+			}
+			out.options = box{X: 1, Y: 1, W: width - 2, H: optionsHeight - 1}
+		} else {
+			out.options = box{X: 1, Y: mainHeight, W: width - 2, H: optionsHeight - 1}
 		}
-		x += 6
-		out.seps2 = append(out.seps2, x-4)
-		it := tbItem{action: actSnap, enabled: true, active: o.snap}
-		it.b = box{X: x, Y: y2, W: 28, H: tbRow2}
-		x += 28
-		out.items = append(out.items, it)
-		width = max(width, x+tbPad)
 	}
-
-	// Where it goes: under the selection, above when there is no room, then
-	// inside its bottom edge when neither fits. The hint at the bottom of
-	// the window moves out of the toolbar's way.
-	px := sel.center().X - width/2
-	py := sel.maxY() + 10
-	if py+height > area.H-8 {
-		py = sel.Y - height - 10
-	}
-	if py < 8 {
-		py = min(sel.maxY()-height-10, area.H-height-8)
-	}
-	if py < 8 {
-		py = 8
-	}
-	px = min(max(px, 8), area.W-width-8)
+	py = min(max(py, tbMargin), area.H-height-tbMargin)
 	out.panel = box{X: px, Y: py, W: width, H: height}
-	for i := range out.items {
-		out.items[i].b.X += px
-		out.items[i].b.Y += py
+	out.options = out.options.shifted(px, py)
+	for index := range out.items {
+		out.items[index].b = out.items[index].b.shifted(px, py)
 	}
-	for i := range out.seps {
-		out.seps[i] += px
+	for index := range out.seps {
+		out.seps[index] = out.seps[index].shifted(px, py)
 	}
-	for i := range out.seps2 {
-		out.seps2[i] += px
+	if o.ptrKnown {
+		out.hover = out.hit(o.ptr)
 	}
 	return out
 }
 
-// itemAt returns the toolbar button under p, in display points.
-func (t toolbarLayout) itemAt(p pt) (tbItem, bool) {
-	if !t.panel.inset(-4).contains(p) {
-		return tbItem{}, false
+func (o *overlay) layoutToolOptions(rows *toolbarRows) {
+	if o.tool == toolMosaic {
+		rows.group(
+			tbItem{b: box{W: 42}, action: actMosaicShape, shape: mosaicBox, active: o.mosaic == mosaicBox, enabled: true},
+			tbItem{b: box{W: 42}, action: actMosaicShape, shape: mosaicBrush, active: o.mosaic == mosaicBrush, enabled: true},
+		)
+	} else {
+		var colors [len(palette)]tbItem
+		for index, swatch := range palette {
+			colors[index] = tbItem{b: box{W: 24}, action: actColor, swatch: swatch, enabled: true, active: sameColor(o.color, swatch)}
+		}
+		rows.group(colors[:]...)
 	}
-	for _, it := range t.items {
-		if it.b.inset(-1).contains(p) {
-			return it, true
+	switch o.tool {
+	case toolText:
+		var values [len(fontSizes)]tbItem
+		for index, size := range fontSizes {
+			values[index] = tbItem{b: box{W: tbButton}, action: actFont, size: size, enabled: true, active: o.fontSize == size}
+		}
+		rows.group(values[:]...)
+	case toolMosaic:
+		var values [len(mosaicBlocks)]tbItem
+		for index, size := range mosaicBlocks {
+			values[index] = tbItem{b: box{W: tbButton}, action: actMosaic, size: float32(size), enabled: true, active: o.block == size}
+		}
+		rows.group(values[:]...)
+	default:
+		var values [len(strokeWidths)]tbItem
+		for index, width := range strokeWidths {
+			values[index] = tbItem{b: box{W: tbButton}, action: actWidth, width: width, enabled: true, active: o.width == width}
+		}
+		rows.group(values[:]...)
+	}
+	if o.tool == toolRect {
+		var corners [len(cornerRadii)]tbItem
+		for index, radius := range cornerRadii {
+			corners[index] = tbItem{b: box{W: tbButton}, action: actCorner, size: radius, enabled: true, active: o.corner == radius}
+		}
+		rows.group(corners[:]...)
+	}
+}
+
+func (t toolbarLayout) hit(pointer pt) int {
+	for index, item := range t.items {
+		if item.b.contains(pointer) {
+			return index
 		}
 	}
-	return tbItem{}, true
+	return -1
 }
 
 // sameColor reports whether two colors are the same, ignoring alpha.
@@ -305,100 +350,92 @@ func sameColor(a, b ui.Color) bool {
 	return a.R == b.R && a.G == b.G && a.B == b.B
 }
 
-// paintToolbar draws the toolbar of an overlay, the pointer of which is at
-// (px, py) in display points.
 func (o *overlay) paintToolbar(p *ui.Painter, r ui.Rect) {
 	tb := o.tb
-	// A hint of light at the top of the panel, as a raised surface has.
-	p.FillGradient(r, ui.LinearGradient{
-		Angle: 180,
-		Stops: []ui.GradientStop{
-			{At: 0, Color: ui.RGBA(255, 255, 255, 0.07)},
-			{At: 0.55, Color: ui.RGBA(255, 255, 255, 0)},
-		},
-	}, 14)
-	// The separators between the groups of buttons.
-	for _, x := range append(append([]float32{}, tb.seps...), tb.seps2...) {
-		top := tb.panel.Y + tbPad
-		height := float32(tbButton)
-		if containsFloat(tb.seps2, x) {
-			top = tb.panel.Y + tbPad + tbButton + 4
-			height = tbRow2 - 8
-		}
-		p.Fill(ui.Rect{X: x, Y: top, W: 1, H: height}, ui.RGBA(255, 255, 255, 0.10), 0)
+	p.Fill(ui.Rect{X: r.X, Y: r.Y + 2, W: r.W, H: r.H}, ui.RGBA(0, 0, 0, 0.30), tbRadius)
+	p.Fill(r, ui.RGB(31, 34, 42), tbRadius)
+	if tb.row2 {
+		options := tb.options.rect()
+		p.Fill(options, ui.RGB(39, 43, 53), tbRadius-1)
 	}
-	hovered, hasHover := tb.itemAt(o.ptr)
-	for _, it := range tb.items {
+	p.Stroke(r, ui.RGBA(255, 255, 255, 0.17), tbRadius, 1)
+	for _, sep := range tb.seps {
+		p.Fill(sep.rect(), ui.RGBA(255, 255, 255, 0.14), 0)
+	}
+	for index, it := range tb.items {
 		rr := it.b.rect()
-		hot := hasHover && sameItem(it, hovered)
-		bg := ui.RGBA(0, 0, 0, 0)
+		hot := index == tb.hover && it.enabled
+		var bg ui.Color
 		switch {
-		case it.active && it.action == actTool:
-			bg = ui.RGBA(10, 132, 255, 0.95)
-		case it.active && (it.action == actCorner || it.action == actSnap):
-			bg = ui.RGBA(10, 132, 255, 0.22)
-		case hot && it.enabled:
-			bg = ui.RGBA(255, 255, 255, 0.14)
+		case it.action == actCopy:
+			bg = ui.RGB(31, 100, 214)
+			if hot {
+				bg = ui.RGB(43, 115, 235)
+			}
+		case hot && it.action == actClose:
+			bg = ui.RGBA(255, 84, 96, 0.18)
+		case it.active && it.action != actColor:
+			bg = ui.RGB(51, 70, 96)
+			if hot {
+				bg = ui.RGB(60, 81, 109)
+			}
+		case hot:
+			bg = ui.RGBA(255, 255, 255, 0.11)
 		}
 		if bg.A != 0 {
-			p.Fill(rr, bg, 7)
+			p.Fill(rr, bg, 6)
 		}
-		faded := !it.enabled
+		ink := ui.RGB(225, 232, 243)
+		if !it.enabled {
+			ink = ui.RGB(116, 124, 140)
+		} else if it.active {
+			ink = ui.RGB(168, 207, 255)
+		}
 		switch it.action {
 		case actTool:
-			c := ui.RGBA(255, 255, 255, opacity(faded, 1))
-			if it.active {
-				c = ui.RGBA(255, 255, 255, 1)
+			paintToolbarIcon(p, rr, toolIcon(it.tool), ink)
+		case actCopy:
+			ink = ui.RGB(255, 255, 255)
+			if rr.W >= 60 {
+				paintToolbarIcon(p, ui.Rect{X: rr.X + 5, Y: rr.Y, W: 24, H: rr.H}, iconCopy, ink)
+				p.Text(rr.X+31, rr.Y+6, "复制", 12, ink)
+			} else {
+				paintToolbarIcon(p, rr, iconCopy, ink)
 			}
-			paintIcon(p, rr, toolIcon(it.tool), c)
-		case actUndo, actRedo, actCopy, actSave, actPin, actRecognize, actClose:
-			c := ui.RGBA(255, 255, 255, opacity(faded, 0.95))
-			if it.action == actClose && hot {
-				c = ui.RGBA(255, 190, 190, 1)
+		case actClose:
+			if hot {
+				ink = ui.RGB(255, 179, 187)
 			}
-			paintIcon(p, rr, actionIcon(it.action), c)
-		case actSnap:
-			c := ui.RGBA(255, 255, 255, 0.9)
-			if it.active {
-				c = ui.RGBA(10, 132, 255, 1)
-			}
-			paintIcon(p, insetRect(rr, 2), iconSnap, c)
+			paintToolbarIcon(p, rr, iconClose, ink)
+		case actUndo, actRedo, actSave, actPin, actRecognize, actSnap:
+			paintToolbarIcon(p, rr, actionIcon(it.action), ink)
 		case actCorner:
-			c := ui.RGBA(255, 255, 255, 0.85)
-			if it.active {
-				c = ui.RGBA(10, 132, 255, 1)
-			}
-			ic := iconSharp
+			glyph := iconSharp
 			if it.size > 0 {
-				ic = iconRounded
+				glyph = iconRounded
 			}
-			paintIcon(p, insetRect(rr, 1), ic, c)
+			paintToolbarIcon(p, rr, glyph, ink)
 		case actColor:
-			c := it.swatch
-			p.Fill(rr, c, rr.W/2)
-			if sameColor(c, ui.RGB(255, 255, 255)) || sameColor(c, ui.RGB(0, 0, 0)) {
-				p.Stroke(rr, ui.RGBA(255, 255, 255, 0.25), rr.W/2, 1)
-			}
+			diameter := min(float32(14), rr.W-4)
+			swatch := ui.Rect{X: rr.X + (rr.W-diameter)/2, Y: rr.Y + (rr.H-diameter)/2, W: diameter, H: diameter}
+			p.Fill(swatch, it.swatch, diameter/2)
+			p.Stroke(swatch, ui.RGBA(255, 255, 255, 0.25), diameter/2, 1)
 			if it.active {
-				p.Stroke(ui.Rect{X: rr.X - 3, Y: rr.Y - 3, W: rr.W + 6, H: rr.H + 6}, ui.RGBA(255, 255, 255, 1), rr.W/2+3, 1.5)
+				p.Stroke(insetRect(swatch, -3), ui.RGB(240, 245, 255), diameter/2+3, 1.5)
 			}
 		case actWidth:
-			c := ui.RGBA(255, 255, 255, 0.9)
-			if it.active {
-				c = ui.RGBA(10, 132, 255, 1)
-				p.Fill(rr, ui.RGBA(255, 255, 255, 0.12), 6)
-			}
-			p.Fill(ui.Rect{X: rr.X + 2, Y: rr.Y + rr.H/2 - it.width/2, W: rr.W - 4, H: it.width}, c, it.width/2)
-		case actFont, actMosaic:
+			p.Fill(ui.Rect{X: rr.X + 6, Y: rr.Y + (rr.H-it.width)/2, W: rr.W - 12, H: it.width}, ink, it.width/2)
+		case actFont, actMosaic, actMosaicShape:
 			label := strconv.Itoa(int(it.size))
-			c := ui.RGBA(255, 255, 255, 0.9)
-			if it.active {
-				c = ui.RGBA(10, 132, 255, 1)
-				p.Fill(rr, ui.RGBA(255, 255, 255, 0.12), 6)
+			if it.action == actMosaicShape {
+				label = it.shape.label()
 			}
-			w, h := p.MeasureText(0, ui.Span{Text: label, Size: 12, Weight: 600, Color: c})
-			p.Text(rr.X+(rr.W-w)/2, rr.Y+(rr.H-h)/2, label, 12, c)
+			width, height := p.MeasureText(0, ui.Span{Text: label, Size: 12})
+			p.Text(rr.X+(rr.W-width)/2, rr.Y+(rr.H-height)/2, label, 12, ink)
 		}
+	}
+	if o.text == nil {
+		o.paintTooltip(p, o.area())
 	}
 }
 
@@ -407,44 +444,22 @@ func insetRect(r ui.Rect, d float32) ui.Rect {
 	return ui.Rect{X: r.X + d, Y: r.Y + d, W: max(r.W-2*d, 0), H: max(r.H-2*d, 0)}
 }
 
-// containsFloat reports whether list holds v.
-func containsFloat(list []float32, v float32) bool {
-	for _, x := range list {
-		if x == v {
-			return true
-		}
-	}
-	return false
-}
-
-// opacity returns the alpha of something faded out.
-func opacity(faded bool, v float32) float32 {
-	if faded {
-		return v * 0.35
-	}
-	return v
-}
-
-// sameItem reports whether two toolbar items are the same button.
-func sameItem(a, b tbItem) bool { return a.action == b.action && a.b == b.b }
-
 // toolbarInput handles clicks on the toolbar.
 func (o *overlay) toolbarInput(ev ui.InputEvent) bool {
 	switch ev.Kind {
 	case ui.InputPointerMove:
+		o.sess.activate(o)
+		o.sess.pointing(o)
 		o.ptr, o.ptrKnown = pt{X: ev.X + o.tb.panel.X, Y: ev.Y + o.tb.panel.Y}, true
-		o.tb.hover = -1
-		for i, it := range o.tb.items {
-			if it.b.inset(-1).contains(o.ptr) {
-				o.tb.hover = i
-				break
-			}
-		}
 		return true
 	case ui.InputPointerDown:
-		item, ok := o.tb.itemAt(pt{X: ev.X + o.tb.panel.X, Y: ev.Y + o.tb.panel.Y})
-		if ok && item.enabled {
-			o.act(item)
+		if ev.Button == 0 {
+			o.sess.activate(o)
+			o.sess.pointing(o)
+			o.ptr, o.ptrKnown = pt{X: ev.X + o.tb.panel.X, Y: ev.Y + o.tb.panel.Y}, true
+			if index := o.tb.hit(o.ptr); index >= 0 {
+				o.act(o.tb.items[index])
+			}
 		}
 		return true
 	case ui.InputPointerUp:
@@ -458,9 +473,11 @@ func (o *overlay) act(it tbItem) {
 	if !it.enabled {
 		return
 	}
+	o.sess.axPick = nil
+	defer o.sess.refresh(o)
 	switch it.action {
 	case actTool:
-		o.tool = it.tool
+		o.useTool(it.tool)
 		if it.tool != toolEraser && it.tool != toolSelect {
 			o.flash(it.tool.label() + "：在选区内拖动")
 		}
@@ -472,14 +489,16 @@ func (o *overlay) act(it tbItem) {
 		o.fontSize = it.size
 	case actMosaic:
 		o.block = int(it.size)
+	case actMosaicShape:
+		o.mosaic = it.shape
 	case actCorner:
 		o.corner = it.size
 	case actSnap:
 		o.snap = !o.snap
 	case actUndo:
-		o.annots.undo()
+		o.undo(false)
 	case actRedo:
-		o.annots.redo()
+		o.undo(true)
 	case actCopy:
 		o.copyAndClose()
 	case actSave:
@@ -489,6 +508,6 @@ func (o *overlay) act(it tbItem) {
 	case actRecognize:
 		o.recognize()
 	case actClose:
-		o.cancel()
+		o.sess.cancel(o)
 	}
 }

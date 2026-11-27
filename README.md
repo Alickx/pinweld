@@ -22,7 +22,7 @@
 
 - 全局快捷键 `⌘⇧A` 或菜单「文件 → 截图」：抓取每个显示器的像素，在每块屏幕上铺一层冻结画面（`Panel` 窗口，压过所有 App、所有桌面/Space，且不激活原 App）。
 - **拖动框选区域**；不按鼠标时，光标下的窗口会被高亮（取「最前 App 的最小窗口」，避开透明浮层），**单击即选中整个窗口**。
-- **控件级识别**：窗口里再往细分，用 macOS 的辅助功能接口（`AXUIElementCopyElementAtPosition`）找到光标下的按钮、输入框、文字、列表项，高亮它并显示「按钮 保存」这样的说明，单击选中的是控件而不是整窗。需要「辅助功能」权限：菜单「文件 → 控件级识别」或设置里可开启并去授权；没授权时安静地退回整窗拾取。
+- **控件级识别**：用 macOS 辅助功能接口找到光标下的按钮、输入框、文字或列表项。单击已高亮的控件可直接选中。快速点击时先选整窗，后台查询返回后，如果用户还没开始下一次操作，就把选区收窄到控件。需要「辅助功能」权限；没授权时退回整窗拾取。
 - **跨屏一次框选**：选区是一块屏幕坐标里的区域，所有显示器的截图窗口共享它。从一块屏幕拖到另一块，两块屏幕上的画面同步显示同一选区；四角/四边把手、键盘移动、尺寸标签照常。导出时把各显示器上的那部分像素按屏幕位置拼成一张图（同倍率时逐像素拷贝，混合 Retina/非 Retina 时重采样对齐）。
 - 四角与四边把手调整选区、选区内部拖动移动；方向键扩选（`⇧` 一次 10 点），`⌘` + 方向键整体移动。
 - 拖动时按 `⇧` 画正方形、按 `⌥` 以按下点为中心向外扩；拖把手时按 `⇧` 保持原选区宽高比。
@@ -40,14 +40,15 @@
 | 画笔 | `P` | 撤销 / 重做 | `⌘Z` / `⇧⌘Z` |
 | 记号笔（半透明高亮） | `H` |  |  |
 
+- **马赛克**：按 `M`，在工具栏第二行切换「选框」和「刷子」。选框拖动时显示虚线，松开后像素化整个框内；刷子实时像素化划过的区域。两种模式都可选像素块大小并撤销。
 - **圆角矩形**：矩形的选项行里有「直角 / 圆角」两档，圆角半径 14 点（短边更短时取一半），画出来的角与导出一致。
 - **旋转**：用「选择」工具时，鼠标移到一条标注上会出现它上方的圆形旋转把手，拖它绕中心旋转；也可以按住 `⌥` 直接拖动标注来转。按住 `⇧` 以 15° 为一步。文字、马赛克、序号都会跟着转（画的时候用 `ui.Rotation` 变换，命中测试反向旋转）。
 - **吸附与对齐参考线**：拖动选区、缩放选区、画矩形/椭圆/箭头、移动标注时，边缘与中心会吸附到选区边界、其它标注的边缘/中心、显示器边缘，并画出洋红色的对齐线；工具栏的磁铁按钮可以关掉。
 - 颜色 8 色、线宽 3 档、文字字号 3 档、马赛克块 3 档、圆角 2 档，标注被裁剪在选区内。
-- 画完之后用「选择」工具**拖动已有标注即可移动它**；矩形/椭圆只认边框，所以拖选区内空白仍是移动选区。
+- 「选择」工具下，单击标注会显示选中边框，`Delete` 或 `Backspace` 删除该标注，`⌘Z` 可恢复。拖动已有标注可移动它；矩形和椭圆只认边框，拖选区内空白仍是移动选区。
 - **双击文字标注**就地改字（清空则删除）；双击别处仍是「复制并退出」。
 - `C` 复制光标处颜色（`#RRGGBB`）。
-- **工具栏**：Lucide 图标（ISC 许可，路径数据内嵌在 `icons.go`），悬停有快捷键提示，分组分隔线、圆角浮层、阴影；第二行是该工具的选项（颜色、线宽/字号/马赛克块、圆角、吸附）。
+- **工具栏**：松开鼠标即可操作。标注、历史与吸附、输出分组，主操作「复制」单独突出；换工具只展开对应的颜色、线宽、字号或形状选项。工具栏贴近选区右缘，靠屏幕边缘自动翻转，窄屏自动换行。悬停显示快捷键；Lucide 图标（ISC 许可）预渲染为同一图集。
 - **`⌘R` / 工具栏「识别」→ 文字识别**：用系统自带的 Vision 框架（`VNRecognizeTextRequest`）读选区里的文字，中文/繁中/英文/日文/韩文，结果按阅读顺序拼好直接进剪贴板，底部提示识别了多少行（截图窗口不会关，图片还能继续复制/保存/贴图）。
 - **识别表格**：同一行的字按列聚成格子，用制表符分开（TSV）；空着的格子留空位，粘进 Excel/Numbers 仍是原来的列。列是启发式判断：按行分组、按横坐标区间合并列，标题行不会被当成一列。
 
@@ -56,14 +57,14 @@
 - `Enter`、`⌘C`、双击选区、工具栏「复制」→ 以显示器像素分辨率放进剪贴板（Retina 2 倍即 2 倍像素；跨屏时按起始屏的倍率拼图），并交给系统，退出 App 也不丢。
 - `⌘S` / 工具栏「保存」→ 另存 PNG（默认 `~/Screenshots` 或 `~/Pictures`）。
 - `⌘T` / 工具栏「贴图」→ 选区变成桌面贴图窗口，出现在它原来的位置。
-- `Esc` 分步退出：先退出工具、再退出选区、最后关掉截图。
+- `Esc` 分步退出：先退出当前工具或取消选中标注，再退出选区，最后关掉截图。
 
 **贴图窗口**
 
 - 无边框、置顶、浮于所有 App 与桌面之上，可拖到任意位置。
 - 滚轮缩放（0.1×–8×），`⌃` + 滚轮调整不透明度（0.2–1），`⌘0` 回到原始大小。
-- 悬停时高亮边框；双击关闭；`Esc` / `⌘W` 关闭。
-- 右键菜单：复制图片、保存图片、置顶开关、原始大小、放大、缩小、关闭。
+- 悬停时高亮边框，边框跟随窗口圆角；双击关闭；`Esc` / `⌘W` 关闭。
+- 右键菜单：复制图片、保存图片、置顶、显示高亮边框（可对当前贴图关闭）、原始大小、放大、缩小、关闭。
 
 **设置**
 
@@ -83,18 +84,18 @@
 
 **其它**
 
-- 菜单栏托盘图标（截图 / 粘贴为贴图 / 关闭所有贴图 / 设置… / 退出），应用菜单与「文件 / 编辑 / 窗口」菜单。
+- macOS 启动后只常驻顶部菜单栏，不显示 Dock 图标。状态栏图标提供截图、粘贴为贴图、截图历史、关闭所有贴图、设置和退出。
 - `F3` 把剪贴板里的图片贴成贴图（Snipaste 的贴图快捷键）。
-- 缺少「屏幕录制」权限时，用 `permissionflow` 直接把系统设置打开并引导拖入 App，授权后自动重启以生效。
+- 未获屏幕录制权限时，只显示一个授权引导，不尝试抓屏；引导可直接打开对应系统设置，或在授权后重开当前 App。应用同一时间只运行一个实例。
 
 ## 运行
 
-需要 Go 1.27+（本仓库 `go.mod` 声明）。
+需要 Go 1.27+（本仓库 `go.mod` 声明）。macOS 14 起优先用 ScreenCaptureKit 抓屏；系统不支持这一接口或抓屏出错时，如果旧接口仍可用，会用 CoreGraphics 重试。两种接口对桌面壁纸和半透明系统界面的像素可能略有不同。
 
 ```sh
 go run .                       # 直接跑（终端窗口需要「屏幕录制」权限）
 go tool mygo dev               # 热重载开发
-go tool mygo build             # 打包出 build/darwin-arm64/Snipaste.app 与 dmg
+go tool mygo build             # 打包出 build/darwin-arm64/Snipaste MyGo.app 与 dmg
 go test ./...                  # 无窗口单元测试（几何、标注、吸附、跨屏拼图、OCR 排表、贴图尺寸）
 go test -tags docs -run TestRenderDocs .  # 重画 docs/ 里的三张图
 go test -race ./...             # 共享状态与本地历史并发读写
@@ -102,8 +103,9 @@ go tool mygo vet .              # MyGo 界面生命周期检查
 python3 scripts/qa_history.py   # 真实原生窗口自动化，使用合成桌面与隔离的数据目录
 ```
 
-首次截图需要授权：**系统设置 → 隐私与安全性 → 屏幕录制 → 允许 Snipaste**，然后重新打开 App。
-（用 `go run .` 时权限属于运行它的终端。）
+首次截图需要授权：点击「打开系统设置」，在 **隐私与安全性 → 屏幕与系统音频录制** 启用当前的 `Snipaste MyGo.app`；如果不在列表里，用「＋」添加引导中显示的那份 App。授权后从引导里点「重新打开 App」，或重新启动同一份 App。用 `go run .` 时应授权启动它的终端，然后重开终端。
+
+默认打包使用临时签名（ad hoc）。macOS 会校验该次构建的签名，重编或切换副本后，旧条目即使显示开启也可能不适用。此时移除权限列表中的旧复刻版条目，再添加当前 App。请通过路径区分项目旧包和 `/Applications/Snipaste.app` 官方版。已有开发者签名证书时，可用 `go tool mygo build -sign '你的签名身份'`，并在后续构建沿用同一签名身份和应用标识。
 
 控件级识别另需 **系统设置 → 隐私与安全性 → 辅助功能**；App 里点「去授权…」会直接打开那一页，
 授权后重启 App 生效。
@@ -119,7 +121,7 @@ SNIPASTE_DATA_DIR=/tmp/snipaste-dev go run .  # 隔离开发时的设置与历�
 
 `qa_history.py` 自动编译 `e2e` 测试版本，测试无效快捷键与成功保存设置、框选后复制/贴图、
 历史重启恢复、预览、再次复制/贴图、删除和确认清空，并生成 `docs/history.png`。
-只有 `e2e` 构建接受 `SNIPASTE_QA_FIXTURE`；正式 App 不包含这个输入或自动化 socket。
+上面的开发环境变量在正式打包后不生效。只有 `e2e` 构建接受 `SNIPASTE_QA_FIXTURE` 和自动化 socket。
 这套验收使用合成桌面，不代替真实屏幕录制权限、物理多屏和系统保存对话框的手工验收。
 
 ## 结构
@@ -127,10 +129,16 @@ SNIPASTE_DATA_DIR=/tmp/snipaste-dev go run .  # 隔离开发时的设置与历�
 ```
 main.go                 启动
 app.go                  应用状态、菜单、托盘、全局快捷键、截图会话（多屏共享一个 editor）、权限引导
-overlay.go              每块屏幕的截图窗口、共享的选区与标注状态、框选/把手/放大镜/十字线/旋转把手
+capture_permission.go   截图被系统拒绝时的路径提示和重启入口
+overlay.go              单屏截图窗口、坐标转换和共享编辑状态
+overlay_input.go        截图会话的指针和键盘操作
+overlay_control.go      窗口命中和后台辅助功能查询
+overlay_annot.go        标注的创建、编辑、马赛克重采样与旋转把手
+overlay_geom.go         跨屏吸附、框选与拖动几何
+overlay_view.go         冻结画面、标注、选区、放大镜与工具栏界面
 toolbar.go              工具栏布局、绘制与点击（图标 + 悬停提示 + 选项行）
 icons.go                Lucide 图标的路径数据与绘制
-annot.go                标注模型、旋转/圆角的绘制、命中测试、撤销栈、马赛克栅格化
+annot.go                标注数据、工具行为、绘制、命中与撤销快照
 snap.go                 吸附：边/中心对齐、参考线
 compose.go              跨屏拼图：按屏幕位置把各显示器的像素拼成一张
 export.go               导出：离屏渲染选区、复制、保存、贴图
@@ -144,7 +152,7 @@ internal/ocr/           Vision 文字识别、按行列排表
 internal/ax/            辅助功能接口（控件级识别的纯 Go 绑定）
 internal/bridge/        objc_msgSend / CoreFoundation 的纯 Go 绑定（AppKit、Vision、AX 共用）
 geom.go                 点/矩形、旋转、裁剪、缩放像素换算、箭头与椭圆
-internal/screen/        屏幕捕获与窗口列表（macOS：纯 Go 调 CoreGraphics / CoreFoundation / objc_msgSend，无 cgo）
+internal/screen/        屏幕捕获与窗口列表（macOS：ScreenCaptureKit / CoreGraphics，无 cgo）
 snipaste_test.go        无窗口测试
 docs_render_test.go     用 App 的绘制代码生成 docs/ 图片（//go:build docs）
 ```
@@ -152,11 +160,11 @@ docs_render_test.go     用 App 的绘制代码生成 docs/ 图片（//go:build 
 几个 MyGo 用法值得一看：
 
 - **原生界面**：`ui.View` + `ui.Box(...).Draw(...)` 自绘全部内容；`HandleInput` 收指针与按键，`ui.Handle` 管理键盘焦点（文字标注时把焦点让给 `ui.TextArea`）。
-- **一个编辑器、多个窗口**：`session` 里一份 `editor`（屏幕坐标的选区、标注、工具、参考线），每块屏幕的 `overlay` 都嵌同一个指针；一次拖动的移动事件只落在一个窗口上，但改的是共享状态，别的窗口 `Invalidate()` 跟上，所以跨屏框选就是普通的一次拖动。
+- **一个编辑器、多个窗口**：`session` 持有一份 `editor`，处理各屏窗口上报的指针和键盘事件。选区、标注和参考线用全局屏幕坐标，窗口各自负责显示和坐标转换。
 - **图标**：`ui.ParsePath` 解析 Lucide 的 `d` 数据，`Painter.Transform` 缩放后 `StrokePath`，没有图片资源，任何倍率都清晰。
 - **放大镜与马赛克**：`ui.Bitmap` + `Painter.ImageRegion`，`Bitmap.Pixelated()` 让放大镜成为硬边像素块。
 - **导出**：`compose` 先在内存里拼出各屏像素（同倍率直接 `copy`，混合倍率双线性重采样），再交给 `ui.Render` 用同一套 `paintAnnots` 画标注，得到 Retina 分辨率的 `*image.RGBA`。
-- **冻结屏幕**：`internal/screen` 用 `github.com/ebitengine/purego` 调 `CGDisplayCreateImage`，画进 sRGB `CGBitmapContext`，无需 cgo、无需 Swift。
+- **冻结屏幕**：每轮采集只查询一次 ScreenCaptureKit 的可抓取内容，按显示器 ID 分发；尺寸按屏幕点数和 `pointPixelScale` 计算。保留 CoreGraphics 回退，两条路径都转为 8 位 sRGB RGBA。
 - **窗口拾取**：`CGWindowListCopyWindowInfo` 走 CFArray/CFDictionary/CFNumber/CFString 读出每个窗口的 PID、标题、层级与 bounds；`NSWorkspace.frontmostApplication` 用 `objc_msgSend` 取得最前 App。截图窗口是 `Panel`，不会激活自己，所以「最前 App」始终是用户原来的 App。
 - **控件拾取**：`internal/ax` 调 `AXUIElementCreateSystemWide` / `AXUIElementCopyElementAtPosition`，读 `AXRole`、`AXRoleDescription`、`AXTitle`、`AXPosition`、`AXSize`；查询放在后台 goroutine 里，并用 `AXUIElementSetMessagingTimeout` 限制卡住的 App 的等待，结果回到主线程才改画面。
 - **文字识别**：`internal/bridge` 用纯 Go 调 `objc_msgSend`，`internal/ocr` 用 `VNImageRequestHandler` + `VNRecognizeTextRequest`（同步 `performRequests:error:`，不需要回调）把 `boundingBox` 读回来，按 y 分行、按 x 分列。

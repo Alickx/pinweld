@@ -7,9 +7,6 @@ import "image"
 // Authorized reports whether the app may record the screen.
 func Authorized() bool { return false }
 
-// RequestAccess asks the system for screen recording.
-func RequestAccess() bool { return false }
-
 // Displays returns the active displays.
 func Displays() ([]Display, error) { return nil, ErrUnsupported }
 

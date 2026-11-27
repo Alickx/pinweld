@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -62,19 +63,45 @@ type annot struct {
 	width float32
 	from  pt
 	to    pt
-	// pts are the points of a pen or marker stroke.
-	pts []pt
-	// text, its size and its room of a text annotation.
-	text     string
-	fontSize float32
-	// num is the number of a badge, from 1.
-	num int
-	// mosaic is the baked picture of a mosaic region, drawn in its box.
-	mosaic *ui.Bitmap
-	// rot is the angle the annotation is turned by, in degrees around its
-	// center; radius rounds the corners of a rectangle.
-	rot    float32
-	radius float32
+	rot   float32
+	data  any
+}
+
+type textMark struct {
+	value string
+	size  float32
+}
+
+type mosaicShape uint8
+
+const (
+	mosaicBox mosaicShape = iota
+	mosaicBrush
+)
+
+const mosaicBrushWidth = 24
+
+type mosaicMark struct {
+	bitmap *ui.Bitmap
+	block  int
+	points strokePoints
+}
+
+type strokePoints []pt
+type badgeNumber int
+type cornerRadius float32
+
+func (a annot) points() strokePoints { points, _ := a.data.(strokePoints); return points }
+func (a annot) text() textMark       { text, _ := a.data.(textMark); return text }
+func (a annot) number() int          { number, _ := a.data.(badgeNumber); return int(number) }
+func (a annot) mosaic() mosaicMark   { mosaic, _ := a.data.(mosaicMark); return mosaic }
+func (a annot) radius() float32      { radius, _ := a.data.(cornerRadius); return float32(radius) }
+
+func (a annot) mosaicArea() box {
+	if points := a.mosaic().points; len(points) != 0 {
+		return pointsBox(points).grow(mosaicBrushWidth / 2)
+	}
+	return boxBetween(a.from, a.to)
 }
 
 // annotKind is what annotations of one tool do: the room they take, whether
@@ -85,20 +112,24 @@ type annotKind struct {
 	localBounds func(a annot, pad float32) box
 	hit         func(a annot, p pt, reach float32) bool
 	paint       func(a annot, p *ui.Painter, ox, oy float32)
+	start       func(*session, *annot)
+	drag        func(*session, *annot, pt)
+	snapEnd     bool
+	finish      func(*session, *annot) bool
 }
 
 // annotKinds is the behaviour of each tool, by its number: one place for the
 // room a tool's annotations take, what the pointer finds on them, and how
 // they are drawn.
 var annotKinds = [toolEraser + 1]annotKind{
-	toolRect:    {localBounds: boxBounds, hit: hitRectFrame, paint: paintRect},
-	toolEllipse: {localBounds: boxBounds, hit: hitEllipse, paint: paintEllipse},
-	toolArrow:   {localBounds: boxBounds, hit: hitArrow, paint: paintArrow},
-	toolPen:     {localBounds: pointsBounds, hit: hitStroke, paint: paintPen},
-	toolMarker:  {localBounds: pointsBounds, hit: hitStroke, paint: paintMarker},
+	toolRect:    {localBounds: boxBounds, hit: hitRectFrame, paint: paintRect, drag: dragExtent, snapEnd: true, finish: finishRect},
+	toolEllipse: {localBounds: boxBounds, hit: hitEllipse, paint: paintEllipse, drag: dragExtent, snapEnd: true, finish: finishArea},
+	toolArrow:   {localBounds: boxBounds, hit: hitArrow, paint: paintArrow, drag: dragExtent, snapEnd: true, finish: finishArrow},
+	toolPen:     {localBounds: pointsBounds, hit: hitStroke, paint: paintPen, start: startFreehand, drag: dragFreehand, finish: finishFreehand},
+	toolMarker:  {localBounds: pointsBounds, hit: hitStroke, paint: paintMarker, start: startFreehand, drag: dragFreehand, finish: finishFreehand},
 	toolText:    {localBounds: textBounds, hit: hitText, paint: paintText},
-	toolMosaic:  {localBounds: boxBounds, hit: hitMosaic, paint: paintMosaic},
-	toolNumber:  {localBounds: badgeBounds, hit: hitBadge, paint: paintNumber},
+	toolMosaic:  {localBounds: mosaicBounds, hit: hitMosaic, paint: paintMosaic, start: startMosaic, drag: dragMosaic, snapEnd: true, finish: finishMosaic},
+	toolNumber:  {localBounds: badgeBounds, hit: hitBadge, paint: paintNumber, start: startBadge},
 }
 
 // kind returns what the annotation's tool does. A tool without annotations
@@ -145,14 +176,21 @@ func (a annot) hit(p pt) bool {
 func (a annot) moved(dx, dy float32) annot {
 	a.from = pt{X: a.from.X + dx, Y: a.from.Y + dy}
 	a.to = pt{X: a.to.X + dx, Y: a.to.Y + dy}
-	if len(a.pts) > 0 {
-		pts := make([]pt, len(a.pts))
-		for i, p := range a.pts {
-			pts[i] = pt{X: p.X + dx, Y: p.Y + dy}
-		}
-		a.pts = pts
+	if points := a.points(); len(points) > 0 {
+		a.data = points.shifted(dx, dy)
+	} else if mark := a.mosaic(); len(mark.points) > 0 {
+		mark.points = mark.points.shifted(dx, dy)
+		a.data = mark
 	}
 	return a
+}
+
+func (points strokePoints) shifted(dx, dy float32) strokePoints {
+	next := slices.Clone(points)
+	for i, point := range next {
+		next[i] = pt{X: point.X + dx, Y: point.Y + dy}
+	}
+	return next
 }
 
 // badgeRadius is the radius of a number badge of the given stroke width.
@@ -184,7 +222,9 @@ func boxBounds(a annot, pad float32) box {
 }
 
 // pointsBounds is the room a stroke takes, with its stroke's pad.
-func pointsBounds(a annot, pad float32) box { return pointsBox(a.pts).grow(pad) }
+func pointsBounds(a annot, pad float32) box { return pointsBox(a.points()).grow(pad) }
+
+func mosaicBounds(a annot, pad float32) box { return a.mosaicArea().grow(pad) }
 
 // badgeBounds is the room a badge takes, its circle and its stroke's pad.
 func badgeBounds(a annot, pad float32) box {
@@ -195,12 +235,13 @@ func badgeBounds(a annot, pad float32) box {
 
 // textBounds is the room a text takes, its lines and its stroke's pad.
 func textBounds(a annot, pad float32) box {
-	lines := strings.Split(a.text, "\n")
+	text := a.text()
+	lines := strings.Split(text.value, "\n")
 	w := float32(0)
 	for _, l := range lines {
-		w = max(w, textWidth(l, a.fontSize))
+		w = max(w, textWidth(l, text.size))
 	}
-	return box{X: a.from.X - pad, Y: a.from.Y - pad, W: w + 2*pad, H: float32(len(lines))*a.fontSize*1.35 + 2*pad}
+	return box{X: a.from.X - pad, Y: a.from.Y - pad, W: w + 2*pad, H: float32(len(lines))*text.size*1.35 + 2*pad}
 }
 
 // What the pointer finds on each kind of annotation.
@@ -246,8 +287,21 @@ func hitEllipse(a annot, p pt, reach float32) bool {
 	return d <= reach
 }
 
-func hitMosaic(a annot, p pt, reach float32) bool {
-	return boxBetween(a.from, a.to).inset(-2).contains(p)
+func hitMosaic(a annot, p pt, _ float32) bool {
+	points := a.mosaic().points
+	if len(points) == 0 {
+		return a.mosaicArea().grow(2).contains(p)
+	}
+	const reach = mosaicBrushWidth/2 + 2
+	if dist(p, points[0]) <= reach {
+		return true
+	}
+	for i := 1; i < len(points); i++ {
+		if distToSegment(p, points[i-1], points[i]) <= reach {
+			return true
+		}
+	}
+	return false
 }
 
 func hitArrow(a annot, p pt, reach float32) bool {
@@ -255,8 +309,9 @@ func hitArrow(a annot, p pt, reach float32) bool {
 }
 
 func hitStroke(a annot, p pt, reach float32) bool {
-	for i := 1; i < len(a.pts); i++ {
-		if distToSegment(p, a.pts[i-1], a.pts[i]) <= reach {
+	points := a.points()
+	for i := 1; i < len(points); i++ {
+		if distToSegment(p, points[i-1], points[i]) <= reach {
 			return true
 		}
 	}
@@ -270,7 +325,7 @@ func noPaint(a annot, p *ui.Painter, ox, oy float32) {}
 func paintRect(a annot, p *ui.Painter, ox, oy float32) {
 	x1, y1 := a.from.X-ox, a.from.Y-oy
 	x2, y2 := a.to.X-ox, a.to.Y-oy
-	p.Stroke(ui.Rect{X: min(x1, x2), Y: min(y1, y2), W: abs(x2 - x1), H: abs(y2 - y1)}, a.color, a.radius, a.width)
+	p.Stroke(ui.Rect{X: min(x1, x2), Y: min(y1, y2), W: abs(x2 - x1), H: abs(y2 - y1)}, a.color, a.radius(), a.width)
 }
 
 func paintEllipse(a annot, p *ui.Painter, ox, oy float32) {
@@ -292,38 +347,64 @@ func paintArrow(a annot, p *ui.Painter, ox, oy float32) {
 }
 
 func paintPen(a annot, p *ui.Painter, ox, oy float32) {
-	p.StrokePolyline(points2(a.pts, ox, oy), a.width, a.color)
+	p.StrokePolyline(points2(a.points(), ox, oy), a.width, a.color)
 }
 
 func paintMarker(a annot, p *ui.Painter, ox, oy float32) {
-	p.StrokePolyline(points2(a.pts, ox, oy), a.width*4, a.color.Alpha(0.35))
+	p.StrokePolyline(points2(a.points(), ox, oy), a.width*4, a.color.Alpha(0.35))
 }
 
 func paintText(a annot, p *ui.Painter, ox, oy float32) {
 	x1, y1 := a.from.X-ox, a.from.Y-oy
 	thin := ui.RGBA(0, 0, 0, 0.35)
-	for i, line := range strings.Split(a.text, "\n") {
-		y := y1 + float32(i)*a.fontSize*1.35
-		p.Text(x1+1, y+1, line, a.fontSize, thin)
-		p.Text(x1, y, line, a.fontSize, a.color)
+	text := a.text()
+	for i, line := range strings.Split(text.value, "\n") {
+		y := y1 + float32(i)*text.size*1.35
+		p.Text(x1+1, y+1, line, text.size, thin)
+		p.Text(x1, y, line, text.size, a.color)
 	}
 }
 
 func paintMosaic(a annot, p *ui.Painter, ox, oy float32) {
-	if a.mosaic == nil {
+	mark := a.mosaic()
+	if mark.bitmap == nil {
 		return
 	}
-	x1, y1 := a.from.X-ox, a.from.Y-oy
-	x2, y2 := a.to.X-ox, a.to.Y-oy
-	b := boxBetween(pt{X: x1, Y: y1}, pt{X: x2, Y: y2})
-	p.ImageRegion(a.mosaic, ui.Rect{}, b.rect(), ui.ImageOptions{})
+	bounds := a.mosaicArea().shifted(-ox, -oy).rect()
+	draw := func() { p.ImageRegion(mark.bitmap, ui.Rect{}, bounds, ui.ImageOptions{}) }
+	if len(mark.points) == 0 {
+		draw()
+		return
+	}
+	p.ClipPath(mosaicBrushPath(mark.points, ox, oy), draw)
+}
+
+func mosaicBrushPath(points strokePoints, ox, oy float32) *ui.Path {
+	const radius = mosaicBrushWidth / 2
+	path := &ui.Path{}
+	for i, point := range points {
+		x, y := point.X-ox, point.Y-oy
+		path.Circle(x, y, radius)
+		if i == 0 {
+			continue
+		}
+		prev := points[i-1]
+		length := dist(prev, point)
+		if length == 0 {
+			continue
+		}
+		px, py := prev.X-ox, prev.Y-oy
+		nx, ny := (py-y)*radius/length, (x-px)*radius/length
+		path.MoveTo(px-nx, py-ny).LineTo(x-nx, y-ny).LineTo(x+nx, y+ny).LineTo(px+nx, py+ny).Close()
+	}
+	return path
 }
 
 func paintNumber(a annot, p *ui.Painter, ox, oy float32) {
 	x1, y1 := a.from.X-ox, a.from.Y-oy
 	r := badgeRadius(a.width)
 	p.Fill(ui.Rect{X: x1 - r, Y: y1 - r, W: 2 * r, H: 2 * r}, a.color, r)
-	label := fmt.Sprint(a.num)
+	label := fmt.Sprint(a.number())
 	tw, th := p.MeasureText(0, ui.Span{Text: label, Size: r * 1.15, Weight: 600, Color: ui.RGBA(255, 255, 255, 1)})
 	p.Text(x1-tw/2, y1-th/2, label, r*1.15, ui.RGBA(255, 255, 255, 1))
 }
@@ -348,10 +429,9 @@ func paintAnnots(p *ui.Painter, list []annot, ox, oy float32) {
 // annots is the list of annotations of a capture, with its undos: the
 // annotations and the selection they were drawn on, before each change.
 type annots struct {
-	// owner is the editor whose selection the snapshots keep, so that an
-	// undo brings back the selection the annotations were drawn on.
-	owner *editor
-
+	sel    box
+	hasSel bool
+	chosen int
 	list   []annot
 	past   []annotState
 	future []annotState
@@ -363,30 +443,25 @@ type annotState struct {
 	list   []annot
 	sel    box
 	hasSel bool
+	chosen int
 }
 
 // state returns the annotations and the selection as they are now, with a
 // copy of the list, so that a later change does not reach the undo.
 func (a *annots) state() annotState {
-	st := annotState{list: append([]annot(nil), a.list...)}
-	if a.owner != nil {
-		st.sel, st.hasSel = a.owner.sel, a.owner.hasSel
-	}
-	return st
+	return annotState{list: append([]annot(nil), a.list...), sel: a.sel, hasSel: a.hasSel, chosen: a.chosen}
 }
 
 // restore puts back the annotations and the selection of st.
 func (a *annots) restore(st annotState) {
-	a.list = st.list
-	if a.owner != nil {
-		a.owner.sel, a.owner.hasSel = st.sel, st.hasSel
-	}
+	a.list, a.sel, a.hasSel, a.chosen = st.list, st.sel, st.hasSel, st.chosen
 }
 
 // change replaces the list, keeping the change for undo.
 func (a *annots) change(next []annot) {
 	a.past = append(a.past, a.state())
 	a.list = next
+	a.chosen = 0
 	a.future = a.future[:0]
 }
 
@@ -406,6 +481,15 @@ func (a *annots) removeAt(i int) {
 	next = append(next, a.list[:i]...)
 	next = append(next, a.list[i+1:]...)
 	a.change(next)
+}
+
+func (a *annots) selectAt(i int) { a.chosen = i + 1 }
+
+func (a *annots) selected() int {
+	if a.chosen > 0 && a.chosen <= len(a.list) {
+		return a.chosen - 1
+	}
+	return -1
 }
 
 func (a *annots) canUndo() bool { return len(a.past) > 0 }
@@ -436,8 +520,8 @@ func (a *annots) redo() {
 func (a *annots) nextNumber() int {
 	next := 1
 	for _, x := range a.list {
-		if x.tool == toolNumber && x.num >= next {
-			next = x.num + 1
+		if number := x.number(); number >= next {
+			next = number + 1
 		}
 	}
 	return next

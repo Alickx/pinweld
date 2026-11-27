@@ -3,13 +3,16 @@
 package screen
 
 import (
+	"errors"
 	"fmt"
 	"image"
+	"log"
 	"math"
 	"sync"
 	"unsafe"
 
 	"github.com/ebitengine/purego"
+	"snipaste/internal/bridge"
 )
 
 // cgRect is CGRect: a rectangle of the display's points.
@@ -28,17 +31,16 @@ var cg struct {
 	mainDisplay    func() uint32
 	bounds         func(id uint32) cgRect
 	pixelsWide     func(id uint32) uint
-	pixelsHigh     func(id uint32) uint
 	createImage    func(id uint32) uintptr
 	imageWidth     func(img uintptr) uint
 	imageHeight    func(img uintptr) uint
+	imageRetain    func(img uintptr) uintptr
 	imageRelease   func(img uintptr)
 	ctxCreate      func(data unsafe.Pointer, w, h, bitsPerComponent, bytesPerRow uint, space uintptr, info uint32) uintptr
 	ctxDraw        func(ctx uintptr, img uintptr, r cgRect)
 	ctxRelease     func(ctx uintptr)
 	space          uintptr // sRGB
 	preflight      func() bool
-	request        func() bool
 }
 
 func load() error {
@@ -57,16 +59,15 @@ func load() error {
 			{&cg.mainDisplay, "CGMainDisplayID", false},
 			{&cg.bounds, "CGDisplayBounds", false},
 			{&cg.pixelsWide, "CGDisplayPixelsWide", false},
-			{&cg.pixelsHigh, "CGDisplayPixelsHigh", false},
-			{&cg.createImage, "CGDisplayCreateImage", false},
+			{&cg.createImage, "CGDisplayCreateImage", true},
 			{&cg.imageWidth, "CGImageGetWidth", false},
 			{&cg.imageHeight, "CGImageGetHeight", false},
+			{&cg.imageRetain, "CGImageRetain", false},
 			{&cg.imageRelease, "CGImageRelease", false},
 			{&cg.ctxCreate, "CGBitmapContextCreate", false},
 			{&cg.ctxDraw, "CGContextDrawImage", false},
 			{&cg.ctxRelease, "CGContextRelease", false},
 			{&cg.preflight, "CGPreflightScreenCaptureAccess", true},
-			{&cg.request, "CGRequestScreenCaptureAccess", true},
 		} {
 			sym, err := purego.Dlsym(lib, bind.name)
 			if err != nil {
@@ -80,14 +81,10 @@ func load() error {
 		}
 		// The sRGB color space, so that the pixels come as the screen
 		// draws them, not in the display's own gamut.
-		name, err := purego.Dlsym(lib, "kCGColorSpaceSRGB")
-		if err == nil {
-			ref := **(**uintptr)(unsafe.Pointer(&name))
+		if name := bridge.Key("CoreGraphics", "kCGColorSpaceSRGB"); name != 0 {
 			create, err := purego.Dlsym(lib, "CGColorSpaceCreateWithName")
 			if err == nil {
-				var space uintptr
-				space, _, _ = purego.SyscallN(create, ref)
-				cg.space = space
+				cg.space, _, _ = purego.SyscallN(create, name)
 			}
 		}
 		if cg.space == 0 {
@@ -111,19 +108,6 @@ func Authorized() bool {
 		return true // the system keeps no such permission
 	}
 	return cg.preflight()
-}
-
-// RequestAccess asks the system for screen recording, with its prompt, and
-// reports whether the app has it now. The user's answer usually needs the
-// app to start again.
-func RequestAccess() bool {
-	if err := load(); err != nil {
-		return false
-	}
-	if cg.request != nil && cg.request() {
-		return true
-	}
-	return Authorized()
 }
 
 // Displays returns the active displays, the primary one first.
@@ -151,7 +135,7 @@ func Displays() ([]Display, error) {
 			Scale:   1,
 			Primary: id == main,
 		}
-		if pw := int(cg.pixelsWide(id)); w > 0 {
+		if pw := int(cg.pixelsWide(id)); pw > 0 {
 			d.Scale = float64(pw) / float64(w)
 		}
 		out = append(out, d)
@@ -174,17 +158,32 @@ func Capture(d Display) (*image.RGBA, error) {
 	if err := load(); err != nil {
 		return nil, err
 	}
+	shots, err := captureDisplays([]Display{d})
+	if err != nil {
+		return nil, err
+	}
+	return shots[0].Image, nil
+}
+
+func captureCG(d Display) (*image.RGBA, error) {
+	if cg.createImage == nil {
+		return nil, ErrUnsupported
+	}
 	img := cg.createImage(d.ID)
 	if img == 0 {
 		if !Authorized() {
-			return nil, ErrDenied
+			return nil, fmt.Errorf("screen: CoreGraphics display %d: %w", d.ID, ErrDenied)
 		}
 		return nil, fmt.Errorf("screen: display %d gave no image", d.ID)
 	}
 	defer cg.imageRelease(img)
+	return rgba(d.ID, img)
+}
+
+func rgba(displayID uint32, img uintptr) (*image.RGBA, error) {
 	w, h := int(cg.imageWidth(img)), int(cg.imageHeight(img))
 	if w <= 0 || h <= 0 {
-		return nil, fmt.Errorf("screen: display %d image is %dx%d", d.ID, w, h)
+		return nil, fmt.Errorf("screen: display %d image is %dx%d", displayID, w, h)
 	}
 	out := image.NewRGBA(image.Rect(0, 0, w, h))
 	const premultipliedLast, byteOrder32Big = 1, 4 << 12
@@ -205,6 +204,37 @@ func CaptureAll() ([]Shot, error) {
 	if err != nil {
 		return nil, err
 	}
+	return captureDisplays(ds)
+}
+
+func captureDisplays(ds []Display) ([]Shot, error) {
+	if !Authorized() {
+		return nil, ErrDenied
+	}
+	shots, err := captureSCK(ds)
+	if err == nil || errors.Is(err, ErrDenied) {
+		return shots, err
+	}
+	if cg.createImage == nil {
+		return nil, err
+	}
+	if !Authorized() {
+		return nil, fmt.Errorf("%w: %w", ErrDenied, err)
+	}
+	if !errors.Is(err, ErrUnsupported) {
+		log.Printf("ScreenCaptureKit: %v; retrying the capture with CoreGraphics", err)
+	}
+	shots, cgErr := captureBatch(ds, captureCG)
+	if cgErr == nil || errors.Is(err, ErrUnsupported) {
+		return shots, cgErr
+	}
+	if errors.Is(cgErr, ErrDenied) {
+		return nil, err
+	}
+	return nil, errors.Join(err, cgErr)
+}
+
+func captureBatch(ds []Display, capture func(Display) (*image.RGBA, error)) ([]Shot, error) {
 	shots := make([]Shot, len(ds))
 	errs := make([]error, len(ds))
 	var wg sync.WaitGroup
@@ -212,22 +242,25 @@ func CaptureAll() ([]Shot, error) {
 		wg.Add(1)
 		go func(i int, d Display) {
 			defer wg.Done()
-			img, err := Capture(d)
+			img, err := capture(d)
 			if err != nil {
 				errs[i] = err
 				return
 			}
 			// Trust the pixels, not the geometry: a display whose
 			// scale the system reports oddly still maps right.
-			if img.Bounds().Dx() != int(float64(d.Bounds.Dx())*d.Scale) {
-				if d.Bounds.Dx() > 0 {
-					d.Scale = float64(img.Bounds().Dx()) / float64(d.Bounds.Dx())
-				}
+			if d.Bounds.Dx() > 0 {
+				d.Scale = float64(img.Bounds().Dx()) / float64(d.Bounds.Dx())
 			}
 			shots[i] = Shot{Display: d, Image: img}
 		}(i, d)
 	}
 	wg.Wait()
+	for _, err := range errs {
+		if errors.Is(err, ErrDenied) {
+			return nil, err
+		}
+	}
 	for _, err := range errs {
 		if err != nil {
 			return nil, err

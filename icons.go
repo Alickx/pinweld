@@ -87,6 +87,39 @@ func (i icon) path() *ui.Path {
 	return iconCache.paths[i]
 }
 
+const (
+	toolbarIconSide    = 20
+	toolbarIconColumns = 6
+	toolbarIconScale   = 2
+)
+
+var toolbarIcons = sync.OnceValue(func() *ui.Bitmap {
+	width := toolbarIconSide * toolbarIconColumns
+	height := toolbarIconSide * ((int(iconCount) + toolbarIconColumns - 1) / toolbarIconColumns)
+	return ui.NewBitmap(ui.Render(func(c *ui.Context) {
+		theme := *c.Theme()
+		theme.Background = ui.Transparent
+		c.SetTheme(&theme)
+		ui.Box(c).Fill().Draw(func(p *ui.Painter, _ ui.Rect) {
+			for glyph := icon(0); glyph < iconCount; glyph++ {
+				cell := toolbarIconCell(glyph, 1)
+				paintIconSized(p, cell, glyph, ui.RGB(255, 255, 255), 18)
+			}
+		})
+	}, width, height, toolbarIconScale))
+})
+
+func toolbarIconCell(glyph icon, scale float32) ui.Rect {
+	side := toolbarIconSide * scale
+	return ui.Rect{X: float32(glyph%toolbarIconColumns) * side, Y: float32(glyph/toolbarIconColumns) * side, W: side, H: side}
+}
+
+func paintToolbarIcon(p *ui.Painter, rect ui.Rect, glyph icon, color ui.Color) {
+	side := min(toolbarIconSide, rect.W, rect.H)
+	dst := ui.Rect{X: rect.X + (rect.W-side)/2, Y: rect.Y + (rect.H-side)/2, W: side, H: side}
+	p.ImageRegion(toolbarIcons(), toolbarIconCell(glyph, toolbarIconScale), dst, ui.ImageOptions{Tint: color})
+}
+
 // paintIcon draws an icon centered in r, grown to the smaller side of the
 // box and stroked two units of its own grid wide, which is Lucide's weight
 // at the sizes the toolbar uses.
