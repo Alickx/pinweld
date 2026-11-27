@@ -55,6 +55,8 @@ const (
 	iconEllipsis
 	iconSticker
 	iconCheckCheck
+	iconArrowUp
+	iconArrowDown
 	iconCount
 )
 
@@ -82,6 +84,8 @@ var iconData = [iconCount]string{
 	iconEllipsis:         "M11 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0Z M18 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0Z M4 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0Z",                                                                                                                                                                                                                                                                    // lucide/ellipsis
 	iconSticker:          "M21 9a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 15 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2z M15 3v5a1 1 0 0 0 1 1h5 M8 13h.01 M16 13h.01 M10 16s.8 1 2 1c1.3 0 2-1 2-1",                                                                                                                                                                                  // lucide/sticker
 	iconCheckCheck:       "M18 6L7 17l-5-5 M22 10l-7.5 7.5L13 16",                                                                                                                                                                                                                                                                                                                                        // lucide/check-check
+	iconArrowUp:          "M5 12l7-7 7 7 M12 19V5",                                                                                                                                                                                                                                                                                                                                                        // lucide/arrow-up
+	iconArrowDown:        "M12 5v14 M19 12l-7 7-7-7",                                                                                                                                                                                                                                                                                                                                                      // lucide/arrow-down
 	iconSelect:     "M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z",                                                                                                                                                                                              // lucide/mouse-pointer-2
 	iconRect:       "M 5 3 h 14 a 2 2 0 0 1 2 2 v 14 a 2 2 0 0 1 -2 2 h -14 a 2 2 0 0 1 -2 -2 v -14 a 2 2 0 0 1 2 -2 Z",                                                                                                                                                                                                                                 // lucide/square
 	iconEllipse:    "M 2 12 a 10 10 0 1 0 20 0 a 10 10 0 1 0 -20 0 Z",                                                                                                                                                                                                                                                                                   // lucide/circle

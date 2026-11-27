@@ -184,6 +184,24 @@ type toolbarDragPayload struct {
 	id toolbarID
 }
 
+func toolbarOrderIconButton(c *ui.Context, key, label string, glyph icon, theme *ui.Theme, disabled bool, onClick func()) {
+	fg := theme.Text
+	if disabled {
+		fg = theme.TextMuted
+	}
+	ui.Button(c.Key(key), "").
+		Label(label).
+		Padding(0).
+		Size(28, 28).
+		Disabled(disabled).
+		OnClick(onClick).
+		Children(func() {
+			ui.Box(c.Key(key+"-icon")).Size(16, 16).Draw(func(p *ui.Painter, r ui.Rect) {
+				paintIconSized(p, r, glyph, fg, 14)
+			})
+		})
+}
+
 func (s *settings) toolbarPage(c *ui.Context) {
 	inMain := make(map[toolbarID]bool, len(s.toolbarOrder))
 	for _, id := range s.toolbarOrder {
@@ -249,24 +267,16 @@ func (s *settings) toolbarPage(c *ui.Context) {
 				if entry.mandatory {
 					ui.Text(c, "必选").FontSize(11).TextColor(theme.TextMuted)
 				}
-				ui.Button(c.Key("toolbar-up-"+string(id)), "↑").
-					Label("上移"+entry.label()).
-					Width(28).
-					Disabled(s.saving || index == 0).
-					OnClick(func() {
-						if pos := slices.Index(s.toolbarOrder, id); pos > 0 {
-							s.toolbarOrder = moveToolbarItem(s.toolbarOrder, pos, pos-1)
-						}
-					})
-				ui.Button(c.Key("toolbar-down-"+string(id)), "↓").
-					Label("下移"+entry.label()).
-					Width(28).
-					Disabled(s.saving || index == len(order)-1).
-					OnClick(func() {
-						if pos := slices.Index(s.toolbarOrder, id); pos >= 0 && pos < len(s.toolbarOrder)-1 {
-							s.toolbarOrder = moveToolbarItem(s.toolbarOrder, pos, pos+1)
-						}
-					})
+				toolbarOrderIconButton(c, "toolbar-up-"+string(id), "上移"+entry.label(), iconArrowUp, theme, s.saving || index == 0, func() {
+					if pos := slices.Index(s.toolbarOrder, id); pos > 0 {
+						s.toolbarOrder = moveToolbarItem(s.toolbarOrder, pos, pos-1)
+					}
+				})
+				toolbarOrderIconButton(c, "toolbar-down-"+string(id), "下移"+entry.label(), iconArrowDown, theme, s.saving || index == len(order)-1, func() {
+					if pos := slices.Index(s.toolbarOrder, id); pos >= 0 && pos < len(s.toolbarOrder)-1 {
+						s.toolbarOrder = moveToolbarItem(s.toolbarOrder, pos, pos+1)
+					}
+				})
 				if !entry.mandatory {
 					ui.Button(c.Key("toolbar-hide-"+string(id)), "移至更多").
 						Label("移至更多："+entry.label()).
