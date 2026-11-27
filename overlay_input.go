@@ -14,9 +14,38 @@ func (e *editor) flash(msg string) {
 	e.hintAt = time.Now()
 }
 
+// toolHint returns the status bar hint when switching to a tool via shortcut or
+// toolbar button, keeping both entry points consistent.
+func (s *session) toolHint(kind tool, generic bool) string {
+	keys := s.app.keys()
+	switch kind {
+	case toolRedact:
+		return "拖动补画不透明遮挡 · " + keys.keyHint("privacy") + " 自动识别 · " + keys.keyHint("undo") + " 撤销"
+	case toolSticker:
+		return "选择贴纸图标后点按放置，或拖动设定大小"
+	case toolWatermark:
+		return "点击放置文字水印 · " + keys.keyHint("confirm-text") + " 确认"
+	case toolRepair:
+		return "点按或框选要擦除的文字、条码或显著物体"
+	case toolSelect, toolEraser:
+		return ""
+	default:
+		if generic {
+			return kind.label() + "：在选区内拖动"
+		}
+		return ""
+	}
+}
+
 // input handles the pointer and the keys of the capture.
 func (o *overlay) input(ev ui.InputEvent) bool {
 	if o.sess.blurBusy {
+		if ev.Kind == ui.InputKeyDown && o.sess.app.keys().shortcutAction(scopeText, ev) == "cancel" {
+			o.sess.ocrSequence++
+			o.sess.blurBusy = false
+			o.sess.flash("已取消本机分析。")
+			o.sess.refresh(nil)
+		}
 		return true
 	}
 	if o.sess.dimensions != nil {
@@ -212,7 +241,7 @@ func (s *session) press(o *overlay, ev ui.InputEvent) {
 		return
 	}
 	if hasRedaction(s.annots.list) {
-		s.flash("打码后可输出或补画遮挡（⇧R）；撤销打码可继续编辑。")
+		s.flash("打码后可输出或补画遮挡（" + s.app.keys().keyHint("redact") + "）；撤销打码可继续编辑。")
 		return
 	}
 	if s.project != nil && s.tool == toolSelect && s.gripAt(sp) >= 0 {
@@ -568,15 +597,8 @@ func (s *session) key(o *overlay, ev ui.InputEvent) bool {
 			}
 		} else if kind := tool(slices.Index(toolKeys[:], action)); kind > toolSelect && (!redacted || kind == toolRedact) {
 			s.useTool(kind)
-			switch kind {
-			case toolRedact:
-				s.flash("拖动补画不透明遮挡 · " + keys.keyHint("undo") + " 撤销")
-			case toolSticker:
-				s.flash("选择贴纸图标后点按放置，或拖动设定大小")
-			case toolWatermark:
-				s.flash("点击放置文字水印 · " + keys.keyHint("confirm-text") + " 确认")
-			case toolRepair:
-				s.flash("点按或框选要擦除的文字、条码或显著物体")
+			if msg := s.toolHint(kind, false); msg != "" {
+				s.flash(msg)
 			}
 		}
 	}

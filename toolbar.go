@@ -592,16 +592,8 @@ func (o *overlay) act(it tbItem) {
 	switch it.action {
 	case actTool:
 		o.useTool(it.tool)
-		switch it.tool {
-		case toolSticker:
-			o.flash("选择贴纸图标后点按放置，或拖动设定大小")
-		case toolWatermark:
-			o.flash("点击放置文字水印 · " + o.sess.app.keys().keyHint("confirm-text") + " 确认")
-		case toolRepair:
-			o.flash("点按或框选要擦除的文字、条码或显著物体")
-		case toolSelect, toolEraser:
-		default:
-			o.flash(it.tool.label() + "：在选区内拖动")
+		if msg := o.sess.toolHint(it.tool, true); msg != "" {
+			o.flash(msg)
 		}
 	case actColor, actWidth, actFont, actMosaic, actMosaicShape, actCorner, actDash, actOpacity, actSticker:
 		o.sess.applyStyle(it)

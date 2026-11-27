@@ -105,3 +105,36 @@ func TestTranslationValidatesSourceBeforeCallingSystem(t *testing.T) {
 		}
 	}
 }
+
+func TestMarkdownAndHTMLTableOutput(t *testing.T) {
+	table := contentnative.Table{Rows: 3, Columns: 3, Cells: []contentnative.Cell{
+		{Row: 0, Column: 0, RowSpan: 1, ColumnSpan: 3, Text: "汇总 & 报表"},
+		{Row: 1, Column: 0, RowSpan: 1, ColumnSpan: 1, Text: "字段|A"},
+		{Row: 1, Column: 1, RowSpan: 1, ColumnSpan: 1, Text: "值"},
+		{Row: 1, Column: 2, RowSpan: 1, ColumnSpan: 1, Text: "备注"},
+		{Row: 2, Column: 0, RowSpan: 1, ColumnSpan: 1, Text: "第一行\n第二行"},
+		{Row: 2, Column: 2, RowSpan: 1, ColumnSpan: 1, Text: "<ok>"},
+	}}
+	html := HTMLTable(table)
+	for _, want := range []string{
+		`<table><tbody>`,
+		`<td colspan="3">汇总 &amp; 报表</td>`,
+		`第一行<br>第二行`,
+		`&lt;ok&gt;`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("HTMLTable missing %q: %s", want, html)
+		}
+	}
+	md := Markdown(table)
+	for _, want := range []string{
+		`| 汇总 & 报表 |  |  |`,
+		`| --- | --- | --- |`,
+		`字段\|A`,
+		`第一行<br>第二行`,
+	} {
+		if !strings.Contains(md, want) {
+			t.Fatalf("Markdown missing %q:\n%s", want, md)
+		}
+	}
+}

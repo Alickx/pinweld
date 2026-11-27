@@ -48,13 +48,52 @@ func Analyze(ctx context.Context, img image.Image, language string) (Result, err
 }
 
 func (r Result) Tables() []contentnative.Table {
+	var visual *contentnative.Table
+	if r.OCR.StructuredTable != nil {
+		t := TableFromStructured(*r.OCR.StructuredTable)
+		if validTableSize(t) && len(t.Cells) > 0 {
+			visual = &t
+		}
+	}
 	if len(r.Document.Tables) > 0 {
+		// When the offline ONNX table engine (PP-OCRv4 + SLANet_plus) produced
+		// a structured table, always prefer it over generic Vision document
+		// layout heuristics.
+		if visual != nil && r.OCR.Engine == "onnx" {
+			return []contentnative.Table{*visual}
+		}
+		// On macOS 26+, RecognizeDocumentsRequest excels on photographed/PDF
+		// tables, while our pixel-grid engine excels on sharp Excel/Feishu/web
+		// screenshots (where low-contrast gridlines or empty cells can confuse
+		// document layout). Prefer whichever covers more structured cells when
+		// there is a single table.
+		if visual != nil && len(r.Document.Tables) == 1 &&
+			r.OCR.StructuredTable.Style != ocr.TableStyleBorderless &&
+			tableCoverageScore(*visual) > tableCoverageScore(r.Document.Tables[0]) {
+			return []contentnative.Table{*visual}
+		}
 		return r.Document.Tables
+	}
+	if visual != nil {
+		return []contentnative.Table{*visual}
 	}
 	if len(r.OCR.Table) == 0 {
 		return nil
 	}
 	return []contentnative.Table{TableFromRows(r.OCR.Table)}
+}
+
+func tableCoverageScore(t contentnative.Table) int {
+	if !validTableSize(t) {
+		return 0
+	}
+	score := len(t.Cells) * 4
+	for _, c := range t.Cells {
+		if c.RowSpan > 1 || c.ColumnSpan > 1 {
+			score += 2
+		}
+	}
+	return score
 }
 
 func (r Result) DocumentText() string {

@@ -1,3 +1,5 @@
+//go:build darwin
+
 // Package bridge calls the Objective-C runtime and Core Foundation from pure
 // Go, without cgo: the little a screenshot tool needs to talk to AppKit and
 // Vision, the framework that reads text in pictures.

@@ -15,6 +15,7 @@ import (
 	"image/png"
 	"sort"
 	"strings"
+	"sync"
 )
 
 // ErrUnavailable is returned where the system has no Vision framework.
@@ -34,6 +35,8 @@ type Code struct {
 type Result struct {
 	Text                        string
 	Table                       [][]string
+	StructuredTable             *StructuredTable
+	Engine                      string // "", "system", or "onnx"
 	Codes                       []Code
 	Regions                     []Region
 	CodeRegions, Faces, Objects []Region
@@ -86,15 +89,137 @@ func AnalyzeContext(ctx context.Context, img image.Image, language string, codes
 	})
 }
 
+// EngineHook allows an optional higher-accuracy offline OCR/table engine
+// (e.g. ONNX Runtime + PP-OCRv4 + SLANet_plus) to intercept Analyze calls
+// without creating an import cycle from internal/ocr.
+type EngineHook func(img image.Image, language string) (Result, bool, error)
+
+var (
+	hookMu     sync.RWMutex
+	engineHook EngineHook
+)
+
+// RegisterEngineHook registers (or clears, if nil) an optional offline OCR
+// engine hook. When registered and returning handled=true with err==nil, its
+// regions/structured table replace the system text recognizer while still
+// letting the system engine detect barcodes/faces when requested.
+func RegisterEngineHook(fn EngineHook) {
+	hookMu.Lock()
+	engineHook = fn
+	hookMu.Unlock()
+}
+
+func currentEngineHook() EngineHook {
+	hookMu.RLock()
+	defer hookMu.RUnlock()
+	return engineHook
+}
+
+func encodePNG(img image.Image) ([]byte, error) {
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
 func analyzeOne(img image.Image, language string, codes, faces, objects bool) (Result, error) {
 	if img == nil || img.Bounds().Empty() {
 		return Result{}, nil
 	}
-	var buf bytes.Buffer
-	if err := png.Encode(&buf, img); err != nil {
+
+	// Fast path for object-only detection (smart erase).
+	if objects {
+		raw, err := encodePNG(img)
+		if err != nil {
+			return Result{}, err
+		}
+		return recognizePNG(raw, language, codes, faces, objects)
+	}
+
+	// Optional Plan B: offline high-accuracy ONNX engine (PP-OCRv4 + SLANet_plus).
+	if hook := currentEngineHook(); hook != nil {
+		if hooked, ok, err := hook(img, language); err == nil && ok {
+			// If barcodes or faces were also requested, supplement them from
+			// the system framework without discarding the high-accuracy OCR/table.
+			if codes || faces {
+				if raw, encErr := encodePNG(img); encErr == nil {
+					if sysRes, sysErr := recognizePNG(raw, language, codes, faces, false); sysErr == nil {
+						hooked.Codes = sysRes.Codes
+						hooked.CodeRegions = sysRes.CodeRegions
+						hooked.Faces = sysRes.Faces
+					}
+				}
+			}
+			// If the offline engine returned text regions without an explicit
+			// structured table, still apply our visual grid / layout builder.
+			if hooked.StructuredTable == nil && len(hooked.Regions) > 0 {
+				if text, table, structured := buildTableWithImage(img, hooked.Regions); text != "" {
+					hooked.Text, hooked.Table, hooked.StructuredTable = text, table, structured
+				}
+			}
+			return hooked, nil
+		}
+	}
+
+	// Plan A: detect visual table grid up-front so we can erase interfering
+	// 1-2px gridlines and upscale small-row tables before invoking system OCR.
+	grid, hasGrid := detectVisualGrid(img)
+	ocrImg := img
+	enhanced := false
+	if hasGrid && !faces {
+		ocrImg = prepareTableOCRImage(img, grid)
+		enhanced = true
+	}
+
+	raw, err := encodePNG(ocrImg)
+	if err != nil {
 		return Result{}, err
 	}
-	return recognizePNG(buf.Bytes(), language, codes, faces, objects)
+	result, err := recognizePNG(raw, language, codes, faces, false)
+	if err != nil {
+		return result, err
+	}
+	// If we ran OCR on an upscaled/grid-erased image and barcodes were requested
+	// but none were found, keep the clean text regions as-is (barcodes rarely
+	// sit on gridlines, and if codes were found they already carry valid 0..1 coords).
+	if len(result.Regions) == 0 && enhanced {
+		// Defensive fallback: retry on the untouched source image if preprocessing
+		// produced zero regions.
+		if origRaw, encErr := encodePNG(img); encErr == nil {
+			if origRes, origErr := recognizePNG(origRaw, language, codes, faces, false); origErr == nil {
+				result = origRes
+			}
+		}
+	}
+	if len(result.Regions) == 0 {
+		return result, nil
+	}
+
+	// Reconstruct tables using both pixel-level visual grid/band cues and OCR
+	// regions so Excel, Feishu Bitable, and web admin tables keep accurate
+	// cells, merged spans, and wrapped lines across macOS and Windows.
+	if hasGrid {
+		lines := withoutBlanks(regionsToLines(result.Regions))
+		if st, rOff, cOff, ok := reconstructFromGridWithOffsets(grid, lines); ok {
+			// Single-pass batched refinement for any grid cell that visually
+			// contains ink pixels yet came back empty (tiny digits / 1-char cells).
+			refineSuspectCells(img, grid, &st, rOff, cOff, func(strip image.Image) ([]Region, error) {
+				stripRaw, encErr := encodePNG(strip)
+				if encErr != nil {
+					return nil, encErr
+				}
+				stripRes, recErr := recognizePNG(stripRaw, language, false, false, false)
+				return stripRes.Regions, recErr
+			})
+			result.Text, result.Table, result.StructuredTable = st.TSV(), st.Grid(), &st
+			return result, nil
+		}
+	}
+	if text, table, structured := buildTableWithImage(img, result.Regions); text != "" {
+		result.Text, result.Table, result.StructuredTable = text, table, structured
+	}
+	return result, nil
 }
 
 type imageTile struct {
@@ -147,11 +272,15 @@ func analyzeTiles(ctx context.Context, img image.Image, language string, codes b
 			}
 		}
 	}
-	lines := make([]line, 0, len(result.Regions))
-	for _, region := range result.Regions {
-		lines = append(lines, line{text: region.Text, x: float64(region.X), y: 1 - float64(region.Y+region.Height), w: float64(region.Width), h: float64(region.Height)})
+	if text, table, structured := buildTableWithImage(img, result.Regions); text != "" {
+		result.Text, result.Table, result.StructuredTable = text, table, structured
+	} else {
+		lines := make([]line, 0, len(result.Regions))
+		for _, region := range result.Regions {
+			lines = append(lines, line{text: region.Text, x: float64(region.X), y: 1 - float64(region.Y+region.Height), w: float64(region.Width), h: float64(region.Height)})
+		}
+		result.Text, result.Table = arrangeLines(lines)
 	}
-	result.Text, result.Table = arrangeLines(lines)
 	return result, nil
 }
 

@@ -7,9 +7,11 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"html"
 	"strings"
 
 	"snipaste/internal/contentnative"
+	"snipaste/internal/ocr"
 )
 
 const (
@@ -33,6 +35,120 @@ func TableFromRows(rows [][]string) contentnative.Table {
 		}
 	}
 	return table
+}
+
+// TableFromStructured converts an ocr.StructuredTable (with row/column spans)
+// into a contentnative.Table ready for Excel (.xlsx), HTML, Markdown, and TSV
+// output on all platforms.
+func TableFromStructured(src ocr.StructuredTable) contentnative.Table {
+	table := contentnative.Table{Rows: src.Rows, Columns: src.Columns, Cells: make([]contentnative.Cell, 0, len(src.Cells))}
+	for _, cell := range src.Cells {
+		rs, cs := max(1, cell.RowSpan), max(1, cell.ColumnSpan)
+		table.Cells = append(table.Cells, contentnative.Cell{
+			Row:        cell.Row,
+			Column:     cell.Column,
+			RowSpan:    rs,
+			ColumnSpan: cs,
+			Text:       cell.Text,
+		})
+	}
+	return table
+}
+
+// Markdown formats table as a GitHub-Flavored Markdown pipe table.
+func Markdown(table contentnative.Table) string {
+	if !validTableSize(table) {
+		return ""
+	}
+	rows := make([][]string, table.Rows)
+	for r := range rows {
+		rows[r] = make([]string, table.Columns)
+	}
+	for _, cell := range table.Cells {
+		if validCell(table, cell) {
+			text := strings.ReplaceAll(strings.ReplaceAll(cell.Text, "\r\n", "\n"), "\n", "<br>")
+			text = strings.ReplaceAll(text, "|", `\|`)
+			rows[cell.Row][cell.Column] = text
+		}
+	}
+	var out strings.Builder
+	writeRow := func(cols []string) {
+		out.WriteString("| ")
+		for i, c := range cols {
+			if i > 0 {
+				out.WriteString(" | ")
+			}
+			out.WriteString(c)
+		}
+		out.WriteString(" |\n")
+	}
+	writeRow(rows[0])
+	out.WriteString("|")
+	for i := 0; i < table.Columns; i++ {
+		out.WriteString(" --- |")
+	}
+	out.WriteByte('\n')
+	for r := 1; r < len(rows); r++ {
+		writeRow(rows[r])
+	}
+	return strings.TrimSuffix(out.String(), "\n")
+}
+
+// HTMLTable renders table as an HTML <table> preserving rowspan and colspan so
+// pasting into Excel, Numbers, Word, Feishu Docs, or Notion keeps full table
+// structure on both macOS and Windows.
+func HTMLTable(table contentnative.Table) string {
+	if !validTableSize(table) {
+		return ""
+	}
+	grid := make([]*contentnative.Cell, table.Rows*table.Columns)
+	covered := make([]bool, len(grid))
+	for i := range table.Cells {
+		c := &table.Cells[i]
+		if !validCell(table, *c) {
+			continue
+		}
+		grid[c.Row*table.Columns+c.Column] = c
+		for dr := 0; dr < c.RowSpan; dr++ {
+			for dc := 0; dc < c.ColumnSpan; dc++ {
+				if dr == 0 && dc == 0 {
+					continue
+				}
+				covered[(c.Row+dr)*table.Columns+(c.Column+dc)] = true
+			}
+		}
+	}
+	var b strings.Builder
+	b.WriteString("<table><tbody>")
+	for r := 0; r < table.Rows; r++ {
+		b.WriteString("<tr>")
+		for c := 0; c < table.Columns; c++ {
+			idx := r*table.Columns + c
+			if covered[idx] {
+				continue
+			}
+			cell := grid[idx]
+			b.WriteString("<td")
+			if cell != nil {
+				if cell.RowSpan > 1 {
+					fmt.Fprintf(&b, ` rowspan="%d"`, cell.RowSpan)
+				}
+				if cell.ColumnSpan > 1 {
+					fmt.Fprintf(&b, ` colspan="%d"`, cell.ColumnSpan)
+				}
+			}
+			b.WriteByte('>')
+			if cell != nil && cell.Text != "" {
+				escaped := html.EscapeString(cell.Text)
+				escaped = strings.ReplaceAll(escaped, "\n", "<br>")
+				b.WriteString(escaped)
+			}
+			b.WriteString("</td>")
+		}
+		b.WriteString("</tr>")
+	}
+	b.WriteString("</tbody></table>")
+	return b.String()
 }
 
 func TSV(table contentnative.Table) string {

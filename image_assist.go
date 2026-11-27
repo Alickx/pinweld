@@ -16,35 +16,213 @@ import (
 	"snipaste/internal/ocr"
 )
 
-var privateText = regexp.MustCompile(`(?i)[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}|(?:^|\D)(?:1[3-9]\d[ -]?\d{4}[ -]?\d{4}|(?:0\d{2,3}[ -]|\+\d{1,3}[ .-])\d[\d .-]{5,}\d|\d{3}[ .-]\d{3}[ .-]\d{4}|\d{17}[0-9x])(?:\D|$)`)
-var paymentNumber = regexp.MustCompile(`\d(?:[ -]?\d){12,18}`)
+var privateText = regexp.MustCompile(`(?i)[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}|(?:^|[^0-9a-z])(?:1[3-9]\d[ -]?\d{4}[ -]?\d{4}|(?:0\d{2,3}[ -]|\+\d{1,3}[ .-])\d[\d .-]{5,}\d|\d{3}[ .-]\d{3}[ .-]\d{4}|\d{17}[0-9x])(?:[^0-9a-z]|$)`)
+
+// numberRun finds a number written in groups: digits with spaces, hyphens,
+// dots or brackets between them, an optional leading + for a country code, and
+// an optional trailing X/x for Chinese resident ID numbers. Slashes are
+// excluded so dates like 05/12/2026 are not merged into phone numbers.
+var numberRun = regexp.MustCompile(`\+?\(?\d[\d \-.()]{4,}[\dXx]`)
 
 func sensitiveText(text string) bool {
 	text = norm.NFKC.String(text)
 	if privateText.MatchString(text) {
 		return true
 	}
-	for _, match := range paymentNumber.FindAllStringIndex(text, -1) {
-		if match[0] > 0 && isASCIIDigit(text[match[0]-1]) || match[1] < len(text) && isASCIIDigit(text[match[1]]) {
+	for _, match := range numberRun.FindAllStringIndex(text, -1) {
+		if !validNumberBoundary(text, match[0], match[1]) {
 			continue
 		}
-		digits := strings.NewReplacer(" ", "", "-", "").Replace(text[match[0]:match[1]])
-		sum := 0
-		for index := range len(digits) {
-			value := int(digits[index] - '0')
-			if (len(digits)-index)%2 == 0 {
-				value *= 2
-				if value > 9 {
-					value -= 9
-				}
-			}
-			sum += value
-		}
-		if sum != 0 && sum%10 == 0 {
+		if numberSensitive(text[match[0]:match[1]]) {
 			return true
 		}
 	}
 	return false
+}
+
+// validNumberBoundary rejects matches embedded inside longer alphanumeric
+// identifiers (e.g. "ID138123456789" or "REF13800138000A").
+func validNumberBoundary(text string, start, end int) bool {
+	if start > 0 && isASCIIAlphaNum(text[start-1]) {
+		return false
+	}
+	if end < len(text) && isASCIIAlphaNum(text[end]) {
+		return false
+	}
+	return true
+}
+
+func isASCIIAlphaNum(value byte) bool {
+	return isASCIIDigit(value) || value >= 'a' && value <= 'z' || value >= 'A' && value <= 'Z'
+}
+
+// numberSensitive reports whether a joined run of digits is a phone, landline,
+// bank card or Chinese resident ID number, however it was grouped.
+func numberSensitive(raw string) bool {
+	// Reject runs that bridge wide gaps (e.g. two table columns separated by
+	// multiple spaces or unrelated punctuation), while still allowing double
+	// spaces that OCR occasionally emits inside a single number.
+	if hasWideGap(raw) {
+		return false
+	}
+	digits := make([]byte, 0, len(raw))
+	hasTrailX := false
+	for index := range len(raw) {
+		ch := raw[index]
+		if isASCIIDigit(ch) {
+			digits = append(digits, ch)
+		} else if (ch == 'X' || ch == 'x') && index == len(raw)-1 {
+			hasTrailX = true
+		}
+	}
+	number := string(digits)
+	if hasTrailX {
+		// Only a Chinese 18-digit resident ID ends with X/x.
+		return len(number) == 17 && chinaIDValid(number+"X")
+	}
+	if len(number) == 18 && chinaIDValid(number) {
+		return true
+	}
+	// Reject date+time or version-like dot/hyphen runs unless they are clearly
+	// phone/card structured.
+	if looksLikeDateOrVersion(raw) {
+		return false
+	}
+	if len(number) == 11 && number[0] == '1' && number[1] >= '3' && number[1] <= '9' {
+		return true
+	}
+	if len(number) == 13 && strings.HasPrefix(number, "86") && number[2] == '1' && number[3] >= '3' && number[3] <= '9' {
+		return true
+	}
+	if len(number) >= 10 && len(number) <= 12 && landlineShape(raw, number) {
+		// A landline with an explicit 3-4 digit area code: 010-1234 5678,
+		// (010) 8888 8888, 0755 12345678.
+		return true
+	}
+	if len(number) >= 13 && len(number) <= 19 && luhnValid(number) {
+		return true
+	}
+	return false
+}
+
+func hasWideGap(raw string) bool {
+	seps := 0
+	for index := range len(raw) {
+		if isASCIIDigit(raw[index]) || raw[index] == 'X' || raw[index] == 'x' {
+			seps = 0
+			continue
+		}
+		seps++
+		if seps > 3 {
+			return true
+		}
+	}
+	return false
+}
+
+var datePrefixPattern = regexp.MustCompile(`^(?:19|20)\d{2}[-.]\d{1,2}[-.]\d{1,2}\b`)
+
+func looksLikeDateOrVersion(raw string) bool {
+	if datePrefixPattern.MatchString(raw) {
+		return true
+	}
+	// Dotted version-like tuples with >= 3 dots and short parts (e.g. IPv4).
+	if strings.Count(raw, ".") == 3 && !strings.ContainsAny(raw, " -()") {
+		parts := strings.Split(raw, ".")
+		if len(parts) == 4 {
+			ipv4 := true
+			for _, part := range parts {
+				if len(part) == 0 || len(part) > 3 {
+					ipv4 = false
+					break
+				}
+			}
+			if ipv4 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// landlineShape checks whether raw starts with an explicit Chinese 3-4 digit
+// area code (0xx or 0xxx) separated from the local subscriber number by '-',
+// ' ', or ')', avoiding false positives on dotted dates or arbitrary 0-prefixed
+// numbers joined across spaces.
+func landlineShape(raw, digits string) bool {
+	if len(digits) < 10 || len(digits) > 12 || digits[0] != '0' {
+		return false
+	}
+	trimmed := strings.TrimPrefix(raw, "(")
+	if len(trimmed) < 5 || trimmed[0] != '0' {
+		return false
+	}
+	areaLen := 0
+	for areaLen < len(trimmed) && isASCIIDigit(trimmed[areaLen]) {
+		areaLen++
+	}
+	if areaLen != 3 && areaLen != 4 {
+		return false
+	}
+	if areaLen >= len(trimmed) {
+		return false
+	}
+	sep := trimmed[areaLen]
+	if sep != '-' && sep != ' ' && sep != ')' {
+		return false
+	}
+	// If opened with '(', require closing ')' right after the area code.
+	if strings.HasPrefix(raw, "(") && sep != ')' {
+		return false
+	}
+	return true
+}
+
+// chinaIDValid checks the ISO 7064:1983 MOD 11-2 checksum and plausible birth
+// year/month/day of a Chinese 18-character resident identity number.
+func chinaIDValid(id string) bool {
+	if len(id) != 18 {
+		return false
+	}
+	weights := [17]int{7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2}
+	sum := 0
+	for index, w := range weights {
+		if !isASCIIDigit(id[index]) {
+			return false
+		}
+		sum += int(id[index]-'0') * w
+	}
+	// Basic birth date sanity: year 1900..2099, month 01..12, day 01..31.
+	year := (int(id[6]-'0')*10+int(id[7]-'0'))*100 + int(id[8]-'0')*10 + int(id[9]-'0')
+	month := int(id[10]-'0')*10 + int(id[11]-'0')
+	day := int(id[12]-'0')*10 + int(id[13]-'0')
+	if year < 1900 || year > 2099 || month < 1 || month > 12 || day < 1 || day > 31 {
+		return false
+	}
+	const checkTable = "10X98765432"
+	expected := checkTable[sum%11]
+	last := id[17]
+	if last == 'x' {
+		last = 'X'
+	}
+	return last == expected
+}
+
+// luhnValid reports whether the digits carry the check digit of a card
+// number, which is what tells a bank card from a run of the same length.
+func luhnValid(digits string) bool {
+	sum := 0
+	for index := range len(digits) {
+		value := int(digits[index] - '0')
+		if (len(digits)-index)%2 == 0 {
+			value *= 2
+			if value > 9 {
+				value -= 9
+			}
+		}
+		sum += value
+	}
+	return sum != 0 && sum%10 == 0
 }
 
 func isASCIIDigit(value byte) bool { return value >= '0' && value <= '9' }
@@ -239,9 +417,21 @@ func (s *session) assistImage(target *annot) {
 	s.ocrSequence++
 	sequence := s.ocrSequence
 	s.blurBusy = true
-	s.flash("正在本机分析图片…")
+	s.flash("正在本机分析图片…（" + s.app.keys().keyHint("cancel") + " 取消）")
 	s.refresh(nil)
-	deadline := time.AfterFunc(20*time.Second, func() {
+	// The system builds its reading models the first time a picture is
+	// analyzed, which can take longer than the wait a person is willing to
+	// watch: the first answer says so instead of claiming a timeout.
+	notice := time.AfterFunc(12*time.Second, func() {
+		win.Update(func() {
+			if view.win != win || s.ocrSequence != sequence || !s.blurBusy {
+				return
+			}
+			s.flash("本机识别仍在进行 · 第一次使用要初始化系统模型（" + s.app.keys().keyHint("cancel") + " 取消）")
+			s.refresh(nil)
+		})
+	})
+	deadline := time.AfterFunc(2*time.Minute, func() {
 		win.Update(func() {
 			if view.win != win || s.ocrSequence != sequence {
 				return
@@ -254,11 +444,14 @@ func (s *session) assistImage(target *annot) {
 		})
 	})
 	go func() {
-		defer deadline.Stop()
+		defer func() {
+			notice.Stop()
+			deadline.Stop()
+		}()
 		var marks []annot
-		message := "没有检测到可擦除的内容，或附近没有可用于补绘的背景。"
+		message := "没有检测到可擦除的内容：请框选要去的文字、条码或物体，或改用马赛克、模糊。"
 		if privacy {
-			message = "未检测到受支持的隐私内容，请人工检查后再分享。"
+			message = "未检测到受支持的隐私内容（号码、邮箱、人脸、条码），请人工检查后再分享。"
 		}
 		if img := job.render(); img != nil {
 			result, err := ocr.AnalyzeContent(img, language, privacy)
@@ -270,7 +463,7 @@ func (s *session) assistImage(target *annot) {
 					marks = append(marks, annot{tool: toolRedact, from: pt{X: bounds.X, Y: bounds.Y}, to: pt{X: bounds.maxX(), Y: bounds.maxY()}})
 				}
 				if len(marks) > 0 {
-					message = fmt.Sprintf("已遮挡 %d 处 · 请检查遗漏，⇧R 补画 · 仅输出合成图", len(marks))
+					message = fmt.Sprintf("已遮挡 %d 处 · 请检查遗漏，%s 补画 · 仅输出合成图", len(marks), s.app.keys().keyHint("redact"))
 				}
 			default:
 				regions := repairRegions(result, job.sel, *target)

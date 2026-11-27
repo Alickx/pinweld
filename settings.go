@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,6 +16,12 @@ import (
 	"snipaste/internal/ax"
 	"snipaste/internal/fileutil"
 	"snipaste/internal/history"
+	"snipaste/internal/onnxocr"
+)
+
+const (
+	ocrEngineSystem = "system"
+	ocrEngineONNX   = "onnx"
 )
 
 // defaults are the keys and the place a screenshot goes without prefs.
@@ -47,11 +54,33 @@ type prefs struct {
 	Filename      string            `json:"filenameTemplate"`
 	CustomColors  [8]string         `json:"customColors"`
 	Shortcuts     map[string]string `json:"shortcuts,omitempty"`
+	OCREngine     string            `json:"ocrEngine,omitempty"`
+	ModelMirror   string            `json:"modelMirror,omitempty"`
 }
 
 func defaultPrefs() prefs {
 	return prefs{CaptureShortcut: defaultCaptureShortcut, PinShortcut: defaultPinShortcut, RepeatShortcut: defaultRepeatShortcut,
-		WindowShortcut: defaultWindowShortcut, ControlPick: true, HistoryLimit: history.DefaultLimit, OutputFormat: "PNG", Filename: defaultFilename}
+		WindowShortcut: defaultWindowShortcut, ControlPick: true, HistoryLimit: history.DefaultLimit, OutputFormat: "PNG", Filename: defaultFilename,
+		OCREngine: ocrEngineSystem}
+}
+
+func ocrModelsDir() string {
+	dir, err := dataDir()
+	if err != nil || dir == "" {
+		return ""
+	}
+	return filepath.Join(dir, "models", "ocr")
+}
+
+func normalizeOCREngine(v string) string {
+	if v == ocrEngineONNX {
+		return ocrEngineONNX
+	}
+	return ocrEngineSystem
+}
+
+func (a *app) syncOCREngine() {
+	onnxocr.ConfigureDefault(ocrModelsDir(), a.prefs.OCREngine == ocrEngineONNX)
 }
 
 func dataDir() (string, error) {
@@ -105,6 +134,7 @@ func loadPrefs() prefs {
 	if p.HistoryLimit < 0 || p.HistoryLimit > history.MaxLimit {
 		p.HistoryLimit = history.DefaultLimit
 	}
+	p.OCREngine = normalizeOCREngine(p.OCREngine)
 	return p
 }
 
@@ -140,6 +170,12 @@ type settings struct {
 	shortcutDraft map[string]*shortcutEdit
 	recording     string
 	recordFocused bool
+	// Offline ONNX OCR engine download/status state.
+	ocrStatus     onnxocr.Status
+	ocrChoice     string
+	ocrBusy       bool
+	ocrProgress   string
+	ocrCancel     context.CancelFunc
 }
 
 // openSettings shows the window of the settings, or brings it in front.
@@ -162,6 +198,10 @@ func (a *app) openSettings() {
 	s.win.OnClose(func(e *mygo.CloseEvent) {
 		if s.saving {
 			e.PreventDefault()
+			return
+		}
+		if s.ocrCancel != nil {
+			s.ocrCancel()
 		}
 	})
 	s.win.OnClosed(func() {
@@ -174,6 +214,110 @@ func (a *app) openSettings() {
 			s.win.Invalidate()
 		}
 	})
+}
+
+func (a *app) openSettingsOnPage(page string) {
+	a.openSettings()
+	if a.settings != nil && page != "" {
+		a.settings.page = page
+		if a.settings.win != nil {
+			a.settings.win.Invalidate()
+		}
+	}
+}
+
+func (s *settings) refreshOCRStatus() {
+	s.ocrStatus = onnxocr.CheckStatus(ocrModelsDir())
+}
+
+func (s *settings) installONNXModels() {
+	if s.ocrBusy || s.win == nil {
+		return
+	}
+	dir := ocrModelsDir()
+	if dir == "" {
+		s.err = "无法确定应用数据目录，无法下载模型。"
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	s.ocrCancel = cancel
+	s.ocrBusy = true
+	s.err = ""
+	s.ocrProgress = "准备下载 ONNX Runtime 与表格识别模型（约 35 MB）…"
+	win := s.win
+	mirror := strings.TrimSpace(s.draft.ModelMirror)
+	go func() {
+		err := onnxocr.Install(ctx, dir, mirror, func(p onnxocr.Progress) {
+			win.Update(func() {
+				if s.win != win {
+					return
+				}
+				switch p.Stage {
+				case "downloading":
+					if p.Size > 0 {
+						pct := int(p.Downloaded * 100 / p.Size)
+						s.ocrProgress = fmt.Sprintf("[%d/%d] 正在下载 %s… %d%% (%.1f / %.1f MB)",
+							p.Index+1, p.Total, p.AssetName, pct, float64(p.Downloaded)/(1024*1024), float64(p.Size)/(1024*1024))
+					} else {
+						s.ocrProgress = fmt.Sprintf("[%d/%d] 正在下载 %s… %.1f MB",
+							p.Index+1, p.Total, p.AssetName, float64(p.Downloaded)/(1024*1024))
+					}
+				case "verifying":
+					s.ocrProgress = fmt.Sprintf("[%d/%d] 正在校验 %s…", p.Index+1, p.Total, p.AssetName)
+				case "extracting":
+					s.ocrProgress = fmt.Sprintf("[%d/%d] 正在解压 %s…", p.Index+1, p.Total, p.AssetName)
+				case "done":
+					s.ocrProgress = "离线高精度引擎安装完成。"
+				}
+			})
+		})
+		win.Update(func() {
+			if s.win != win {
+				return
+			}
+			s.ocrBusy = false
+			s.ocrCancel = nil
+			s.refreshOCRStatus()
+			if err != nil {
+				if errors.Is(err, context.Canceled) {
+					s.ocrProgress = "已取消下载。"
+				} else {
+					s.ocrProgress = ""
+					s.err = "离线模型下载失败：" + err.Error()
+				}
+				return
+			}
+			// Auto-switch to offline ONNX engine once installation succeeds.
+			s.draft.OCREngine = ocrEngineONNX
+			s.ocrChoice = ocrEngineChoiceLabel(ocrEngineONNX)
+			s.app.prefs.OCREngine = ocrEngineONNX
+			s.app.syncOCREngine()
+			s.ocrProgress = fmt.Sprintf("离线高精度引擎已就绪（%.1f MB），已自动启用。", float64(s.ocrStatus.InstalledBytes)/(1024*1024))
+		})
+	}()
+}
+
+func (s *settings) cancelONNXInstall() {
+	if s.ocrCancel != nil {
+		s.ocrCancel()
+	}
+}
+
+func (s *settings) removeONNXModels() {
+	if s.ocrBusy {
+		return
+	}
+	if err := onnxocr.Remove(ocrModelsDir()); err != nil {
+		s.err = "删除离线模型失败：" + err.Error()
+		return
+	}
+	s.err = ""
+	s.refreshOCRStatus()
+	s.draft.OCREngine = ocrEngineSystem
+	s.ocrChoice = ocrEngineChoiceLabel(ocrEngineSystem)
+	s.app.prefs.OCREngine = ocrEngineSystem
+	s.app.syncOCREngine()
+	s.ocrProgress = "已删除本地离线模型，已切回系统快速引擎。"
 }
 
 // askAccessibility asks the system for the accessibility permission, which
@@ -248,6 +392,8 @@ func (s *settings) save() {
 		}
 		next.CustomColors[index] = value
 	}
+	next.OCREngine = normalizeOCREngine(next.OCREngine)
+	next.ModelMirror = strings.TrimSpace(next.ModelMirror)
 	if next.HistoryLimit < 0 || next.HistoryLimit > history.MaxLimit {
 		s.page = pageHistory
 		s.err = "历史保留张数必须在 0 到 500 之间。"
@@ -273,6 +419,7 @@ func (s *settings) save() {
 				return
 			}
 			s.app.prefs = next
+			s.app.syncOCREngine()
 			s.app.setupMenu()
 			if s.app.tray != nil {
 				s.app.tray.SetMenu(s.app.trayMenu())

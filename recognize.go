@@ -6,8 +6,32 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/transfer"
+	"snipaste/internal/content"
+	"snipaste/internal/contentnative"
 	"snipaste/internal/ocr"
 )
+
+// writeTableClipboard writes both plain-text TSV and HTML <table>
+// representations to the system clipboard so pasting into Excel/Numbers,
+// Feishu Docs, Word, or Notion keeps columns and merged cells intact across
+// macOS and Windows.
+func writeTableClipboard(tsv string, table contentnative.Table) {
+	markup := content.HTMLTable(table)
+	if markup == "" {
+		mygo.Clipboard.WriteText(tsv)
+		go mygo.Clipboard.Flush()
+		return
+	}
+	data := transfer.New(transfer.NewItem(
+		transfer.Bytes(transfer.Text, []byte(tsv)),
+		transfer.Bytes(transfer.HTML, []byte(markup)),
+	))
+	if err := mygo.Clipboard.Write(data); err != nil {
+		mygo.Clipboard.WriteText(tsv)
+	}
+	go mygo.Clipboard.Flush()
+}
 
 // recognize reads the text in the selection with the system's Vision
 // framework, puts it on the clipboard, and says how much there was. The
@@ -46,6 +70,23 @@ func (s *session) recognize() {
 					s.flash("没有识别到文字或条码")
 				}
 			default:
+				if result.StructuredTable != nil && len(result.Codes) == 0 {
+					st := *result.StructuredTable
+					if st.ExcelChrome {
+						st = st.StripExcelChrome()
+					}
+					table := content.TableFromStructured(st)
+					tsv := st.TSV()
+					if strings.TrimSpace(tsv) != "" {
+						writeTableClipboard(tsv, table)
+						kind := st.Style.String()
+						if kind == "" {
+							kind = "表格"
+						}
+						s.flash(fmt.Sprintf("已复制%s（%d 行 × %d 列）· 可直接粘贴到 Excel / 飞书 / Word", kind, st.Rows, st.Columns))
+						break
+					}
+				}
 				mygo.Clipboard.WriteText(text)
 				go mygo.Clipboard.Flush()
 				lines := strings.Count(text, "\n") + 1

@@ -12,6 +12,7 @@ import (
 const (
 	pageCapture = "capture"
 	pageOutput  = "output"
+	pageOCR     = "ocr"
 	pageHistory = "history"
 	pagePalette = "palette"
 )
@@ -19,12 +20,32 @@ const (
 var settingsPages = [...]struct{ id, title, description string }{
 	{pageCapture, "截图与拾取", "选择截图中包含的内容，以及悬停时的拾取方式。"},
 	{pageOutput, "保存与导出", "设置保存位置、图像格式和文件名。"},
+	{pageOCR, "文字与表格识别", "选择本地 OCR 与表格结构识别引擎，管理离线高精度模型包。"},
 	{pageHistory, "截图历史", "管理本机截图记录的容量与保存内容。"},
 	{pagePalette, "标注配色", "定制截图和贴图编辑器的 8 个工具栏色块。"},
 	{pageAppKeys, "全局与菜单", "全局热键可在其他 App 中触发；菜单热键仅在 Snipaste 内生效。"},
 	{pageCaptureKeys, "截图操作", "配置选区、拾取和输出。选区方向键可配合 ⇧ 加速、⌘ 移动。"},
 	{pageAnnotKeys, "标注工具", "切换绘图工具、编辑标注及确认文字。"},
 	{pagePinKeys, "贴图操作", "配置贴图窗口的编辑、变换和移动。按 ⇧ 可加速移动。"},
+}
+
+const (
+	ocrLabelSystem = "系统快速引擎（免下载 + 视觉网格增强）"
+	ocrLabelONNX   = "离线高精度引擎（PP-OCRv4 + SLANet_plus）"
+)
+
+func ocrEngineChoiceLabel(engine string) string {
+	if engine == ocrEngineONNX {
+		return ocrLabelONNX
+	}
+	return ocrLabelSystem
+}
+
+func ocrEngineFromLabel(label string) string {
+	if label == ocrLabelONNX {
+		return ocrEngineONNX
+	}
+	return ocrEngineSystem
 }
 
 type shortcutEdit struct {
@@ -35,8 +56,11 @@ type shortcutEdit struct {
 func newSettings(a *app) *settings {
 	s := &settings{
 		app: a, draft: a.prefs, page: pageCapture, defaultDir: defaultSaveDir(),
-		historyChoice: strconv.Itoa(a.prefs.HistoryLimit), shortcutDraft: make(map[string]*shortcutEdit, len(shortcutSpecs)),
+		historyChoice: strconv.Itoa(a.prefs.HistoryLimit),
+		ocrChoice:     ocrEngineChoiceLabel(a.prefs.OCREngine),
+		shortcutDraft: make(map[string]*shortcutEdit, len(shortcutSpecs)),
 	}
+	s.refreshOCRStatus()
 	for _, spec := range shortcutSpecs {
 		s.shortcutDraft[spec.id] = &shortcutEdit{value: a.prefs.shortcut(spec.id)}
 	}
@@ -55,12 +79,12 @@ func (s *settings) view(c *ui.Context) {
 	ui.Row(c).Fill().Children(func() {
 		ui.Sidebar(c.Key("settings-nav"), &s.page, func() {
 			ui.SidebarSection(c.Key("feature-settings"), "功能设置", nil, func() {
-				for _, page := range settingsPages[:4] {
+				for _, page := range settingsPages[:5] {
 					ui.SidebarItem(c, page.id, nil, page.title)
 				}
 			})
 			ui.SidebarSection(c.Key("shortcut-settings"), "快捷键", nil, func() {
-				for _, page := range settingsPages[4:] {
+				for _, page := range settingsPages[5:] {
 					ui.SidebarItem(c, page.id, nil, page.title)
 				}
 			})
@@ -86,6 +110,8 @@ func (s *settings) view(c *ui.Context) {
 						s.capturePage(c)
 					case pageOutput:
 						s.outputPage(c)
+					case pageOCR:
+						s.ocrPage(c)
 					case pageHistory:
 						s.historyPage(c)
 					case pagePalette:
@@ -159,6 +185,55 @@ func (s *settings) outputPage(c *ui.Context) {
 		})
 		ui.TextInput(c.Key("filename-template"), &s.draft.Filename).Label("文件名模板").Placeholder(defaultFilename).Disabled(s.saving)
 		settingsNote(c, "文件名模板（不含扩展名）：{kind} {date} {time} {width} {height}。")
+	})
+}
+
+func (s *settings) ocrPage(c *ui.Context) {
+	settingsCard(c, "ocr-engine-card", "识别引擎", func() {
+		choices := []string{ocrLabelSystem, ocrLabelONNX}
+		ui.Select(c.Key("ocr-engine-select"), &s.ocrChoice, choices).Label("识别引擎").FillWidth().Disabled(s.saving || s.ocrBusy).
+			OnChange(func() {
+				s.draft.OCREngine = ocrEngineFromLabel(s.ocrChoice)
+			})
+		if s.draft.OCREngine == ocrEngineONNX && !s.ocrStatus.Ready {
+			settingsNote(c, "尚未下载离线模型包：未安装前将自动回退到「系统快速引擎 + 视觉网格增强」。")
+		} else if s.draft.OCREngine == ocrEngineONNX {
+			settingsNote(c, "已启用离线高精度引擎：使用 PP-OCRv4 识别中英文与数字，使用 SLANet_plus 还原合并单元格与复杂表头，macOS 与 Windows 效果一致。")
+		} else {
+			settingsNote(c, "系统快速引擎免下载、响应快：结合去网格线、小字 2× 放大与漏字单元格补识，适合日常快速提取。")
+		}
+	})
+
+	settingsCard(c, "ocr-models-card", "离线高精度模型包（PP-OCRv4 + SLANet_plus）", func() {
+		if s.ocrStatus.Ready {
+			ui.Text(c, fmt.Sprintf("状态：已安装（%.1f MB）", float64(s.ocrStatus.InstalledBytes)/(1024*1024))).FontSize(13).Bold()
+		} else if !s.ocrStatus.PlatformSupported {
+			ui.Text(c, "状态：当前平台暂不支持自动下载 ONNX Runtime").FontSize(13).TextColor(c.Theme().Danger)
+		} else {
+			ui.Text(c, fmt.Sprintf("状态：未安装（缺少 %d 个组件，总计约 35 MB，完全本地运行）", len(s.ocrStatus.MissingAssets))).FontSize(13)
+		}
+		if s.ocrStatus.Dir != "" {
+			settingsNote(c, "存储路径："+s.ocrStatus.Dir)
+		}
+		ui.TextInput(c.Key("ocr-mirror"), &s.draft.ModelMirror).Label("可选镜像地址").
+			Placeholder("默认自动回退 HuggingFace / hf-mirror / ModelScope，可自定义如 https://hf-mirror.com").
+			Disabled(s.saving || s.ocrBusy)
+		if s.ocrProgress != "" {
+			ui.Text(c, s.ocrProgress).FontSize(12).TextColor(c.Theme().Accent)
+		}
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			if s.ocrBusy {
+				ui.Button(c.Key("ocr-cancel"), "取消下载").OnClick(s.cancelONNXInstall)
+			} else if !s.ocrStatus.Ready {
+				ui.PrimaryButton(c.Key("ocr-download"), "下载并启用离线引擎…").Disabled(s.saving || !s.ocrStatus.PlatformSupported).OnClick(s.installONNXModels)
+			} else {
+				ui.Button(c.Key("ocr-recheck"), "重新检查").Disabled(s.saving).OnClick(func() {
+					s.refreshOCRStatus()
+					s.ocrProgress = "已刷新本地模型状态。"
+				})
+				ui.Button(c.Key("ocr-remove"), "删除离线模型").Disabled(s.saving).OnClick(s.removeONNXModels)
+			}
+		})
 	})
 }
 
@@ -300,6 +375,9 @@ func (s *settings) resetPage() {
 	case pageOutput:
 		s.draft.SaveDir, s.draft.AutoSave = defaults.SaveDir, defaults.AutoSave
 		s.draft.OutputFormat, s.draft.Filename = defaults.OutputFormat, defaults.Filename
+	case pageOCR:
+		s.draft.OCREngine, s.draft.ModelMirror = defaults.OCREngine, defaults.ModelMirror
+		s.ocrChoice = ocrEngineChoiceLabel(defaults.OCREngine)
 	case pageHistory:
 		s.draft.HistoryLimit, s.draft.FlatHistory = defaults.HistoryLimit, defaults.FlatHistory
 		s.historyChoice = strconv.Itoa(defaults.HistoryLimit)

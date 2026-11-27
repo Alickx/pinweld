@@ -25,7 +25,7 @@ func (o *overlay) view(c *ui.Context) {
 	if o.sess.whiteboard {
 		label = "白板画布"
 	}
-	if o.hint != "" && o.text == nil && time.Since(o.hintAt) <= 2500*time.Millisecond {
+	if o.hint != "" && o.text == nil && (o.sess.blurBusy || time.Since(o.hintAt) <= 2500*time.Millisecond) {
 		label += " · " + o.hint
 	}
 	root.Label(label)
@@ -423,7 +423,7 @@ func (o *overlay) paintMagnifier(p *ui.Painter, area box) {
 // paintHint draws the line of keys at the bottom of the window.
 func (o *overlay) paintHint(p *ui.Painter, area box) {
 	text := o.hint
-	if text == "" || time.Since(o.hintAt) > 2500*time.Millisecond {
+	if text == "" || (!o.sess.blurBusy && time.Since(o.hintAt) > 2500*time.Millisecond) {
 		text = ""
 	}
 	if text == "" {

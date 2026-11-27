@@ -198,3 +198,60 @@ func TestSensitiveTextRecognitionRules(t *testing.T) {
 		}
 	}
 }
+
+// card returns a card number that carries a valid check digit, built from a
+// prefix so the test does not hold a real one.
+func card(prefix string) string {
+	digits := prefix + "0"
+	for check := byte('0'); check <= '9'; check++ {
+		digits = prefix + string(check)
+		if luhnValid(digits) {
+			return digits
+		}
+	}
+	return digits
+}
+
+// TestSensitiveTextGrouping covers the same numbers written the ways the
+// system reads them: the gaps between the groups of one picture are not the
+// gaps of another, so the groups alone must not decide.
+func TestSensitiveTextGrouping(t *testing.T) {
+	eight := "88888888"
+	tight := "138" + eight
+	valid := card("4" + "11111111111111")
+	for _, line := range []string{
+		"手机：" + tight,
+		"手机：" + tight[:3] + " " + tight[3:7] + " " + tight[7:],
+		"手机：" + tight[:3] + "." + tight[3:7] + "." + tight[7:],
+		"手机：" + tight[:3] + "  " + tight[3:7] + "  " + tight[7:],
+		"手机：" + tight[:3] + "\u3000" + tight[3:7] + "\u3000" + tight[7:],
+		"手机：" + "+86 " + tight[:3] + " " + tight[3:7] + " " + tight[7:],
+		"客服：(010) " + eight[:4] + " " + eight[4:],
+		"卡号：" + valid[:4] + " " + valid[4:8] + " " + valid[8:12] + " " + valid[12:],
+		"卡号：" + valid,
+		"证件：110105 19491231 002X",
+		"证件：110105-19491231-002x",
+		"证件：110101 19900307 0011",
+	} {
+		if !sensitiveText(line) {
+			t.Errorf("not classified: %q", line)
+		}
+	}
+	for _, line := range []string{
+		"版本 1.18.0 · 构建 20241127",
+		"日期 2026-11-27 时间 14:35",
+		"日期 2026-11-27 14.35",
+		"日期 05/12/2026 12",
+		"地址 192.168.100.123",
+		"尺寸 1280 × 720",
+		"订单号 " + "1" + "1111111111111",
+		"编号 " + "9" + "8888" + " " + "8888",
+		"REF" + tight + "A",
+		"010    2026    1127",
+		"编号 110105 19491231 001X",
+	} {
+		if sensitiveText(line) {
+			t.Errorf("unlikely private: %q", line)
+		}
+	}
+}

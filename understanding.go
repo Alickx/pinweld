@@ -39,6 +39,13 @@ type understandingWindow struct {
 type understandingSheet struct {
 	name, original, text string
 	table                contentnative.Table
+	styleLabel           string
+	hasExcelChrome       bool
+	stripped             bool
+	rawTable             contentnative.Table
+	strippedTable        contentnative.Table
+	rawText              string
+	strippedText         string
 }
 
 func (a *app) understandingItem() *mygo.MenuItem {
@@ -151,22 +158,62 @@ func (w *understandingWindow) applyResult(result content.Result) {
 		codes = append(codes, code.Kind+"："+value)
 	}
 	w.barcodes = strings.Join(codes, "\n")
+	styleLabel := ""
+	var excelStripped *contentnative.Table
+	if st := result.OCR.StructuredTable; st != nil {
+		styleLabel = st.Style.String()
+		if st.ExcelChrome {
+			clean := st.StripExcelChrome()
+			converted := content.TableFromStructured(clean)
+			excelStripped = &converted
+		}
+	}
 	for _, table := range result.Tables() {
 		if text := content.TSV(table); text != "" {
-			w.sheets = append(w.sheets, understandingSheet{name: fmt.Sprintf("表格 %d", len(w.sheets)+1), original: text, text: text, table: table})
+			sheet := understandingSheet{
+				name:       fmt.Sprintf("表格 %d", len(w.sheets)+1),
+				original:   text,
+				text:       text,
+				table:      table,
+				styleLabel: styleLabel,
+				rawTable:   table,
+				rawText:    text,
+			}
+			if len(w.sheets) == 0 && excelStripped != nil {
+				if strippedText := content.TSV(*excelStripped); strippedText != "" && strippedText != text {
+					sheet.hasExcelChrome = true
+					sheet.stripped = true
+					sheet.strippedTable = *excelStripped
+					sheet.strippedText = strippedText
+					sheet.table = *excelStripped
+					sheet.original = strippedText
+					sheet.text = strippedText
+				}
+			}
+			w.sheets = append(w.sheets, sheet)
 		}
 	}
 	if len(w.sheets) > 0 {
 		w.sheet = w.sheets[0].name
+		// Switch directly to the table tab when a strong structured table
+		// (Excel, Feishu Bitable, or web admin table) was detected.
+		if result.OCR.StructuredTable != nil && styleLabel != "" && styleLabel != "无边框表格" {
+			w.tab = 1
+		}
 	}
 	if w.text == "" && w.barcodes == "" {
 		w.status = "没有识别到文字或条码。"
 		return
 	}
 	w.status = fmt.Sprintf("本地识别完成 · %d 个条码 · %d 张表格", len(codes), len(w.sheets))
-	if result.LayoutAvailable {
+	switch {
+	case result.OCR.Engine == "onnx":
+		w.status += " · 离线高精度 ONNX 引擎"
+	case result.LayoutAvailable:
 		w.status += " · Vision 文档布局"
-	} else if len(w.sheets) != 0 {
+	case len(w.sheets) != 0 && styleLabel != "":
+		w.status += " · " + styleLabel + "网格结构重建"
+	case len(w.sheets) != 0:
 		w.status += " · 表格按文字位置推断，请校对"
 	}
 }
@@ -297,6 +344,9 @@ func (w *understandingWindow) view(c *ui.Context) {
 			ui.Button(c.Key("understand-paste"), "粘贴图片").Disabled(w.busy).OnClick(w.paste)
 			ui.Box(c).Grow(1)
 			ui.Select(c.Key("understand-language"), &w.language, languages).Label("识别语言").Disabled(w.busy)
+			ui.Button(c.Key("understand-engine"), "引擎设置…").Disabled(w.busy).OnClick(func() {
+				w.app.openSettingsOnPage(pageOCR)
+			})
 			ui.Button(c.Key("understand-reread"), "重新识别").Disabled(w.busy || w.img == nil).OnClick(func() {
 				img := w.img
 				w.analyze(func() (*image.RGBA, error) { return img, nil })
@@ -361,10 +411,48 @@ func (w *understandingWindow) tableView(c *ui.Context) {
 	if active == nil {
 		return
 	}
-	ui.Text(c, "用制表符分列。改写 TSV 后导出为普通网格，不保留合并单元格。").FontSize(12)
+	if active.hasExcelChrome {
+		label := "保留 Excel 行号列标"
+		if !active.stripped {
+			label = "去除 Excel 行号列标"
+		}
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "检测到 Excel 行号 / 列标（A/B/C、1/2/3）").FontSize(12).TextColor(c.Theme().TextMuted)
+			ui.Button(c.Key("understand-excel-chrome"), label).Disabled(w.busy).OnClick(func() {
+				active.stripped = !active.stripped
+				if active.stripped {
+					active.table, active.original, active.text = active.strippedTable, active.strippedText, active.strippedText
+				} else {
+					active.table, active.original, active.text = active.rawTable, active.rawText, active.rawText
+				}
+			})
+		})
+	}
+	ui.Text(c, "用制表符分列。复制表格同时写入 TSV 与 HTML，可直接粘贴到 Excel、飞书或 Word；改写 TSV 后导出为普通网格。").FontSize(12)
 	ui.TextArea(c.Key("understand-table-"+active.name), &active.text).Grow(1).FillWidth().ReadOnly(w.busy).Label("表格 TSV")
 	ui.Row(c).Gap(8).Children(func() {
-		ui.Button(c.Key("understand-copy-table"), "复制 TSV").OnClick(func() { w.copy(active.text) })
+		ui.Button(c.Key("understand-copy-table"), "复制表格").Disabled(strings.TrimSpace(active.text) == "").OnClick(func() {
+			table := active.table
+			if active.text != active.original {
+				if parsed, err := content.ParseTSV(active.text); err == nil {
+					table = parsed
+				}
+			}
+			writeTableClipboard(active.text, table)
+			w.status = "已复制表格（TSV + HTML），可直接粘贴到 Excel、飞书或 Word。"
+		})
+		ui.Button(c.Key("understand-copy-md"), "复制 Markdown").Disabled(strings.TrimSpace(active.text) == "").OnClick(func() {
+			table := active.table
+			if active.text != active.original {
+				if parsed, err := content.ParseTSV(active.text); err == nil {
+					table = parsed
+				}
+			}
+			if md := content.Markdown(table); md != "" {
+				w.copy(md)
+				w.status = "已复制 Markdown 表格。"
+			}
+		})
 		ui.Button(c.Key("understand-excel"), "导出 Excel…").Disabled(w.busy || strings.TrimSpace(active.text) == "").OnClick(func() {
 			text, original, table := active.text, active.original, active.table
 			w.export("xlsx", func() ([]byte, error) {

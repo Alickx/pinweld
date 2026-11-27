@@ -272,6 +272,7 @@ func run() error {
 		a.setupMenu()
 		a.setupTray()
 		a.setupShortcuts()
+		a.syncOCREngine()
 		// A capture right away makes the app easy to look at while it is
 		// built: SNIPASTE_CAPTURE_ON_START=1 go run ., in a development build
 		// only, so that a packaged app starts on the user's terms.
