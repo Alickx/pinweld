@@ -503,7 +503,11 @@ func (s *session) key(o *overlay, ev ui.InputEvent) bool {
 		s.cancel(o)
 		return true
 	case ui.KeyEnter:
-		s.copyAndClose()
+		if s.scrollIntent {
+			s.beginScroll()
+		} else {
+			s.copyAndClose()
+		}
 		return true
 	case ui.KeyDelete, ui.KeyBackspace:
 		if i := s.annots.selected(); s.hasSel && s.mode == modeIdle && s.tool == toolSelect && i >= 0 {
@@ -522,6 +526,10 @@ func (s *session) key(o *overlay, ev ui.InputEvent) bool {
 		if s.hasSel && s.project == nil && !redacted {
 			s.nudge(ev.Key, caps, shift)
 		}
+		return true
+	}
+	if ev.Mods == ui.Cmd|ui.Alt && (ev.Key == ui.KeyR || ev.PhysicalKey == ui.KeyR) {
+		s.understand()
 		return true
 	}
 	if caps {
@@ -557,6 +565,9 @@ func (s *session) key(o *overlay, ev ui.InputEvent) bool {
 					s.recognize()
 				}
 			}
+			return true
+		case ui.KeyL:
+			s.beginScroll()
 			return true
 		case ui.KeyZ:
 			s.undo(shift)

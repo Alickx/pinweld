@@ -36,6 +36,7 @@ const (
 	actPrint
 	actSticker
 	actPrivacy
+	actScroll
 )
 
 // tbItem is a button of the toolbar.
@@ -80,7 +81,9 @@ func (it tbItem) tooltip() string {
 	case actPin:
 		return "贴图　⌘T"
 	case actRecognize:
-		return "识别文字　⌘R"
+		return "图片内容理解　⌥⌘R"
+	case actScroll:
+		return "滚动长截图　⌘L"
 	case actClose:
 		return "取消　Esc"
 	case actDimensions:
@@ -147,6 +150,8 @@ func actionIcon(a tbAction) icon {
 		return iconPin
 	case actRecognize:
 		return iconRecognize
+	case actScroll:
+		return iconScroll
 	case actClose:
 		return iconClose
 	case actSnap:
@@ -282,7 +287,7 @@ func (o *overlay) layoutToolbar() toolbarLayout {
 		rows.group(toolbarAction(actApplyProject, true), toolbarAction(actPrint, true))
 	} else {
 		if o.sess.project == nil {
-			rows.group(toolbarAction(actDimensions, !redacted), toolbarAction(actQuickAccess, true))
+			rows.group(toolbarAction(actDimensions, !redacted), toolbarAction(actScroll, !redacted), toolbarAction(actQuickAccess, true))
 		}
 		round := toolbarAction(actRoundedCapture, !redacted)
 		round.active = o.sess.rounded
@@ -486,7 +491,7 @@ func (o *overlay) paintToolbar(p *ui.Painter, r ui.Rect) {
 				ink = ui.RGB(255, 179, 187)
 			}
 			paintToolbarIcon(p, rr, iconClose, ink)
-		case actUndo, actRedo, actSave, actQuickSave, actDimensions, actPin, actRecognize, actSnap, actQuickAccess, actApplyProject, actRoundedCapture, actPrint, actPrivacy:
+		case actUndo, actRedo, actSave, actQuickSave, actDimensions, actPin, actRecognize, actScroll, actSnap, actQuickAccess, actApplyProject, actRoundedCapture, actPrint, actPrivacy:
 			paintToolbarIcon(p, rr, actionIcon(it.action), ink)
 		case actSticker:
 			paintToolbarIcon(p, rr, stickers[it.sticker].glyph, ink)
@@ -606,7 +611,9 @@ func (o *overlay) act(it tbItem) {
 	case actPin:
 		o.pinAndClose()
 	case actRecognize:
-		o.recognize()
+		o.sess.understand()
+	case actScroll:
+		o.sess.beginScroll()
 	case actClose:
 		if o.sess.project != nil {
 			o.sess.close()

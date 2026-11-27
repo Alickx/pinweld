@@ -16,6 +16,8 @@ func Capture(Display) (*image.RGBA, error) { return nil, ErrUnsupported }
 // CaptureAll captures every display.
 func CaptureAll(Options) ([]Shot, error) { return nil, ErrUnsupported }
 
+func CaptureDisplay(uint32, Options) (Shot, error) { return Shot{}, ErrUnsupported }
+
 func CaptureWindow(Window, bool) (*image.RGBA, float64, error) { return nil, 0, ErrUnsupported }
 
 func WindowID(uintptr) uint32 { return 0 }

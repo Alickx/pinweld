@@ -8,6 +8,7 @@ import (
 	"image"
 	"image/png"
 	"os"
+	"path/filepath"
 
 	"github.com/egoist/mygo"
 	_ "github.com/egoist/mygo/plugins/automation"
@@ -45,4 +46,26 @@ func captureScreens(options screen.Options) ([]screen.Shot, error) {
 		shots = append(shots, screen.Shot{Display: screen.Display{ID: uint32(d.ID), Bounds: bounds, Scale: scale}, Image: pixels})
 	}
 	return shots, nil
+}
+
+func scrollFrameSource(display screen.Display, region box) scrollSource {
+	paths := filepath.SplitList(os.Getenv("SNIPASTE_QA_SCROLL_FRAMES"))
+	if len(paths) == 0 {
+		return liveScrollSource(display, region)
+	}
+	index := 0
+	return func(screen.Options) (*image.RGBA, error) {
+		img, err := readImageFile(paths[index], imagePixelLimit)
+		if err == nil {
+			index = min(index+1, len(paths)-1)
+		}
+		return img, err
+	}
+}
+
+func contentSavePath(win *mygo.Window, dir, ext string) (string, error) {
+	if target := os.Getenv("SNIPASTE_QA_EXPORT_DIR"); target != "" {
+		return filepath.Join(target, "recognized."+ext), nil
+	}
+	return contentSaveDialog(win, dir, ext)
 }

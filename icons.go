@@ -46,6 +46,7 @@ const (
 	iconBubble
 	iconWatermark
 	iconPrivacy
+	iconScroll
 	iconCount
 )
 
@@ -64,6 +65,7 @@ var iconData = [iconCount]string{
 	iconBubble:     "M3 5h18v12H10l-5 4v-4H3z M7 9h10 M7 13h7",
 	iconWatermark:  "M8 3H4v18h16v-4 M8 16l3-8 3 8m-5-3h4 M19 4v6m-3-3h6",
 	iconPrivacy:    "M12 21c-5-2-8-6-8-10V5l8-3 8 3v6c0 4-3 8-8 10z M9 10h6v5H9z M10 10V8a2 2 0 0 1 4 0v2",
+	iconScroll:     "M4 4h16v16H4z M12 7v10 M9 10l3-3 3 3 M9 14l3 3 3-3",
 	iconSelect:     "M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z",                                                                                                                                                                                              // lucide/mouse-pointer-2
 	iconRect:       "M 5 3 h 14 a 2 2 0 0 1 2 2 v 14 a 2 2 0 0 1 -2 2 h -14 a 2 2 0 0 1 -2 -2 v -14 a 2 2 0 0 1 2 -2 Z",                                                                                                                                                                                                                                 // lucide/square
 	iconEllipse:    "M 2 12 a 10 10 0 1 0 20 0 a 10 10 0 1 0 -20 0 Z",                                                                                                                                                                                                                                                                                   // lucide/circle

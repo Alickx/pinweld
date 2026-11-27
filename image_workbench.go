@@ -277,6 +277,7 @@ func (w *imageWorkbench) view(c *ui.Context) {
 			ui.Button(c.Key("workbench-file"), "复制为文件").Disabled(!ready).OnClick(func() { w.export("file") })
 			ui.Button(c.Key("workbench-drag"), "准备拖出").Disabled(!ready).OnClick(func() { w.export("drag") })
 			ui.Button(c.Key("workbench-share"), "AirDrop…").Disabled(!ready).OnClick(func() { w.export("share") })
+			ui.Button(c.Key("workbench-understand"), "内容理解").Disabled(!ready).OnClick(func() { w.app.openUnderstanding(w.img, nil) })
 		})
 		ui.Text(c, w.status).FontSize(12).TextColor(c.Theme().TextMuted)
 	})

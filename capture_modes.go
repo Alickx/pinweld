@@ -30,6 +30,7 @@ type captureIntent struct {
 	constraint                                regionConstraint
 	marks                                     []annot
 	window, rounded, colorPicker, fullDisplay bool
+	scroll                                    bool
 }
 
 func (a *app) workbenchItem() *mygo.MenuItem {
@@ -125,7 +126,7 @@ func (s *session) captureKey(o *overlay, event ui.InputEvent) bool {
 				s.app.tray.SetMenu(s.app.trayMenu())
 			}
 		}
-		intent := captureIntent{region: s.sel, constraint: s.region, marks: s.annots.list, window: s.windowOnly, rounded: s.rounded, fullDisplay: s.fullDisplay}
+		intent := captureIntent{region: s.sel, constraint: s.region, marks: s.annots.list, window: s.windowOnly, rounded: s.rounded, fullDisplay: s.fullDisplay, scroll: s.scrollIntent}
 		a := s.app
 		s.close()
 		a.freezeIntent(intent)
