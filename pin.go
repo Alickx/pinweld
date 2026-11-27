@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"image"
 	"math"
-	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -21,19 +19,29 @@ type pin struct {
 	bmp  *ui.Bitmap
 	zoom float32
 	// opacity is how see-through the picture shows, 1 for solid.
-	opacity     float64
-	hover       bool
-	noHighlight bool
+	opacity                 float64
+	hover                   bool
+	noHighlight             bool
+	waitingToShow           bool
+	source                  *image.RGBA
+	text                    string
+	gray, inverted, editing bool
+	crop                    *pinCrop
+	passthrough             bool
+	project                 *captureProject
+	editor                  *overlay
+	savedBounds             mygo.Rectangle
+	recognition             *pinRecognition
 }
 
 // pinImage shows img on the screen at the point at, in screen coordinates,
 // with the picture's scale: one point of the screen is one pixel of img
 // divided by scale.
 func (a *app) pinImage(img *image.RGBA, at image.Point, scale float64) *pin {
-	if img == nil {
+	if img == nil || img.Bounds().Empty() {
 		return nil
 	}
-	p := &pin{app: a, img: img, bmp: ui.NewBitmap(img), zoom: 1, opacity: 1}
+	p := &pin{app: a, source: img, img: img, bmp: ui.NewBitmap(img), zoom: 1, opacity: 1}
 	a.pins = append(a.pins, p)
 	w, h := p.sizePts(scale)
 	p.win = mygo.NewWindow(mygo.WindowOptions{
@@ -50,7 +58,21 @@ func (a *app) pinImage(img *image.RGBA, at image.Point, scale float64) *pin {
 		DisableResize:     true,
 	})
 	p.win.SetBounds(mygo.Rectangle{X: at.X, Y: at.Y, Width: w, Height: h})
-	p.win.Show()
+	p.win.OnClosed(func() {
+		if p.editor != nil {
+			p.editor.win = nil
+			p.editor = nil
+		}
+		p.recognition = nil
+		p.win = nil
+		p.bmp = nil
+		a.forgetPin(p)
+	})
+	if a.capturing {
+		p.waitingToShow = true
+	} else {
+		p.win.Show()
+	}
 	return p
 }
 
@@ -66,46 +88,97 @@ func (p *pin) sizePts(scale float64) (w, h int) {
 
 // view builds the picture, which the window shows whole.
 func (p *pin) view(c *ui.Context) {
+	if p.editor != nil {
+		p.editor.projectSize()
+		p.editor.view(c)
+		return
+	}
+	if p.recognition != nil && p.recognition.ready {
+		p.recognitionView(c)
+		return
+	}
 	radius := float32(0)
 	if p.win != nil {
 		radius = float32(p.win.CornerRadius())
 	}
-	root := ui.Box(c).Fill().Cursor(ui.CursorMove).
+	cursor := ui.CursorMove
+	if p.crop != nil {
+		cursor = ui.CursorCrosshair
+	}
+	root := ui.Box(c).Fill().Cursor(cursor).
 		ContextMenu(p.menu).
 		HandleInput(p.input).
 		Focusable().AutoFocus().
 		Draw(func(paint *ui.Painter, r ui.Rect) {
 			p.paint(paint, r, radius)
 		})
-	root.Children(func() {
-		if ui.Box(c.Key("drag")).Fill().DragWindow().WindowDoubleClicked() {
-			p.close()
+	if p.crop == nil {
+		if drop, ok := ui.DropData(root, imageDrop); ok {
+			p.app.openWorkbench(p.img)
+			p.app.workbench.drop(drop.Data)
 		}
-	})
+		root.Children(func() {
+			if ui.Box(c.Key("drag")).Fill().DragWindow().WindowDoubleClicked() {
+				p.close()
+			}
+		})
+	}
 	p.hover = root.Hovered()
 }
 
 func (p *pin) paint(paint *ui.Painter, rect ui.Rect, radius float32) {
 	paint.Image(p.bmp, rect, ui.FillBox)
-	if p.hover && !p.noHighlight {
+	if p.hover && !p.noHighlight && !p.passthrough {
 		paint.Stroke(rect, ui.RGBA(10, 132, 255, 0.85), radius, 2)
+	}
+	if p.crop != nil {
+		paintPinCrop(paint, rect, p.crop)
+	}
+	if p.recognition != nil {
+		paint.Fill(ui.Rect{W: min(rect.W, 152), H: 23}, ui.RGBA(0, 0, 0, .75), 3)
+		paint.Text(6, 3, "正在本地识别…", 12, ui.RGB(255, 255, 255))
 	}
 }
 
 // input handles the wheel, the keys and the presses of a pin.
 func (p *pin) input(ev ui.InputEvent) bool {
+	if p.crop != nil {
+		return p.cropInput(ev)
+	}
 	switch ev.Kind {
 	case ui.InputKeyDown:
 		caps := ev.Mods&ui.Cmd != 0
 		switch {
 		case ev.Key == ui.KeyEscape, ev.Key == ui.KeyW && caps:
+			if p.recognition != nil && ev.Key == ui.KeyEscape {
+				p.endRecognition()
+				return true
+			}
 			p.close()
+			return true
+		case ev.Key == ui.KeySpace && ev.Mods == 0:
+			p.beginAnnotations()
+			return true
+		case ev.Key == ui.KeyR && caps:
+			p.recognize()
 			return true
 		case ev.Key == ui.KeyC && caps:
 			p.copy()
 			return true
 		case ev.Key == ui.KeyS && caps:
 			p.save()
+			return true
+		case ev.Mods == 0 && ev.Key >= ui.Key1 && ev.Key <= ui.Key6:
+			p.edit(pinOperation(ev.Key-ui.Key1+1), image.Rectangle{})
+			return true
+		case ev.Mods == 0 && ev.Key == ui.KeyX:
+			p.beginCrop()
+			return true
+		case ev.Mods == 0 && ev.Key == ui.KeyL:
+			p.setPassthrough(!p.passthrough)
+			return true
+		case ev.Key == ui.KeyLeft || ev.Key == ui.KeyRight || ev.Key == ui.KeyUp || ev.Key == ui.KeyDown:
+			p.nudge(ev.Key, ev.Mods&ui.Shift != 0)
 			return true
 		case ev.Key == ui.Key0:
 			p.setZoom(1)
@@ -149,6 +222,13 @@ func (p *pin) setZoom(z float32) {
 		return
 	}
 	p.zoom = z
+	p.resize()
+}
+
+func (p *pin) resize() {
+	if p.win == nil {
+		return
+	}
 	b := p.win.Bounds()
 	scale := p.scale()
 	w, h := p.sizePts(scale)
@@ -162,11 +242,50 @@ func (p *pin) scale() float64 {
 
 // menu is the pin's context menu.
 func (p *pin) menu(m *ui.Menu) {
+	if p.crop != nil {
+		if m.Item("应用裁剪").Shortcut(0, ui.KeyEnter).Chosen() {
+			p.finishCrop()
+		}
+		if m.Item("取消裁剪").Shortcut(0, ui.KeyEscape).Chosen() {
+			p.endCrop()
+		}
+		return
+	}
 	if m.Item("复制图片").Shortcut(ui.Cmd, ui.KeyC).Chosen() {
 		p.copy()
 	}
+	if m.Item("再编辑").Shortcut(0, ui.KeySpace).Chosen() {
+		p.beginAnnotations()
+	}
+	if m.Item("识别文字与条码").Shortcut(ui.Cmd, ui.KeyR).Chosen() {
+		p.recognize()
+	}
+	if m.Item("在图片工作台打开…").Chosen() {
+		p.app.openWorkbench(p.img)
+	}
 	if m.Item("保存图片…").Shortcut(ui.Cmd, ui.KeyS).Chosen() {
 		p.save()
+	}
+	if p.text != "" && m.Item("复制原文").Chosen() {
+		mygo.Clipboard.WriteText(p.text)
+	}
+	m.Submenu("变换", func(menu *ui.Menu) {
+		for index, label := range []string{"顺时针旋转 90°", "逆时针旋转 90°", "水平镜像", "垂直镜像", "灰度", "反色"} {
+			operation := pinOperation(index + 1)
+			item := menu.Item(label).Shortcut(0, ui.Key1+ui.Key(index)).Disabled(p.editing)
+			if operation == pinGray || operation == pinInvert {
+				item.Checked(operation == pinGray && p.gray || operation == pinInvert && p.inverted)
+			}
+			if item.Chosen() {
+				p.edit(operation, image.Rectangle{})
+			}
+		}
+	})
+	if m.Item("裁剪…").Shortcut(0, ui.KeyX).Chosen() {
+		p.beginCrop()
+	}
+	if m.Item("鼠标穿透（可从菜单栏恢复）").Shortcut(0, ui.KeyL).Checked(p.passthrough).Chosen() {
+		p.setPassthrough(!p.passthrough)
 	}
 	m.Separator()
 	if m.Item("置顶").Checked(p.win != nil && p.win.IsAlwaysOnTop()).Chosen() {
@@ -195,42 +314,37 @@ func (p *pin) menu(m *ui.Menu) {
 
 // copy puts the picture on the clipboard.
 func (p *pin) copy() {
-	data, err := encodePNG(p.img)
-	if err != nil {
-		p.app.notify("复制失败", err.Error())
+	if p.editing {
 		return
 	}
-	if err := mygo.Clipboard.WriteImage(data); err != nil {
-		p.app.notify("复制失败", err.Error())
-		return
-	}
-	go mygo.Clipboard.Flush()
-	p.app.notify("已复制到剪贴板", fmt.Sprintf("%d × %d", p.img.Bounds().Dx(), p.img.Bounds().Dy()))
+	img, app := p.img, p.app
+	go func() {
+		data, err := encodePNG(img)
+		if err == nil {
+			err = mygo.Clipboard.WriteImage(data)
+		}
+		if err != nil {
+			app.notify("复制失败", err.Error())
+			return
+		}
+		go mygo.Clipboard.Flush()
+		app.notify("已复制到剪贴板", fmt.Sprintf("%d × %d", img.Bounds().Dx(), img.Bounds().Dy()))
+	}()
 }
 
 // save asks where the picture goes, and writes it there.
 func (p *pin) save() {
-	data, err := encodePNG(p.img)
-	if err != nil {
-		p.app.notify("保存失败", err.Error())
+	if p.editing {
 		return
 	}
-	name := "贴图_" + time.Now().Format("2006-01-02_15-04-05") + ".png"
-	dir := p.app.saveDir()
+	img, app, out := p.img, p.app, p.app.localOutput()
 	go func() {
-		path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
-			Title:       "保存贴图",
-			DefaultPath: filepath.Join(dir, name),
-			Filters:     []mygo.FileFilter{{Name: "PNG 图片", Extensions: []string{"png"}}},
-		})
-		if err != nil || path == "" {
-			return
+		path, err := out.write(img, "贴图", time.Now(), false, nil)
+		if err != nil {
+			app.notify("保存失败", err.Error())
+		} else if path != "" {
+			app.notify("已保存", path)
 		}
-		if err := os.WriteFile(path, data, 0o644); err != nil {
-			p.app.notify("保存失败", err.Error())
-			return
-		}
-		p.app.notify("已保存", path)
 	}()
 }
 

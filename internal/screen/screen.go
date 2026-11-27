@@ -38,6 +38,12 @@ type Shot struct {
 	Image *image.RGBA
 }
 
+type Options struct {
+	IncludeCursor    bool
+	ExcludeWindows   []uint32
+	HideDesktopIcons bool
+}
+
 // Point converts a point of the display, relative to its corner, to its
 // pixel.
 func (s Shot) Pixel(p image.Point) image.Point {

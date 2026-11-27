@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
 	"snipaste/internal/ax"
 	"snipaste/internal/history"
 	"snipaste/internal/screen"
@@ -31,11 +32,26 @@ type app struct {
 	tray          *mygo.Tray
 	// prefs are the settings in effect, and settings the window showing
 	// them, nil while it is closed.
-	prefs        prefs
-	settings     *settings
-	history      *historyWindow
-	historyStore *history.Store
-	historyJobs  sync.WaitGroup
+	prefs          prefs
+	settings       *settings
+	history        *historyWindow
+	historyStore   *history.Store
+	historyJobs    sync.WaitGroup
+	delay          *captureDelay
+	lastRegion     box
+	lastRegionPath string
+	regionWrite    localWrite
+	colorWrite     localWrite
+	annotColors    [toolCount]ui.Color
+	copiedAnnot    *annot
+	quick          *quickAccess
+	workbench      *imageWorkbench
+	colorDesk      *colorDesk
+	colorsPicked   []ui.Color
+	pickedWrite    localWrite
+	hideIcons      bool
+	windowStyle    windowStyle
+	ocrLanguage    string
 }
 
 // session is one capture: a window on every display, showing it frozen,
@@ -49,11 +65,23 @@ type session struct {
 	wins     []screen.Window
 	frontPID int
 	editor
-	axOK    bool
-	axAt    time.Time
-	axHover *controlQuery
-	axPick  *controlQuery
-	axRetry bool
+	axOK          bool
+	axAt          time.Time
+	axHover       *controlQuery
+	axPick        *controlQuery
+	axRetry       bool
+	replay        *captureReplay
+	region        regionConstraint
+	dimensions    *dimensionForm
+	blurBusy      bool
+	project       *captureProject
+	pinned        *pin
+	windowCapture bool
+	rounded       bool
+	windowOnly    bool
+	fullDisplay   bool
+	ocrSequence   uint64
+	pickColor     bool
 }
 
 // activate makes o the overlay that takes the pointer and the keys, unless
@@ -179,8 +207,13 @@ func (s *session) close() {
 	if s == nil {
 		return
 	}
-	if s.app.sess == s {
+	if s.pinned != nil {
+		s.pinned.endAnnotations(s)
+		return
+	}
+	if s.app != nil && s.app.sess == s {
 		s.app.sess = nil
+		s.app.rememberColors(s.colors)
 	}
 	for _, o := range s.overlays {
 		o.bmp, o.loupe = nil, nil
@@ -206,10 +239,21 @@ func run() error {
 	// The app lives in the menu bar: closing the last window, as a capture
 	// does, leaves it running with its tray icon.
 	mygo.App.OnWindowAllClosed(func() {})
-	mygo.App.OnWillQuit(func(*mygo.QuitEvent) { a.historyJobs.Wait() })
+	mygo.App.OnActivate(a.reopen)
+	mygo.App.OnWillQuit(func(*mygo.QuitEvent) {
+		a.cancelDelay()
+		if a.sess != nil {
+			a.rememberColors(a.sess.colors)
+		}
+		a.historyJobs.Wait()
+	})
 	mygo.App.WhenReady(func() {
 		if dir, err := dataDir(); err == nil {
 			a.historyStore = history.New(filepath.Join(dir, "history"))
+			a.loadRegion(filepath.Join(dir, "last-region.json"))
+			loadJSON(filepath.Join(dir, "annot-colors.json"), &a.annotColors)
+			loadJSON(filepath.Join(dir, colorHistoryFile), &a.colorsPicked)
+			a.colorsPicked = a.colorsPicked[:min(len(a.colorsPicked), colorHistoryLimit)]
 		}
 		a.setupMenu()
 		a.setupTray()
@@ -229,6 +273,12 @@ func run() error {
 	return mygo.App.Run()
 }
 
+func (a *app) reopen(hasVisibleWindows bool) {
+	if !hasVisibleWindows && a.sess == nil && !a.capturing && a.delay == nil {
+		a.openSettings()
+	}
+}
+
 // setupMenu sets the app's menu: the standard application menu, the
 // actions of a capture, and the menus of a desktop app.
 func (a *app) setupMenu() {
@@ -238,10 +288,13 @@ func (a *app) setupMenu() {
 			Label: "文件",
 			Submenu: []*mygo.MenuItem{
 				{Label: "截图", Accelerator: a.prefs.CaptureShortcut, Click: a.onCapture},
+				a.repeatItem(), a.delayItem(),
 				{Label: "粘贴为贴图", Accelerator: a.prefs.PinShortcut, Click: a.onPastePin},
 				{Label: "截图历史…", Accelerator: "CmdOrCtrl+Shift+H", Click: a.onHistory},
+				a.workbenchItem(), a.colorDeskItem(), a.windowStyleItem(), a.desktopIconsItem(), a.ocrLanguageItem(),
 				{Label: "控件级识别", Type: mygo.MenuItemCheckbox, Checked: a.prefs.ControlPick, Click: a.onControlPick},
 				mygo.Separator(),
+				a.unlockPinsItem(),
 				{Label: "关闭所有贴图", Click: a.onClosePins},
 				mygo.Separator(),
 				{Label: "设置…", Accelerator: "CmdOrCtrl+,", Click: a.onSettings},
@@ -286,9 +339,12 @@ func (a *app) setupTray() {
 func (a *app) trayMenu() *mygo.Menu {
 	return mygo.NewMenu([]*mygo.MenuItem{
 		{Label: "截图", Accelerator: a.prefs.CaptureShortcut, Click: a.onCapture},
+		a.repeatItem(), a.delayItem(),
 		{Label: "粘贴为贴图", Accelerator: a.prefs.PinShortcut, Click: a.onPastePin},
 		{Label: "截图历史…", Click: a.onHistory},
+		a.workbenchItem(), a.colorDeskItem(), a.windowStyleItem(), a.desktopIconsItem(), a.ocrLanguageItem(),
 		mygo.Separator(),
+		a.unlockPinsItem(),
 		{Label: "关闭所有贴图", Click: a.onClosePins},
 		{Label: "设置…", Accelerator: "CmdOrCtrl+,", Click: a.onSettings},
 		mygo.Separator(),
@@ -296,16 +352,21 @@ func (a *app) trayMenu() *mygo.Menu {
 	})
 }
 
-// setupShortcuts registers the app's global keys: capture, and pinning what
-// the clipboard holds.
+// setupShortcuts registers the global keys for capture, clipboard pinning and repeat.
 func (a *app) setupShortcuts() {
-	if err := mygo.GlobalShortcut.Register(a.prefs.CaptureShortcut, func() { a.capture() }); err != nil {
-		log.Println("shortcut capture:", err)
-	}
-	if err := mygo.GlobalShortcut.Register(a.prefs.PinShortcut, func() { a.pasteAsPin() }); err != nil {
-		log.Println("shortcut pin:", err)
+	actions := a.shortcutActions()
+	for index, key := range shortcutKeys(a.prefs) {
+		if err := mygo.GlobalShortcut.Register(key, actions[index]); err != nil {
+			log.Printf("shortcut %s: %v", key, err)
+		}
 	}
 }
+
+func shortcutKeys(p prefs) [3]string {
+	return [3]string{p.CaptureShortcut, p.PinShortcut, p.RepeatShortcut}
+}
+
+func (a *app) shortcutActions() [3]func() { return [3]func(){a.capture, a.pasteAsPin, a.repeatCapture} }
 
 // onCapture is the menu's and the tray's capture item.
 func (a *app) onCapture(*mygo.MenuItem, *mygo.Window) { a.capture() }
@@ -360,11 +421,22 @@ func workArea(d screen.Display) image.Rectangle {
 // the capture that is already under way. Freezing takes the main thread for
 // more than a tenth of a second, so it runs behind it.
 func (a *app) capture() {
+	if a.cancelDelay() {
+		return
+	}
 	if a.sess != nil {
 		a.sess.close()
 		return
 	}
-	if a.capturing {
+	a.freeze(box{})
+}
+
+func (a *app) freeze(region box) {
+	a.freezeIntent(captureIntent{region: region})
+}
+
+func (a *app) freezeIntent(intent captureIntent) {
+	if a.capturing || a.sess != nil {
 		return
 	}
 	if a.captureDenied {
@@ -372,24 +444,58 @@ func (a *app) capture() {
 		return
 	}
 	a.capturing = true
+	options := screen.Options{IncludeCursor: a.prefs.IncludeCursor && !intent.colorPicker, HideDesktopIcons: a.hideIcons}
+	var hidden []*mygo.Window
+	if a.quick != nil && a.quick.win != nil && a.quick.win.IsVisible() {
+		a.quick.win.Hide()
+		hidden = append(hidden, a.quick.win)
+	}
+	if intent.colorPicker && a.colorDesk != nil && a.colorDesk.win != nil && a.colorDesk.win.IsVisible() {
+		a.colorDesk.win.Hide()
+		hidden = append(hidden, a.colorDesk.win)
+	}
+	for _, pinned := range a.pins {
+		if pinned.win != nil && pinned.win.IsVisible() {
+			if id := screen.WindowID(pinned.win.NativeHandle()); id != 0 {
+				options.ExcludeWindows = append(options.ExcludeWindows, id)
+			}
+			pinned.win.Hide()
+			hidden = append(hidden, pinned.win)
+		}
+	}
 	go func() {
-		shots, err := captureScreens()
+		if len(hidden) > 0 {
+			time.Sleep(80 * time.Millisecond)
+		}
+		shots, err := captureScreens(options)
 		var wins []screen.Window
 		var winsErr error
 		if err == nil {
 			wins, winsErr = screen.Windows()
 			toolbarIcons()
+			if len(intent.marks) > 0 {
+				rebakeRefreshed(shots, intent)
+			}
 		}
 		mygo.RunOnMain(func() {
-			a.capturing = false
-			a.showCapture(shots, wins, err, winsErr)
+			a.captureFinished()
+			for _, win := range hidden {
+				if !win.IsDestroyed() {
+					win.ShowInactive()
+				}
+			}
+			a.showCaptureIntent(shots, wins, err, winsErr, intent)
 		})
 	}()
 }
 
 // showCapture puts the frozen displays over the screen, on the main thread,
 // once the freeze behind it is done.
-func (a *app) showCapture(shots []screen.Shot, wins []screen.Window, err, winsErr error) {
+func (a *app) showCapture(shots []screen.Shot, wins []screen.Window, err, winsErr error, region box) {
+	a.showCaptureIntent(shots, wins, err, winsErr, captureIntent{region: region})
+}
+
+func (a *app) showCaptureIntent(shots []screen.Shot, wins []screen.Window, err, winsErr error, intent captureIntent) {
 	if err != nil {
 		log.Printf("capture: %v", err)
 		if errors.Is(err, screen.ErrDenied) {
@@ -400,60 +506,51 @@ func (a *app) showCapture(shots []screen.Shot, wins []screen.Window, err, winsEr
 		a.notify("截图失败", err.Error())
 		return
 	}
-	s := &session{app: a, frontPID: screen.FrontmostPID()}
-	s.editor = editor{
-		color:    palette[0],
-		width:    strokeWidths[0],
-		fontSize: fontSizes[1],
-		block:    mosaicBlocks[1],
-		moving:   -1,
-		snap:     true,
-	}
-	// Control picking is what the accessibility API answers, when the user
-	// has let the app have it.
+	s := &session{app: a, frontPID: screen.FrontmostPID(), region: intent.constraint, rounded: intent.rounded, windowOnly: intent.window, pickColor: intent.colorPicker}
+	s.editor = a.newEditor()
 	s.axOK = a.prefs.ControlPick && ax.Authorized()
-	// The windows on screen, so that a click picks one instead of dragging a
-	// region over it.
 	if winsErr == nil {
 		s.wins = wins
 	} else {
 		log.Println("window list:", winsErr)
 	}
 	a.sess = s
-	// Each overlay covers the work area of its display: the menu bar and the
-	// Dock stay above any window, so the capture stops beside them. They are
-	// all made before any window exists, so that the first view of one knows
-	// the others.
 	for _, shot := range shots {
 		s.overlays = append(s.overlays, newOverlay(s, shot, workArea(shot.Display)))
+	}
+	if region := intent.region; !region.empty() {
+		if intent.fullDisplay {
+			for _, shot := range shots {
+				if displayBox(shot.Display) == region {
+					s.sel, s.hasSel, s.fullDisplay = region, true, true
+				}
+			}
+		}
+		if s.fullDisplay || region.covers(s.area()) && s.regionVisible(region) {
+			s.sel, s.hasSel, s.annots.list = region, true, intent.marks
+		} else {
+			s.flash("上次区域已不在当前显示器上，请重新框选")
+		}
 	}
 	for _, o := range s.overlays {
 		o.open()
 	}
 }
 
-// pasteAsPin pins the picture the clipboard holds, where the pointer is.
-func (a *app) pasteAsPin() {
-	data := mygo.Clipboard.ReadImage()
-	if len(data) == 0 {
-		a.notify("剪贴板里没有图片", "复制一张图片，或者先截一张图。")
-		return
-	}
-	img, err := png.Decode(bytes.NewReader(data))
-	if err != nil {
-		a.notify("剪贴板里的图片读不出来", err.Error())
-		return
-	}
-	rgba := toRGBA(img)
-	at := mygo.Screen.CursorScreenPoint()
-	// A picture of the screen's own pixels shows at its size on that screen.
-	scale := mygo.Screen.DisplayNearestPoint(at).ScaleFactor
-	p := a.pinImage(rgba, image.Pt(at.X, at.Y), scale)
-	if p != nil && p.win != nil {
-		p.win.Focus()
+func (a *app) newEditor() editor {
+	return editor{
+		color:    palette[0],
+		width:    strokeWidths[0],
+		fontSize: fontSizes[1],
+		block:    mosaicBlocks[1],
+		moving:   -1,
+		snap:     true,
+		colors:   a.annotColors,
+		swatches: a.prefs.swatches(),
 	}
 }
 
+// pasteAsPin pins the picture the clipboard holds, where the pointer is.
 // forgetPin drops a closed pin from the app's list.
 func (a *app) forgetPin(p *pin) {
 	for i, q := range a.pins {

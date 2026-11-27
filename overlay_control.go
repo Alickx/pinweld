@@ -14,7 +14,7 @@ import (
 // smallest one, as the window in front of a region, in screen points.
 func (o *overlay) trackWindow() {
 	o.hasHover, o.hoverWin, o.hoverCtrl, o.ctrlLabel = false, nil, box{}, ""
-	if o.hasSel || o.mode != modeIdle || o.sess == nil || !o.ptrKnown {
+	if o.hasSel || o.mode != modeIdle || o.sess == nil || o.sess.pickColor || !o.ptrKnown {
 		o.control = nil
 		return
 	}
@@ -64,7 +64,9 @@ func (o *overlay) trackWindow() {
 	}
 	if found {
 		o.hover, o.hoverWin, o.hasHover = b, &w, true
-		o.trackControl(at, w.ID)
+		if !o.sess.windowOnly {
+			o.trackControl(at, w.ID)
+		}
 	} else {
 		o.control = nil
 	}
@@ -124,11 +126,19 @@ func (s *session) pickWindow(o *overlay) {
 		s.sel, s.hasSel = box{}, false
 		return
 	}
-	s.sel, s.hasSel, s.tool = o.hover.clamp(s.area()), true, toolSelect
+	if s.windowOnly && o.hoverWin != nil {
+		if s.app.windowStyle.isolate {
+			s.captureIsolated(*o.hoverWin)
+		} else {
+			s.sel, s.hasSel, s.tool = o.hover, true, toolSelect
+		}
+		return
+	}
+	s.sel, s.hasSel, s.tool = s.fitPickedFrame(o.hover), true, toolSelect
 	if query := o.control; query != nil {
 		if query.ready {
 			if !query.bounds.empty() {
-				s.sel = query.bounds.clamp(s.area())
+				s.sel = s.fitPickedFrame(query.bounds)
 			}
 		} else {
 			s.axPick = query
@@ -141,6 +151,13 @@ func (s *session) pickWindow(o *overlay) {
 		s.axPick = query
 		s.queryControl(o, query)
 	}
+}
+
+func (s *session) fitPickedFrame(bounds box) box {
+	if s.region.ratio > 0 {
+		return fitRatio(bounds, s.area(), s.region.ratio)
+	}
+	return bounds.clamp(s.area())
 }
 
 func (s *session) queryControl(o *overlay, query *controlQuery) {
@@ -170,8 +187,8 @@ func (s *session) finishControl(o *overlay, win *mygo.Window, query *controlQuer
 	}
 	if s.axPick == query {
 		s.axPick = nil
-		if !query.bounds.empty() && s.hasSel && s.mode == modeIdle && s.sel == query.frame.clamp(s.area()) {
-			s.sel = query.bounds.clamp(s.area())
+		if !query.bounds.empty() && s.hasSel && s.mode == modeIdle && s.sel == s.fitPickedFrame(query.frame) {
+			s.sel = s.fitPickedFrame(query.bounds)
 			s.refresh(nil)
 		}
 		return

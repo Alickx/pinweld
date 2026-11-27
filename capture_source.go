@@ -4,4 +4,4 @@ package main
 
 import "snipaste/internal/screen"
 
-func captureScreens() ([]screen.Shot, error) { return screen.CaptureAll() }
+func captureScreens(options screen.Options) ([]screen.Shot, error) { return screen.CaptureAll(options) }

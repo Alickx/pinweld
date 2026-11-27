@@ -45,6 +45,7 @@ var api struct {
 		number      func(num uintptr, kind int32, out uintptr) bool
 		stringTo    func(alloc uintptr, bytes *byte, length int64, encoding uint32) uintptr
 		stringGet   func(str uintptr, buf *byte, size int64, encoding uint32) bool
+		stringLen   func(str uintptr) int64
 		release     func(cf uintptr)
 		// callBacks is the address of kCFTypeArrayCallBacks, which makes
 		// an array keep what it holds; the dictionary's callbacks do the
@@ -106,6 +107,7 @@ func load() error {
 			{&api.cf.number, "CFNumberGetValue"},
 			{&api.cf.stringTo, "CFStringCreateWithBytes"},
 			{&api.cf.stringGet, "CFStringGetCString"},
+			{&api.cf.stringLen, "CFStringGetLength"},
 			{&api.cf.release, "CFRelease"},
 			{&api.cf.dictCreate, "CFDictionaryCreate"},
 		} {
@@ -216,9 +218,17 @@ func String(str uintptr) string {
 	if str == 0 || load() != nil {
 		return ""
 	}
-	var buf [1024]byte
+	var small [1024]byte
+	buf := small[:]
 	if !api.cf.stringGet(str, &buf[0], int64(len(buf)), cfStringUTF8) {
-		return ""
+		length := api.cf.stringLen(str)
+		if length <= 0 || length > 1<<20 {
+			return ""
+		}
+		buf = make([]byte, 3*length+1)
+		if !api.cf.stringGet(str, &buf[0], int64(len(buf)), cfStringUTF8) {
+			return ""
+		}
 	}
 	n := 0
 	for n < len(buf) && buf[n] != 0 {

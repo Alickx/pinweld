@@ -5,9 +5,12 @@ package ocr
 import (
 	"errors"
 	"fmt"
+	"runtime"
+	"strings"
 	"sync"
 	"unsafe"
 
+	"github.com/ebitengine/purego/objc"
 	"snipaste/internal/bridge"
 )
 
@@ -20,7 +23,7 @@ var (
 var errUnavailable = ErrUnavailable
 
 // recognizePNG reads the text of PNG data with Vision.
-func recognizePNG(data []byte) (string, error) {
+func recognizePNG(data []byte, language string, codes bool) (Result, error) {
 	loadOnce.Do(func() {
 		if err := bridge.Load("Vision"); err != nil {
 			loadErr = fmt.Errorf("ocr: %w", err)
@@ -31,10 +34,12 @@ func recognizePNG(data []byte) (string, error) {
 		}
 	})
 	if loadErr != nil {
-		return "", loadErr
+		return Result{}, loadErr
 	}
 
 	// Everything Vision makes is autoreleased: one pool for the call.
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
 	pool := bridge.Send(bridge.Send(bridge.Class("NSAutoreleasePool"), bridge.Sel("alloc")), bridge.Sel("init"))
 	defer bridge.Send(pool, bridge.Sel("drain"))
 
@@ -46,13 +51,13 @@ func recognizePNG(data []byte) (string, error) {
 	handler := bridge.Send(bridge.Class("VNImageRequestHandler"), bridge.Sel("alloc"))
 	handler = bridge.Send2(handler, bridge.Sel("initWithData:options:"), image, options)
 	if handler == 0 {
-		return "", errors.New("ocr: the picture could not be read")
+		return Result{}, errors.New("ocr: the picture could not be read")
 	}
 	defer bridge.Release(handler)
 
 	request := bridge.Send(bridge.Send(bridge.Class("VNRecognizeTextRequest"), bridge.Sel("alloc")), bridge.Sel("init"))
 	if request == 0 {
-		return "", errUnavailable
+		return Result{}, errUnavailable
 	}
 	defer bridge.Release(request)
 	// 0 is the accurate level, 1 the fast one.
@@ -60,31 +65,36 @@ func recognizePNG(data []byte) (string, error) {
 	// The languages the user is likeliest to photograph, in the order the
 	// framework tries them; it reads what it knows and says nothing of the
 	// rest.
-	var langs []uintptr
-	for _, tag := range []string{"zh-Hans", "zh-Hant", "en-US", "ja-JP", "ko-KR"} {
-		s := bridge.NewString(tag)
-		if s != 0 {
-			langs = append(langs, s)
-		}
-	}
-	array := bridge.NewArray(langs...)
-	for _, s := range langs {
-		bridge.Release(s)
-	}
-	if array != 0 {
+	if language != "" {
+		lang := bridge.NewString(language)
+		array := bridge.NewArray(lang)
 		bridge.Send1(request, bridge.Sel("setRecognitionLanguages:"), array)
 		bridge.Release(array)
+		bridge.Release(lang)
+	} else {
+		if objc.Send[bool](objc.ID(request), objc.RegisterName("respondsToSelector:"), objc.RegisterName("setAutomaticallyDetectsLanguage:")) {
+			bridge.Send1(request, bridge.Sel("setAutomaticallyDetectsLanguage:"), 1)
+		}
+	}
+	requestsIDs := []uintptr{request}
+	var barcode uintptr
+	if codes {
+		barcode = bridge.Send(bridge.Class("VNDetectBarcodesRequest"), bridge.Sel("new"))
+		if barcode != 0 {
+			defer bridge.Release(barcode)
+			requestsIDs = append(requestsIDs, barcode)
+		}
 	}
 
-	requests := bridge.NewArray(request)
+	requests := bridge.NewArray(requestsIDs...)
 	defer bridge.Release(requests)
 	var errPtr uintptr
 	if !bridge.SendBool2(handler, bridge.Sel("performRequests:error:"), requests, uintptr(unsafe.Pointer(&errPtr))) {
 		if errPtr != 0 {
 			// An NSError, whose description is the string to show.
-			return "", fmt.Errorf("ocr: %s", bridge.String(bridge.Send(errPtr, bridge.Sel("localizedDescription"))))
+			return Result{}, fmt.Errorf("ocr: %s", bridge.String(bridge.Send(errPtr, bridge.Sel("localizedDescription"))))
 		}
-		return "", errors.New("ocr: the picture could not be read")
+		return Result{}, errors.New("ocr: the picture could not be read")
 	}
 
 	var lines []line
@@ -103,5 +113,23 @@ func recognizePNG(data []byte) (string, error) {
 		box := bridge.SendRect(obs, bridge.Sel("boundingBox"))
 		lines = append(lines, line{text: text, x: box.X, y: box.Y, w: box.Width, h: box.Height})
 	}
-	return joinLines(lines), nil
+	result := Result{}
+	for _, line := range lines {
+		result.Regions = append(result.Regions, Region{Text: strings.TrimSpace(line.text), X: float32(line.x),
+			Y: float32(1 - line.top()), Width: float32(line.w), Height: float32(line.h)})
+	}
+	result.Text = joinLines(lines)
+	if barcode != 0 {
+		seen := make(map[Code]bool)
+		for _, observation := range bridge.Items(bridge.Send(barcode, bridge.Sel("results"))) {
+			kind := strings.TrimPrefix(bridge.String(bridge.Send(observation, bridge.Sel("symbology"))), "VNBarcodeSymbology")
+			value := bridge.String(bridge.Send(observation, bridge.Sel("payloadStringValue")))
+			code := Code{Kind: kind, Value: value}
+			if !seen[code] {
+				seen[code] = true
+				result.Codes = append(result.Codes, code)
+			}
+		}
+	}
+	return result, nil
 }

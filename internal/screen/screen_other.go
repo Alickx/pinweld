@@ -14,7 +14,11 @@ func Displays() ([]Display, error) { return nil, ErrUnsupported }
 func Capture(Display) (*image.RGBA, error) { return nil, ErrUnsupported }
 
 // CaptureAll captures every display.
-func CaptureAll() ([]Shot, error) { return nil, ErrUnsupported }
+func CaptureAll(Options) ([]Shot, error) { return nil, ErrUnsupported }
+
+func CaptureWindow(Window, bool) (*image.RGBA, float64, error) { return nil, 0, ErrUnsupported }
+
+func WindowID(uintptr) uint32 { return 0 }
 
 // windows lists the windows on screen.
 func windows() ([]Window, error) { return nil, ErrUnsupported }

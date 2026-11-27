@@ -5,6 +5,7 @@ import (
 	"image"
 	"math"
 	"runtime"
+	"slices"
 	"sync"
 	"time"
 
@@ -28,13 +29,13 @@ var loadSCK = sync.OnceValue(func() error {
 	return nil
 })
 
-func captureSCK(displays []Display) ([]Shot, error) {
+func captureSCK(displays []Display, options Options) ([]Shot, error) {
 	if err := loadSCK(); err != nil {
 		return nil, err
 	}
 	defer sckPool()()
 	content, err := awaitSCK("list displays", retainObject, releaseObject, func(block objc.Block) {
-		objc.ID(objc.GetClass("SCShareableContent")).Send(objc.RegisterName("getShareableContentWithCompletionHandler:"), block)
+		objc.ID(objc.GetClass("SCShareableContent")).Send(objc.RegisterName("getShareableContentExcludingDesktopWindows:onScreenWindowsOnly:completionHandler:"), false, false, block)
 	})
 	if err != nil {
 		return nil, err
@@ -45,20 +46,100 @@ func captureSCK(displays []Display) ([]Shot, error) {
 		id := objc.ID(display)
 		byID[objc.Send[uint32](id, objc.RegisterName("displayID"))] = id
 	}
+	var omitted []uintptr
+	if len(options.ExcludeWindows) != 0 || options.HideDesktopIcons {
+		const desktopIconWindowLevelKey = 18
+		iconLevel := int(cg.windowLevel(desktopIconWindowLevelKey))
+		for _, window := range bridge.Items(uintptr(content.Send(objc.RegisterName("windows")))) {
+			native := objc.ID(window)
+			id := objc.Send[uint32](native, objc.RegisterName("windowID"))
+			if slices.Contains(options.ExcludeWindows, id) || options.HideDesktopIcons && isDesktopIcons(native, iconLevel) {
+				omitted = append(omitted, window)
+			}
+		}
+	}
+	excluded := bridge.NewArray(omitted...)
+	defer bridge.Release(excluded)
 	return captureBatch(displays, func(display Display) (*image.RGBA, error) {
 		scDisplay := byID[display.ID]
 		if scDisplay == 0 {
 			return nil, fmt.Errorf("screen: display %d missing from ScreenCaptureKit", display.ID)
 		}
-		return captureSCKDisplay(display.ID, scDisplay)
+		return captureSCKDisplay(display.ID, scDisplay, objc.ID(excluded), options.IncludeCursor)
 	})
 }
 
-func captureSCKDisplay(id uint32, display objc.ID) (*image.RGBA, error) {
+func isDesktopIcons(window objc.ID, level int) bool {
+	if objc.Send[int](window, objc.RegisterName("windowLayer")) != level {
+		return false
+	}
+	owner := window.Send(objc.RegisterName("owningApplication"))
+	return bridge.String(uintptr(owner.Send(objc.RegisterName("bundleIdentifier")))) == "com.apple.finder"
+}
+
+func CaptureWindow(window Window, cursor bool) (*image.RGBA, float64, error) {
+	if !Authorized() {
+		return nil, 0, ErrDenied
+	}
+	if err := loadSCK(); err != nil {
+		return nil, 0, err
+	}
 	defer sckPool()()
-	empty := objc.ID(objc.GetClass("NSArray")).Send(objc.RegisterName("array"))
+	content, err := awaitSCK("list windows", retainObject, releaseObject, func(block objc.Block) {
+		objc.ID(objc.GetClass("SCShareableContent")).Send(objc.RegisterName("getShareableContentExcludingDesktopWindows:onScreenWindowsOnly:completionHandler:"), true, false, block)
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	defer releaseObject(content)
+	var target objc.ID
+	for _, item := range bridge.Items(uintptr(content.Send(objc.RegisterName("windows")))) {
+		candidate := objc.ID(item)
+		if objc.Send[uint32](candidate, objc.RegisterName("windowID")) == window.ID {
+			owner := candidate.Send(objc.RegisterName("owningApplication"))
+			if objc.Send[int32](owner, objc.RegisterName("processID")) == int32(window.PID) {
+				target = candidate
+				break
+			}
+		}
+	}
+	if target == 0 {
+		return nil, 0, fmt.Errorf("所选窗口已关闭或不能被捕获")
+	}
+	filter := objc.ID(objc.GetClass("SCContentFilter")).Send(objc.RegisterName("alloc")).Send(objc.RegisterName("initWithDesktopIndependentWindow:"), target)
+	if filter == 0 {
+		return nil, 0, ErrUnsupported
+	}
+	defer releaseObject(filter)
+	config := objc.ID(objc.GetClass("SCStreamConfiguration")).Send(objc.RegisterName("new"))
+	defer releaseObject(config)
+	frame := bridge.SendRect(uintptr(filter), bridge.Sel("contentRect"))
+	scale := float64(objc.Send[float32](filter, objc.RegisterName("pointPixelScale")))
+	width, height := int(math.Round(frame.Width*scale)), int(math.Round(frame.Height*scale))
+	if width < 1 || height < 1 || int64(width)*int64(height) > 60_000_000 {
+		return nil, 0, fmt.Errorf("所选窗口的像素尺寸不受支持")
+	}
+	config.Send(objc.RegisterName("setWidth:"), width)
+	config.Send(objc.RegisterName("setHeight:"), height)
+	config.Send(objc.RegisterName("setIgnoreShadowsSingleWindow:"), true)
+	config.Send(objc.RegisterName("setIgnoreGlobalClipSingleWindow:"), true)
+	config.Send(objc.RegisterName("setShouldBeOpaque:"), false)
+	config.Send(objc.RegisterName("setShowsCursor:"), cursor)
+	result, err := awaitSCK("capture window", retainImage, releaseImage, func(block objc.Block) {
+		objc.ID(objc.GetClass("SCScreenshotManager")).Send(objc.RegisterName("captureImageWithFilter:configuration:completionHandler:"), filter, config, block)
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	defer releaseImage(result)
+	img, err := rgba(window.ID, uintptr(result))
+	return img, scale, err
+}
+
+func captureSCKDisplay(id uint32, display, excluded objc.ID, showCursor bool) (*image.RGBA, error) {
+	defer sckPool()()
 	filter := objc.ID(objc.GetClass("SCContentFilter")).Send(objc.RegisterName("alloc"))
-	filter = filter.Send(objc.RegisterName("initWithDisplay:excludingWindows:"), display, empty)
+	filter = filter.Send(objc.RegisterName("initWithDisplay:excludingWindows:"), display, excluded)
 	if filter == 0 {
 		return nil, fmt.Errorf("screen: no content filter for display %d", id)
 	}
@@ -77,7 +158,7 @@ func captureSCKDisplay(id uint32, display objc.ID) (*image.RGBA, error) {
 	}
 	config.Send(objc.RegisterName("setWidth:"), width)
 	config.Send(objc.RegisterName("setHeight:"), height)
-	config.Send(objc.RegisterName("setShowsCursor:"), false)
+	config.Send(objc.RegisterName("setShowsCursor:"), showCursor)
 
 	img, err := awaitSCK(fmt.Sprintf("capture display %d", id), retainImage, releaseImage, func(block objc.Block) {
 		objc.ID(objc.GetClass("SCScreenshotManager")).Send(objc.RegisterName("captureImageWithFilter:configuration:completionHandler:"), filter, config, block)

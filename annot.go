@@ -25,6 +25,11 @@ const (
 	toolMosaic
 	toolNumber
 	toolEraser
+	toolLine
+	toolPolyline
+	toolBlur
+	toolLens
+	toolCount
 )
 
 // drawable reports whether a tool draws annotations, which need the
@@ -52,19 +57,28 @@ func (t tool) label() string {
 		return "序号"
 	case toolEraser:
 		return "橡皮擦"
+	case toolLine:
+		return "直线"
+	case toolPolyline:
+		return "折线"
+	case toolBlur:
+		return "高斯模糊"
+	case toolLens:
+		return "标注放大镜"
 	}
 	return "选择"
 }
 
 // annot is one annotation, in the display's points.
 type annot struct {
-	tool  tool
-	color ui.Color
-	width float32
-	from  pt
-	to    pt
-	rot   float32
-	data  any
+	tool   tool
+	color  ui.Color
+	width  float32
+	from   pt
+	to     pt
+	rot    float32
+	data   any
+	dashed bool
 }
 
 type textMark struct {
@@ -83,8 +97,20 @@ const mosaicBrushWidth = 24
 
 type mosaicMark struct {
 	bitmap *ui.Bitmap
+	pixels *image.RGBA
 	block  int
 	points strokePoints
+}
+
+func (m mosaicMark) withPixels(pixels *image.RGBA, sharp bool) mosaicMark {
+	m.pixels, m.bitmap = pixels, nil
+	if pixels != nil {
+		m.bitmap = ui.NewBitmap(pixels)
+		if sharp {
+			m.bitmap.Pixelated()
+		}
+	}
+	return m
 }
 
 type strokePoints []pt
@@ -121,15 +147,19 @@ type annotKind struct {
 // annotKinds is the behaviour of each tool, by its number: one place for the
 // room a tool's annotations take, what the pointer finds on them, and how
 // they are drawn.
-var annotKinds = [toolEraser + 1]annotKind{
-	toolRect:    {localBounds: boxBounds, hit: hitRectFrame, paint: paintRect, drag: dragExtent, snapEnd: true, finish: finishRect},
-	toolEllipse: {localBounds: boxBounds, hit: hitEllipse, paint: paintEllipse, drag: dragExtent, snapEnd: true, finish: finishArea},
-	toolArrow:   {localBounds: boxBounds, hit: hitArrow, paint: paintArrow, drag: dragExtent, snapEnd: true, finish: finishArrow},
-	toolPen:     {localBounds: pointsBounds, hit: hitStroke, paint: paintPen, start: startFreehand, drag: dragFreehand, finish: finishFreehand},
-	toolMarker:  {localBounds: pointsBounds, hit: hitStroke, paint: paintMarker, start: startFreehand, drag: dragFreehand, finish: finishFreehand},
-	toolText:    {localBounds: textBounds, hit: hitText, paint: paintText},
-	toolMosaic:  {localBounds: mosaicBounds, hit: hitMosaic, paint: paintMosaic, start: startMosaic, drag: dragMosaic, snapEnd: true, finish: finishMosaic},
-	toolNumber:  {localBounds: badgeBounds, hit: hitBadge, paint: paintNumber, start: startBadge},
+var annotKinds = [toolCount]annotKind{
+	toolRect:     {localBounds: boxBounds, hit: hitRectFrame, paint: paintRect, drag: dragExtent, snapEnd: true, finish: finishRect},
+	toolEllipse:  {localBounds: boxBounds, hit: hitEllipse, paint: paintEllipse, drag: dragExtent, snapEnd: true, finish: finishArea},
+	toolArrow:    {localBounds: boxBounds, hit: hitArrow, paint: paintArrow, drag: dragExtent, snapEnd: true, finish: finishArrow},
+	toolPen:      {localBounds: pointsBounds, hit: hitStroke, paint: paintPen, start: startFreehand, drag: dragFreehand, finish: finishFreehand},
+	toolMarker:   {localBounds: pointsBounds, hit: hitStroke, paint: paintMarker, start: startFreehand, drag: dragFreehand, finish: finishFreehand},
+	toolText:     {localBounds: textBounds, hit: hitText, paint: paintText},
+	toolMosaic:   {localBounds: mosaicBounds, hit: hitMosaic, paint: paintMosaic, start: startMosaic, drag: dragMosaic, snapEnd: true, finish: finishMosaic},
+	toolNumber:   {localBounds: badgeBounds, hit: hitBadge, paint: paintNumber, start: startBadge},
+	toolLine:     {localBounds: boxBounds, hit: hitArrow, paint: paintLine, drag: dragExtent, snapEnd: true, finish: finishArrow},
+	toolPolyline: {localBounds: pointsBounds, hit: hitStroke, paint: paintPolyline, snapEnd: true},
+	toolBlur:     {localBounds: mosaicBounds, hit: hitMosaic, paint: paintMosaic, start: startBlur, drag: dragExtent, snapEnd: true, finish: finishArea},
+	toolLens:     {localBounds: boxBounds, hit: hitEllipse, paint: paintLens, drag: dragExtent, finish: finishLens},
 }
 
 // kind returns what the annotation's tool does. A tool without annotations
@@ -325,13 +355,29 @@ func noPaint(a annot, p *ui.Painter, ox, oy float32) {}
 func paintRect(a annot, p *ui.Painter, ox, oy float32) {
 	x1, y1 := a.from.X-ox, a.from.Y-oy
 	x2, y2 := a.to.X-ox, a.to.Y-oy
-	p.Stroke(ui.Rect{X: min(x1, x2), Y: min(y1, y2), W: abs(x2 - x1), H: abs(y2 - y1)}, a.color, a.radius(), a.width)
+	rect := ui.Rect{X: min(x1, x2), Y: min(y1, y2), W: abs(x2 - x1), H: abs(y2 - y1)}
+	if a.dashed {
+		p.StrokeDashed(rect, a.color, a.radius(), a.width)
+	} else {
+		p.Stroke(rect, a.color, a.radius(), a.width)
+	}
 }
 
 func paintEllipse(a annot, p *ui.Painter, ox, oy float32) {
 	x1, y1 := a.from.X-ox, a.from.Y-oy
 	x2, y2 := a.to.X-ox, a.to.Y-oy
 	b := boxBetween(pt{X: x1, Y: y1}, pt{X: x2, Y: y2})
+	if a.dashed {
+		center := b.center()
+		steps := min(max(int((b.W+b.H)/4), 24), 2048)
+		points := make([][2]float32, steps+1)
+		for index := range points {
+			angle := float64(index) * 2 * math.Pi / float64(steps)
+			points[index] = [2]float32{center.X + b.W/2*float32(math.Cos(angle)), center.Y + b.H/2*float32(math.Sin(angle))}
+		}
+		strokeAnnotation(p, a, points)
+		return
+	}
 	p.StrokePath(ellipsePath(b), a.width, a.color)
 }
 
@@ -340,23 +386,25 @@ func paintArrow(a annot, p *ui.Painter, ox, oy float32) {
 	x2, y2 := a.to.X-ox, a.to.Y-oy
 	size := max(11+a.width*1.6, 12)
 	left, right, base := arrowHead(pt{X: x1, Y: y1}, pt{X: x2, Y: y2}, size)
-	p.StrokePolyline([][2]float32{{x1, y1}, {base.X, base.Y}}, a.width, a.color)
+	strokeAnnotation(p, a, [][2]float32{{x1, y1}, {base.X, base.Y}})
 	head := &ui.Path{}
 	head.MoveTo(x2, y2).LineTo(left.X, left.Y).LineTo(right.X, right.Y).Close()
 	p.FillPath(head, a.color)
 }
 
 func paintPen(a annot, p *ui.Painter, ox, oy float32) {
-	p.StrokePolyline(points2(a.points(), ox, oy), a.width, a.color)
+	strokeAnnotation(p, a, points2(a.points(), ox, oy))
 }
 
 func paintMarker(a annot, p *ui.Painter, ox, oy float32) {
-	p.StrokePolyline(points2(a.points(), ox, oy), a.width*4, a.color.Alpha(0.35))
+	a.width *= 4
+	a.color = a.color.Alpha(0.35)
+	paintPen(a, p, ox, oy)
 }
 
 func paintText(a annot, p *ui.Painter, ox, oy float32) {
 	x1, y1 := a.from.X-ox, a.from.Y-oy
-	thin := ui.RGBA(0, 0, 0, 0.35)
+	thin := ui.RGBA(0, 0, 0, 0.35).Alpha(float32(a.color.A) / 255)
 	text := a.text()
 	for i, line := range strings.Split(text.value, "\n") {
 		y := y1 + float32(i)*text.size*1.35
@@ -406,7 +454,61 @@ func paintNumber(a annot, p *ui.Painter, ox, oy float32) {
 	p.Fill(ui.Rect{X: x1 - r, Y: y1 - r, W: 2 * r, H: 2 * r}, a.color, r)
 	label := fmt.Sprint(a.number())
 	tw, th := p.MeasureText(0, ui.Span{Text: label, Size: r * 1.15, Weight: 600, Color: ui.RGBA(255, 255, 255, 1)})
-	p.Text(x1-tw/2, y1-th/2, label, r*1.15, ui.RGBA(255, 255, 255, 1))
+	p.Text(x1-tw/2, y1-th/2, label, r*1.15, ui.Color{R: 255, G: 255, B: 255, A: a.color.A})
+}
+
+func paintLine(a annot, p *ui.Painter, ox, oy float32) {
+	strokeAnnotation(p, a, [][2]float32{{a.from.X - ox, a.from.Y - oy}, {a.to.X - ox, a.to.Y - oy}})
+}
+
+func paintPolyline(a annot, p *ui.Painter, ox, oy float32) {
+	points := points2(a.points(), ox, oy)
+	if len(points) > 0 && a.to != a.points()[len(points)-1] {
+		points = append(points, [2]float32{a.to.X - ox, a.to.Y - oy})
+	}
+	strokeAnnotation(p, a, points)
+}
+
+func strokeAnnotation(p *ui.Painter, a annot, points [][2]float32) {
+	if len(points) < 2 {
+		return
+	}
+	if !a.dashed {
+		p.StrokePolyline(points, a.width, a.color)
+		return
+	}
+	dash, gap := max(5, a.width*3), max(4, a.width*2)
+	remaining, drawing := dash, true
+	var chunk [][2]float32
+	for index := 1; index < len(points); index++ {
+		from, to := points[index-1], points[index]
+		dx, dy := to[0]-from[0], to[1]-from[1]
+		length := float32(math.Hypot(float64(dx), float64(dy)))
+		for offset := float32(0); offset < length; {
+			step := min(remaining, length-offset)
+			if drawing {
+				if len(chunk) == 0 {
+					chunk = append(chunk, [2]float32{from[0] + dx*offset/length, from[1] + dy*offset/length})
+				}
+				chunk = append(chunk, [2]float32{from[0] + dx*(offset+step)/length, from[1] + dy*(offset+step)/length})
+			}
+			offset += step
+			remaining -= step
+			if remaining < 0.001 {
+				if drawing {
+					p.StrokePolyline(chunk, a.width, a.color)
+					chunk = nil
+					remaining = gap
+				} else {
+					remaining = dash
+				}
+				drawing = !drawing
+			}
+		}
+	}
+	if len(chunk) > 1 {
+		p.StrokePolyline(chunk, a.width, a.color)
+	}
 }
 
 // points2 converts stroke points to the painter's coordinates.
@@ -541,6 +643,10 @@ func (a *annots) lastAt(p pt) int {
 // mosaic region: the part is shrunk to a few pixels and shown again as
 // large, which is what the eye reads as mosaic.
 func pixelate(img *image.RGBA, r image.Rectangle, block int) *ui.Bitmap {
+	return (mosaicMark{}).withPixels(pixelatePixels(img, r, block), true).bitmap
+}
+
+func pixelatePixels(img *image.RGBA, r image.Rectangle, block int) *image.RGBA {
 	r = r.Intersect(img.Bounds())
 	if r.Dx() <= 0 || r.Dy() <= 0 {
 		return nil
@@ -556,7 +662,7 @@ func pixelate(img *image.RGBA, r image.Rectangle, block int) *ui.Bitmap {
 			copy(small.Pix[small.PixOffset(x, y):], img.Pix[img.PixOffset(sx, sy):][:4])
 		}
 	}
-	return ui.NewBitmap(small).Pixelated()
+	return small
 }
 
 // abs is the absolute value of a float32.

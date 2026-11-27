@@ -2,6 +2,8 @@ package main
 
 import (
 	"image"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -14,7 +16,8 @@ func (o *overlay) view(c *ui.Context) {
 		o.measure()
 	}
 	o.tb = toolbarLayout{}
-	if o.hasSel && o.mode != modeMoveSel && o.mode != modeResizeSel && o.sess.toolbarHost() == o {
+	if o.sess.replay == nil && o.sess.dimensions == nil && !o.sess.blurBusy && o.hasSel &&
+		o.mode == modeIdle && o.sess.toolbarHost() == o {
 		o.tb = o.layoutToolbar()
 	}
 
@@ -25,6 +28,9 @@ func (o *overlay) view(c *ui.Context) {
 
 	if o.text != nil {
 		o.buildText(c)
+	}
+	if form := o.sess.dimensions; form != nil {
+		o.buildDimensions(c, form)
 	}
 	if o.hasSel && o.tb.panel.W > 0 {
 		ui.Box(c).Key("toolbar").
@@ -42,11 +48,11 @@ func (o *overlay) cursor() ui.Cursor {
 	switch o.mode {
 	case modeDragSel:
 		return ui.CursorCrosshair
-	case modeMoveSel, modeMoveAnnot, modeRotateAnnot:
+	case modeMoveSel, modeMoveAnnot, modeRotateAnnot, modeResizeAnnot:
 		return ui.CursorGrabbing
 	case modeResizeSel:
 		return resizeCursor(o.handle)
-	case modeDraw:
+	case modeDraw, modePolyline:
 		return ui.CursorCrosshair
 	case modeText:
 		return ui.CursorDefault
@@ -58,7 +64,10 @@ func (o *overlay) cursor() ui.Cursor {
 	if !o.sel.contains(pointer) {
 		return ui.CursorCrosshair
 	}
-	if grip := selectionHandle(o.sel, pointer); grip != handleNone {
+	if index, _ := o.editGripAt(pointer); index >= 0 {
+		return ui.CursorCrosshair
+	}
+	if grip := selectionHandle(o.sel, pointer); grip != handleNone && o.sess.project == nil && !o.sess.region.fixed() {
 		return resizeCursor(grip)
 	}
 	switch o.tool {
@@ -89,6 +98,11 @@ func resizeCursor(grip handle) ui.Cursor {
 // buildText builds the editor of a text annotation where it is typed.
 func (o *overlay) buildText(c *ui.Context) {
 	fontSize := o.fontSize
+	color := o.color
+	if index := o.text.editing; index >= 0 && index < len(o.annots.list) {
+		mark := o.annots.list[index]
+		fontSize, color = mark.text().size, mark.color
+	}
 	lines := 1 + countLines(o.text.value)
 	w := float32(260)
 	h := float32(lines)*fontSize*1.4 + 16
@@ -96,7 +110,7 @@ func (o *overlay) buildText(c *ui.Context) {
 	input := ui.TextArea(c.Key("text"), &o.text.value).
 		Absolute().Left(b.X).Top(b.Y).Size(b.W, b.H).
 		FontSize(fontSize).
-		TextColor(o.color).
+		TextColor(color).
 		Background(ui.RGBA(0, 0, 0, 0.28)).Radius(4).Padding(4)
 	input.Focus()
 	if input.Submitted() {
@@ -122,6 +136,10 @@ var accent = ui.RGBA(10, 132, 255, 1)
 // paint draws the frozen picture, the selection, the annotations, the
 // crosshair, the magnifier and the hints.
 func (o *overlay) paint(p *ui.Painter, _ ui.Rect) {
+	if o.sess.project != nil {
+		o.paintProject(p)
+		return
+	}
 	if o.shot == nil || o.bmp == nil {
 		return // the capture is over and its picture gone
 	}
@@ -133,6 +151,10 @@ func (o *overlay) paint(p *ui.Painter, _ ui.Rect) {
 		W: float32(o.shot.Display.Bounds.Dx()),
 		H: float32(o.shot.Display.Bounds.Dy()),
 	}, ui.ImageOptions{})
+	if replay := o.sess.replay; replay != nil {
+		o.paintReplay(p, replay)
+		return
+	}
 
 	if !o.hasSel && o.mode == modeIdle && o.hasHover {
 		o.paintWindowHover(p, area)
@@ -172,7 +194,7 @@ func (o *overlay) paintSelection(p *ui.Painter, area, sel box, origin pt) {
 		paintAnnots(p, o.annots.list, origin.X, origin.Y)
 		if o.cur != nil {
 			o.cur.paint(p, origin.X, origin.Y)
-			if o.cur.tool == toolMosaic && len(o.cur.mosaic().points) == 0 {
+			if (o.cur.tool == toolMosaic || o.cur.tool == toolBlur) && len(o.cur.mosaic().points) == 0 {
 				bounds := o.toViewBox(o.cur.mosaicArea()).rect()
 				p.Stroke(bounds, ui.RGBA(0, 0, 0, 0.8), 0, 2)
 				p.StrokeDashed(bounds, ui.RGBA(255, 255, 255, 1), 0, 1)
@@ -181,13 +203,19 @@ func (o *overlay) paintSelection(p *ui.Painter, area, sel box, origin pt) {
 		if i := o.annots.selected(); i >= 0 && o.tool == toolSelect && o.mode != modeText {
 			bounds := o.toViewBox(o.annots.list[i].bounds())
 			p.Stroke(bounds.rect(), accent, 0, 1)
+			o.paintEditGrips(p)
 		}
 	})
 	// The frame itself.
 	p.Clip(area.rect(), 0, func() {
 		p.Stroke(sel.rect(), accent, 0, 1)
+		if o.sess.rounded {
+			p.Stroke(sel.rect(), ui.RGBA(255, 255, 255, 0.9), 16, 1)
+		}
 	})
-	o.paintHandles(p, sel, area)
+	if !o.sess.region.fixed() {
+		o.paintHandles(p, sel, area)
+	}
 	if (o.hasSel || o.mode == modeDragSel) && o.sess.labelHost() == o {
 		o.paintSizeLabel(p, sel)
 	}
@@ -308,17 +336,13 @@ func (o *overlay) paintHandles(p *ui.Painter, sel, area box) {
 
 // paintSizeLabel shows the selection's size by its top-left corner.
 func (o *overlay) paintSizeLabel(p *ui.Painter, sel box) {
-	w, h := o.selSize()
-	label := itoa(w) + " × " + itoa(h)
-	if pw, ph := o.sess.pixelSize(); pw != w || ph != h {
-		label += " · " + itoa(pw) + " × " + itoa(ph) + " px"
-	}
+	pw, ph := o.sess.pixelSize()
+	label := formatPoints(o.sel.W) + " × " + formatPoints(o.sel.H) + " pt · " + itoa(pw) + " × " + itoa(ph) + " px"
 	o.paintBubble(p, o.area(), sel, label, ui.RGBA(20, 20, 22, 0.9))
 }
 
-// selSize returns the selection's size in points.
-func (o *overlay) selSize() (w, h int) {
-	return int(round(o.sel.W)), int(round(o.sel.H))
+func formatPoints(size float32) string {
+	return strings.TrimRight(strings.TrimRight(strconv.FormatFloat(float64(size), 'f', 2, 32), "0"), ".")
 }
 
 // zoom is the magnification of the loupe.
@@ -383,7 +407,18 @@ func (o *overlay) paintHint(p *ui.Painter, area box) {
 	}
 	if text == "" {
 		if !o.hasSel {
-			text = "拖动选择区域　·　单击选中窗口　·　Esc 退出"
+			switch {
+			case o.sess.pickColor:
+				text = "点击或 Enter 取色　·　Esc 取消"
+			case o.sess.windowOnly:
+				name := o.sess.app.windowStyle.name
+				if name == "" {
+					name = windowStyles[0].name
+				}
+				text = "单击选择窗口　·　" + name + "　·　1 返回区域"
+			default:
+				text = "拖选区域　·　2 窗口　·　3 全屏　·　4 上次　·　D 锁比例　·　F5 刷新"
+			}
 		} else {
 			return
 		}

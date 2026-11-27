@@ -34,34 +34,42 @@ const (
 	iconSharp
 	iconSnap
 	iconSparkles
+	iconLine
+	iconPolyline
+	iconBlur
+	iconDimensions
 	iconCount
 )
 
 // iconData is the outline of each icon, as SVG path data in its 24×24 box,
 // from https://lucide.dev — see lucide-static's ISC license.
 var iconData = [iconCount]string{
-	iconSelect:    "M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z",                                                                                                                                                                                              // lucide/mouse-pointer-2
-	iconRect:      "M 5 3 h 14 a 2 2 0 0 1 2 2 v 14 a 2 2 0 0 1 -2 2 h -14 a 2 2 0 0 1 -2 -2 v -14 a 2 2 0 0 1 2 -2 Z",                                                                                                                                                                                                                                 // lucide/square
-	iconEllipse:   "M 2 12 a 10 10 0 1 0 20 0 a 10 10 0 1 0 -20 0 Z",                                                                                                                                                                                                                                                                                   // lucide/circle
-	iconArrow:     "M13 5H19V11 M19 5L5 19",                                                                                                                                                                                                                                                                                                            // lucide/move-up-right
-	iconPen:       "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z M 15 5 l 4 4",                                                                                                                                                                                     // lucide/pencil
-	iconMarker:    "M 9 11 l -6 6v3h9l3-3 M 22 12 l -4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4",                                                                                                                                                                                                                                            // lucide/highlighter
-	iconText:      "M12 4v16 M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2 M9 20h6",                                                                                                                                                                                                                                                                          // lucide/type
-	iconMosaic:    "M12 3v18 M3 12h18 M 5 3 h 14 a 2 2 0 0 1 2 2 v 14 a 2 2 0 0 1 -2 2 h -14 a 2 2 0 0 1 -2 -2 v -14 a 2 2 0 0 1 2 -2 Z",                                                                                                                                                                                                               // lucide/grid-2x2
-	iconNumber:    "M11 5h10 M11 12h10 M11 19h10 M4 4h1v5 M4 9h2 M6.5 20H3.4c0-1 2.6-1.925 2.6-3.5a1.5 1.5 0 0 0-2.6-1.02",                                                                                                                                                                                                                             // lucide/list-ordered
-	iconEraser:    "M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21 M 5.082 11.09 l 8.828 8.828",                                                                                                                                                                               // lucide/eraser
-	iconUndo:      "M9 14 4 9l5-5 M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11",                                                                                                                                                                                                                                                            // lucide/undo-2
-	iconRedo:      "M 15 14 l 5 -5 -5 -5 M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13",                                                                                                                                                                                                                                                       // lucide/redo-2
-	iconCopy:      "M 10 8 h 10 a 2 2 0 0 1 2 2 v 10 a 2 2 0 0 1 -2 2 h -10 a 2 2 0 0 1 -2 -2 v -10 a 2 2 0 0 1 2 -2 Z M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2",                                                                                                                                                                        // lucide/copy
-	iconSave:      "M12 15V3 M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4 M 7 10 l 5 5 5 -5",                                                                                                                                                                                                                                                              // lucide/download
-	iconPin:       "M12 17v5 M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z",                                                                                                               // lucide/pin
-	iconRecognize: "M3 7V5a2 2 0 0 1 2-2h2 M17 3h2a2 2 0 0 1 2 2v2 M21 17v2a2 2 0 0 1-2 2h-2 M7 21H5a2 2 0 0 1-2-2v-2 M7 8h8 M7 12h10 M7 16h6",                                                                                                                                                                                                         // lucide/scan-text
-	iconClose:     "M18 6 6 18 M 6 6 l 12 12",                                                                                                                                                                                                                                                                                                          // lucide/x
-	iconRotate:    "M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8 M21 3v5h-5",                                                                                                                                                                                                                                                                      // lucide/rotate-cw
-	iconRounded:   "M12 3c7.2 0 9 1.8 9 9s-1.8 9-9 9-9-1.8-9-9 1.8-9 9-9",                                                                                                                                                                                                                                                                              // lucide/squircle
-	iconSharp:     "M 5 3 h 14 a 2 2 0 0 1 2 2 v 14 a 2 2 0 0 1 -2 2 h -14 a 2 2 0 0 1 -2 -2 v -14 a 2 2 0 0 1 2 -2 Z",                                                                                                                                                                                                                                 // lucide/square
-	iconSnap:      "M 12 15 l 4 4 M2.352 10.648a1.205 1.205 0 0 0 0 1.704l2.296 2.296a1.205 1.205 0 0 0 1.704 0l6.029-6.029a1 1 0 1 1 3 3l-6.029 6.029a1.205 1.205 0 0 0 0 1.704l2.296 2.296a1.205 1.205 0 0 0 1.704 0l6.365-6.367A1 1 0 0 0 8.716 4.282z M 5 8 l 4 4",                                                                                 // lucide/magnet
-	iconSparkles:  "M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z M20 2v4 M22 4h-4 M 2 20 a 2 2 0 1 0 4 0 a 2 2 0 1 0 -4 0 Z", // lucide/sparkles
+	iconLine:       "M4 20L20 4",
+	iconPolyline:   "M3 19L9 5L15 17L21 8",
+	iconBlur:       "M12 3C9 7 5 11 5 15a7 7 0 0 0 14 0c0-4-4-8-7-12z M8 15h8 M10 18h4",
+	iconDimensions: "M4 4h16v16H4z M8 4v4 M12 4v3 M16 4v4 M4 12h4 M4 16h3",
+	iconSelect:     "M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z",                                                                                                                                                                                              // lucide/mouse-pointer-2
+	iconRect:       "M 5 3 h 14 a 2 2 0 0 1 2 2 v 14 a 2 2 0 0 1 -2 2 h -14 a 2 2 0 0 1 -2 -2 v -14 a 2 2 0 0 1 2 -2 Z",                                                                                                                                                                                                                                 // lucide/square
+	iconEllipse:    "M 2 12 a 10 10 0 1 0 20 0 a 10 10 0 1 0 -20 0 Z",                                                                                                                                                                                                                                                                                   // lucide/circle
+	iconArrow:      "M13 5H19V11 M19 5L5 19",                                                                                                                                                                                                                                                                                                            // lucide/move-up-right
+	iconPen:        "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z M 15 5 l 4 4",                                                                                                                                                                                     // lucide/pencil
+	iconMarker:     "M 9 11 l -6 6v3h9l3-3 M 22 12 l -4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4",                                                                                                                                                                                                                                            // lucide/highlighter
+	iconText:       "M12 4v16 M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2 M9 20h6",                                                                                                                                                                                                                                                                          // lucide/type
+	iconMosaic:     "M12 3v18 M3 12h18 M 5 3 h 14 a 2 2 0 0 1 2 2 v 14 a 2 2 0 0 1 -2 2 h -14 a 2 2 0 0 1 -2 -2 v -14 a 2 2 0 0 1 2 -2 Z",                                                                                                                                                                                                               // lucide/grid-2x2
+	iconNumber:     "M11 5h10 M11 12h10 M11 19h10 M4 4h1v5 M4 9h2 M6.5 20H3.4c0-1 2.6-1.925 2.6-3.5a1.5 1.5 0 0 0-2.6-1.02",                                                                                                                                                                                                                             // lucide/list-ordered
+	iconEraser:     "M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21 M 5.082 11.09 l 8.828 8.828",                                                                                                                                                                               // lucide/eraser
+	iconUndo:       "M9 14 4 9l5-5 M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11",                                                                                                                                                                                                                                                            // lucide/undo-2
+	iconRedo:       "M 15 14 l 5 -5 -5 -5 M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13",                                                                                                                                                                                                                                                       // lucide/redo-2
+	iconCopy:       "M 10 8 h 10 a 2 2 0 0 1 2 2 v 10 a 2 2 0 0 1 -2 2 h -10 a 2 2 0 0 1 -2 -2 v -10 a 2 2 0 0 1 2 -2 Z M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2",                                                                                                                                                                        // lucide/copy
+	iconSave:       "M12 15V3 M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4 M 7 10 l 5 5 5 -5",                                                                                                                                                                                                                                                              // lucide/download
+	iconPin:        "M12 17v5 M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z",                                                                                                               // lucide/pin
+	iconRecognize:  "M3 7V5a2 2 0 0 1 2-2h2 M17 3h2a2 2 0 0 1 2 2v2 M21 17v2a2 2 0 0 1-2 2h-2 M7 21H5a2 2 0 0 1-2-2v-2 M7 8h8 M7 12h10 M7 16h6",                                                                                                                                                                                                         // lucide/scan-text
+	iconClose:      "M18 6 6 18 M 6 6 l 12 12",                                                                                                                                                                                                                                                                                                          // lucide/x
+	iconRotate:     "M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8 M21 3v5h-5",                                                                                                                                                                                                                                                                      // lucide/rotate-cw
+	iconRounded:    "M12 3c7.2 0 9 1.8 9 9s-1.8 9-9 9-9-1.8-9-9 1.8-9 9-9",                                                                                                                                                                                                                                                                              // lucide/squircle
+	iconSharp:      "M 5 3 h 14 a 2 2 0 0 1 2 2 v 14 a 2 2 0 0 1 -2 2 h -14 a 2 2 0 0 1 -2 -2 v -14 a 2 2 0 0 1 2 -2 Z",                                                                                                                                                                                                                                 // lucide/square
+	iconSnap:       "M 12 15 l 4 4 M2.352 10.648a1.205 1.205 0 0 0 0 1.704l2.296 2.296a1.205 1.205 0 0 0 1.704 0l6.029-6.029a1 1 0 1 1 3 3l-6.029 6.029a1.205 1.205 0 0 0 0 1.704l2.296 2.296a1.205 1.205 0 0 0 1.704 0l6.365-6.367A1 1 0 0 0 8.716 4.282z M 5 8 l 4 4",                                                                                 // lucide/magnet
+	iconSparkles:   "M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z M20 2v4 M22 4h-4 M 2 20 a 2 2 0 1 0 4 0 a 2 2 0 1 0 -4 0 Z", // lucide/sparkles
 
 }
 
@@ -168,6 +176,14 @@ func toolIcon(t tool) icon {
 		return iconNumber
 	case toolEraser:
 		return iconEraser
+	case toolLine:
+		return iconLine
+	case toolPolyline:
+		return iconPolyline
+	case toolBlur:
+		return iconBlur
+	case toolLens:
+		return iconEllipse
 	}
 	return iconSelect
 }
@@ -194,6 +210,14 @@ func toolKey(t tool) string {
 		return "N"
 	case toolEraser:
 		return "E"
+	case toolLine:
+		return "L"
+	case toolPolyline:
+		return "K"
+	case toolBlur:
+		return "G"
+	case toolLens:
+		return "J"
 	}
 	return "Esc"
 }

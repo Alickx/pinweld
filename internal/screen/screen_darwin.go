@@ -41,6 +41,7 @@ var cg struct {
 	ctxRelease     func(ctx uintptr)
 	space          uintptr // sRGB
 	preflight      func() bool
+	windowLevel    func(key int32) int32
 }
 
 func load() error {
@@ -68,6 +69,7 @@ func load() error {
 			{&cg.ctxDraw, "CGContextDrawImage", false},
 			{&cg.ctxRelease, "CGContextRelease", false},
 			{&cg.preflight, "CGPreflightScreenCaptureAccess", true},
+			{&cg.windowLevel, "CGWindowLevelForKey", false},
 		} {
 			sym, err := purego.Dlsym(lib, bind.name)
 			if err != nil {
@@ -158,7 +160,7 @@ func Capture(d Display) (*image.RGBA, error) {
 	if err := load(); err != nil {
 		return nil, err
 	}
-	shots, err := captureDisplays([]Display{d})
+	shots, err := captureDisplays([]Display{d}, Options{})
 	if err != nil {
 		return nil, err
 	}
@@ -193,26 +195,25 @@ func rgba(displayID uint32, img uintptr) (*image.RGBA, error) {
 	}
 	cg.ctxDraw(ctx, img, cgRect{Width: float64(w), Height: float64(h)})
 	cg.ctxRelease(ctx)
-	// The capture is opaque: premultiplied and straight RGBA agree.
 	return out, nil
 }
 
 // CaptureAll captures every display, in parallel, and returns the shots in
 // the order of Displays.
-func CaptureAll() ([]Shot, error) {
+func CaptureAll(options Options) ([]Shot, error) {
 	ds, err := Displays()
 	if err != nil {
 		return nil, err
 	}
-	return captureDisplays(ds)
+	return captureDisplays(ds, options)
 }
 
-func captureDisplays(ds []Display) ([]Shot, error) {
+func captureDisplays(ds []Display, options Options) ([]Shot, error) {
 	if !Authorized() {
 		return nil, ErrDenied
 	}
-	shots, err := captureSCK(ds)
-	if err == nil || errors.Is(err, ErrDenied) {
+	shots, err := captureSCK(ds, options)
+	if err == nil || errors.Is(err, ErrDenied) || options.HideDesktopIcons {
 		return shots, err
 	}
 	if cg.createImage == nil {
@@ -224,7 +225,16 @@ func captureDisplays(ds []Display) ([]Shot, error) {
 	if !errors.Is(err, ErrUnsupported) {
 		log.Printf("ScreenCaptureKit: %v; retrying the capture with CoreGraphics", err)
 	}
+	cursor := pointerImage{}
+	if options.IncludeCursor {
+		cursor = capturePointer()
+	}
 	shots, cgErr := captureBatch(ds, captureCG)
+	if cgErr == nil && cursor.image != nil {
+		for _, shot := range shots {
+			cursor.draw(shot)
+		}
+	}
 	if cgErr == nil || errors.Is(err, ErrUnsupported) {
 		return shots, cgErr
 	}
@@ -232,6 +242,15 @@ func captureDisplays(ds []Display) ([]Shot, error) {
 		return nil, err
 	}
 	return nil, errors.Join(err, cgErr)
+}
+
+func WindowID(nativeWindow uintptr) uint32 {
+	if nativeWindow != 0 {
+		if number := bridge.SendInt(nativeWindow, bridge.Sel("windowNumber")); number > 0 {
+			return uint32(number)
+		}
+	}
+	return 0
 }
 
 func captureBatch(ds []Display, capture func(Display) (*image.RGBA, error)) ([]Shot, error) {

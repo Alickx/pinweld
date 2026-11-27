@@ -16,6 +16,18 @@ func (e *editor) flash(msg string) {
 
 // input handles the pointer and the keys of the capture.
 func (o *overlay) input(ev ui.InputEvent) bool {
+	if o.sess.blurBusy {
+		return true
+	}
+	if o.sess.dimensions != nil {
+		if ev.Kind == ui.InputKeyDown && ev.Key == ui.KeyEscape {
+			o.sess.closeDimensions()
+		}
+		return true
+	}
+	if o.sess.replay != nil && ev.Kind != ui.InputKeyDown {
+		return true
+	}
 	switch ev.Kind {
 	case ui.InputPointerMove:
 		o.sess.activate(o)
@@ -70,11 +82,22 @@ func (s *session) updateDrag(o *overlay) bool {
 		} else {
 			s.guides = nil
 		}
-		s.sel = draggedRegion(s.drag.start, end, o.mods).clamp(s.area())
+		switch {
+		case s.region.fixed():
+			if region, ok := s.region.at(s.drag.start, end, s.area()); ok && s.regionVisible(region) {
+				s.sel = region
+			}
+		case s.region.ratio > 0:
+			s.sel = ratioDrag(s.drag.start, end, s.area(), s.region.ratio, o.mods&ui.Alt != 0)
+		default:
+			s.sel = draggedRegion(s.drag.start, end, o.mods).clamp(s.area())
+		}
 	case modeMoveSel:
 		next := s.drag.sel.shifted(sp.X-s.drag.start.X, sp.Y-s.drag.start.Y)
 		next, s.guides = snappedBox(next, s.dragTargets(), s.snap)
-		s.sel = next.clamp(s.area())
+		if next = next.clamp(s.area()); s.regionVisible(next) {
+			s.sel = next
+		}
 	case modeResizeSel:
 		// A grip snaps the edges it drags, so the pointer is what snaps.
 		p := sp
@@ -88,6 +111,17 @@ func (s *session) updateDrag(o *overlay) bool {
 			next = keepAspect(s.drag.sel, next, s.handle)
 		}
 		s.sel = next.clamp(s.area())
+		if s.region.ratio > 0 {
+			if s.handle == handleS || s.handle == handleN {
+				next.W = next.H * s.region.ratio
+			} else {
+				next.H = next.W / s.region.ratio
+			}
+			if s.handle == handleN || s.handle == handleNW || s.handle == handleNE {
+				next.Y = s.drag.sel.maxY() - next.H
+			}
+			s.sel = fitRatio(next, s.area(), s.region.ratio)
+		}
 	case modeMoveAnnot:
 		if s.moving < 0 || s.moving >= len(s.annots.list) || (!s.drag.changed && sp == s.drag.start) {
 			return false
@@ -110,6 +144,16 @@ func (s *session) updateDrag(o *overlay) bool {
 		}
 		s.recordAnnotDrag()
 		s.annots.list[s.moving].rot = normalizeAngle(rot)
+	case modeResizeAnnot:
+		if s.moving < 0 || s.moving >= len(s.annots.list) || (!s.drag.changed && sp == s.drag.start) {
+			return false
+		}
+		s.recordAnnotDrag()
+		s.annots.list[s.moving] = reshape(s.drag.annot, s.drag.grip, sp)
+	case modePolyline:
+		if s.cur != nil {
+			s.cur.to = sp
+		}
 	case modeDraw:
 		if s.cur != nil {
 			kind := s.cur.kind()
@@ -144,9 +188,32 @@ func (s *session) press(o *overlay, ev ui.InputEvent) {
 		s.cancel(o)
 		return
 	}
+	if s.pickColor {
+		s.takeColor(o)
+		return
+	}
+	if s.windowOnly && !s.hasSel {
+		o.trackWindow()
+		s.pickWindow(o)
+		s.refresh(nil)
+		return
+	}
+	if s.mode == modePolyline {
+		s.extendPolyline(sp, ev.Clicks >= 2)
+		s.refresh(o)
+		return
+	}
 	inside := s.hasSel && s.sel.contains(sp)
+	if s.project != nil && s.tool == toolSelect && s.gripAt(sp) >= 0 {
+		s.startAnnotDrag(s.gripAt(sp), sp, modeRotateAnnot)
+		return
+	}
 
 	if !inside {
+		if s.project != nil {
+			s.annots.selectAt(-1)
+			return
+		}
 		// A new selection, from here: the window under the first click
 		// is what a click without a drag picks.
 		if s.hasSel {
@@ -160,7 +227,12 @@ func (s *session) press(o *overlay, ev ui.InputEvent) {
 		return
 	}
 
-	if h := selectionHandle(s.sel, sp); h != handleNone {
+	if index, grip := s.editGripAt(sp); index >= 0 && ev.Mods&ui.Alt == 0 {
+		s.startAnnotDrag(index, sp, modeResizeAnnot)
+		s.drag.grip = grip
+		return
+	}
+	if h := selectionHandle(s.sel, sp); h != handleNone && s.project == nil && !s.region.fixed() && s.tool != toolPolyline {
 		s.mode = modeResizeSel
 		s.handle = h
 		s.drag.start = sp
@@ -188,14 +260,15 @@ func (s *session) press(o *overlay, ev ui.InputEvent) {
 			return
 		}
 		if hitAnnot >= 0 {
-			if ev.Mods&ui.Alt != 0 {
-				s.startAnnotDrag(hitAnnot, sp, modeRotateAnnot)
-				return
-			}
 			s.startAnnotDrag(hitAnnot, sp, modeMoveAnnot)
+			s.drag.duplicate = ev.Mods&ui.Alt != 0
+			s.refresh(o)
 			return
 		}
 		s.annots.selectAt(-1)
+		if s.project != nil {
+			return
+		}
 		s.mode = modeMoveSel
 		s.drag.start = sp
 		s.drag.sel = s.sel
@@ -226,7 +299,7 @@ func (s *session) release(o *overlay) {
 	switch s.mode {
 	case modeDragSel:
 		b := boxBetween(s.drag.start, sp)
-		if b.W < 3 || b.H < 3 {
+		if !s.region.fixed() && b.W < 3 && b.H < 3 {
 			// A click rather than a drag: the control or the window under
 			// it, if any, is what the user meant.
 			s.mode = modeIdle
@@ -239,18 +312,17 @@ func (s *session) release(o *overlay) {
 		// Finish with the same constrained geometry the drag preview showed.
 		// A plain box here used to discard Shift, Alt and snapping on release.
 		s.updateDrag(o)
-		s.hasSel = true
+		s.hasSel = !s.sel.empty()
 		s.mode = modeIdle
 		s.tool = toolSelect
 		s.guides = nil
-	case modeMoveSel, modeResizeSel, modeMoveAnnot, modeRotateAnnot:
-		if s.mode == modeMoveAnnot || s.mode == modeRotateAnnot {
+	case modeMoveSel, modeResizeSel, modeMoveAnnot, modeRotateAnnot, modeResizeAnnot:
+		editing := s.mode == modeMoveAnnot || s.mode == modeRotateAnnot || s.mode == modeResizeAnnot
+		if editing {
 			s.updateDrag(o)
 		}
-		if s.mode == modeMoveAnnot && s.drag.changed {
-			// The pixels under a mosaic after a move are not the ones it
-			// began on, so its picture is taken again where it is now.
-			s.rebakeMosaic(s.moving)
+		if editing && s.drag.changed {
+			s.rebakeEffect(s.moving)
 		}
 		s.mode = modeIdle
 		s.moving = -1
@@ -272,13 +344,16 @@ func (s *session) cancel(o *overlay) {
 		o.text = nil
 		s.mode = modeIdle
 		o.focus.Focus()
-	case s.mode == modeDraw && s.cur != nil:
+	case (s.mode == modeDraw || s.mode == modePolyline) && s.cur != nil:
 		s.cur = nil
 		s.mode = modeIdle
+		s.guides = nil
 	case s.tool != toolSelect:
 		s.useTool(toolSelect)
 	case s.annots.selected() >= 0:
 		s.annots.selectAt(-1)
+	case s.project != nil || s.pickColor:
+		s.close()
 	case s.hasSel:
 		s.resetSelection()
 		o.trackWindow()
@@ -296,8 +371,6 @@ func (s *session) editText(o *overlay, i int) {
 	text := a.text()
 	s.annots.selectAt(i)
 	o.text = &textEdit{pos: o.toView(a.from), value: text.value, editing: i}
-	s.color = a.color
-	s.fontSize = text.size
 	s.mode = modeText
 	o.focus.Focus()
 }
@@ -363,6 +436,44 @@ func (s *session) key(o *overlay, ev ui.InputEvent) bool {
 	caps := ev.Mods&ui.Cmd != 0
 	shift := ev.Mods&ui.Shift != 0
 	defer s.refresh(o)
+	if s.mode == modePolyline {
+		switch ev.Key {
+		case ui.KeyEnter:
+			s.commitPolyline()
+		case ui.KeyEscape:
+			s.cancel(o)
+		}
+		return true
+	}
+	if !s.pickColor && s.project == nil && ev.Mods == 0 && (ev.Key == ui.KeyComma || ev.Key == ui.KeyPeriod) {
+		s.stepReplay(o, ev.Key == ui.KeyComma)
+		return true
+	}
+	if s.replay != nil {
+		switch {
+		case ev.Key == ui.KeyEscape:
+			s.replay = nil
+			s.refresh(nil)
+		case ev.Key == ui.KeyEnter || caps && ev.Key == ui.KeyC:
+			s.copyAndClose()
+		case caps && ev.Key == ui.KeyS:
+			s.saveAndClose(shift)
+		case caps && ev.Key == ui.KeyT:
+			s.pinAndClose()
+		}
+		return true
+	}
+	if s.project != nil && ev.Key == ui.KeySpace && ev.Mods == 0 {
+		s.applyProject("")
+		return true
+	}
+	if s.project == nil && s.captureKey(o, ev) {
+		return true
+	}
+	if s.project == nil && ev.Key == ui.KeyD && ev.Mods == 0 {
+		s.openDimensions(o)
+		return true
+	}
 
 	switch ev.Key {
 	case ui.KeyEscape:
@@ -377,7 +488,7 @@ func (s *session) key(o *overlay, ev ui.InputEvent) bool {
 		}
 		return true
 	case ui.KeyLeft, ui.KeyRight, ui.KeyUp, ui.KeyDown:
-		if s.hasSel {
+		if s.hasSel && s.project == nil {
 			s.nudge(ev.Key, caps, shift)
 		}
 		return true
@@ -385,13 +496,24 @@ func (s *session) key(o *overlay, ev ui.InputEvent) bool {
 	if caps {
 		switch ev.Key {
 		case ui.KeyC:
-			s.copyAndClose()
+			if shift {
+				s.copyMark()
+			} else {
+				s.copyAndClose()
+			}
+			return true
+		case ui.KeyV:
+			if shift {
+				s.pasteMark()
+			}
 			return true
 		case ui.KeyS:
-			s.saveAndClose()
+			s.saveAndClose(shift)
 			return true
 		case ui.KeyT:
-			s.pinAndClose()
+			if s.pinned == nil {
+				s.pinAndClose()
+			}
 			return true
 		case ui.KeyR:
 			if s.hasSel {
@@ -402,8 +524,9 @@ func (s *session) key(o *overlay, ev ui.InputEvent) bool {
 			s.undo(shift)
 			return true
 		case ui.KeyA:
-			s.sel, s.hasSel, s.mode = o.viewArea(), true, modeIdle
-			s.useTool(toolSelect)
+			if s.project == nil {
+				s.selectDisplay(o)
+			}
 			return true
 		}
 	}
@@ -427,7 +550,18 @@ func (s *session) key(o *overlay, ev ui.InputEvent) bool {
 			s.useTool(toolNumber)
 		case ui.KeyE:
 			s.useTool(toolEraser)
+		case ui.KeyL:
+			s.useTool(toolLine)
+		case ui.KeyK:
+			s.useTool(toolPolyline)
+		case ui.KeyG:
+			s.useTool(toolBlur)
+		case ui.KeyJ:
+			s.useTool(toolLens)
 		case ui.KeyC:
+			if s.project != nil {
+				return true
+			}
 			// The color under the pointer, as the loupe shows it.
 			x, y := int(round(o.ptr.X+o.pos.X)), int(round(o.ptr.Y+o.pos.Y))
 			r8, g8, b8, _ := o.shot.At(image.Pt(x, y))
@@ -463,8 +597,10 @@ func (s *session) nudge(key ui.Key, move, big bool) {
 	case ui.KeyDown:
 		dy = step
 	}
-	if move {
-		s.sel = s.sel.shifted(dx, dy).clamp(s.area())
+	if move || s.region.fixed() {
+		if next := s.sel.shifted(dx, dy).clamp(s.area()); s.regionVisible(next) {
+			s.sel = next
+		}
 		return
 	}
 	b := s.sel
@@ -484,11 +620,21 @@ func (s *session) nudge(key ui.Key, move, big bool) {
 		b.H += dy
 	}
 	if b.W >= 1 && b.H >= 1 {
-		s.sel = b.clamp(s.area())
+		if s.region.ratio > 0 {
+			s.sel = fitRatio(b, s.area(), s.region.ratio)
+		} else {
+			s.sel = b.clamp(s.area())
+		}
 	}
 }
 
 func (e *editor) useTool(next tool) {
+	if next != e.tool && next.drawable() {
+		e.color = e.colors[next]
+		if e.color.A == 0 {
+			e.color = e.effectivePalette()[0]
+		}
+	}
 	e.tool = next
 	e.annots.selectAt(-1)
 }

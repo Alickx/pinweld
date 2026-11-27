@@ -18,25 +18,33 @@ func (s *session) recognize() {
 		return
 	}
 	view, win := s.active, s.active.win
-	s.flash("正在识别文字…")
+	language := s.app.ocrLanguage
+	s.ocrSequence++
+	sequence := s.ocrSequence
+	s.flash("正在本地识别文字与条码…")
 	s.refresh(nil)
 	go func() {
-		var text string
+		var result ocr.Result
 		var err error
 		if img := job.render(); img != nil {
-			text, err = ocr.Recognize(img)
+			result, err = ocr.Analyze(img, language, true)
 		}
 		win.Update(func() {
-			if view.win != win {
+			if view.win != win || sequence != s.ocrSequence {
 				return
 			}
+			text := result.PlainText()
 			switch {
 			case errors.Is(err, ocr.ErrUnavailable):
 				s.flash("这台系统没有可用的文字识别")
 			case err != nil:
 				s.flash("识别失败：" + err.Error())
 			case strings.TrimSpace(text) == "":
-				s.flash("没有识别到文字")
+				if len(result.Codes) > 0 {
+					s.flash("检测到条码，但未读取到文本载荷")
+				} else {
+					s.flash("没有识别到文字或条码")
+				}
 			default:
 				mygo.Clipboard.WriteText(text)
 				go mygo.Clipboard.Flush()
@@ -48,9 +56,25 @@ func (s *session) recognize() {
 				if r := []rune(first); len(r) > 24 {
 					first = string(r[:24]) + "…"
 				}
-				s.flash(fmt.Sprintf("已复制 %d 行识别文字：%s", lines, first))
+				s.flash(fmt.Sprintf("已复制 %d 行 · %d 个条码：%s", lines, len(result.Codes), first))
 			}
 			s.refresh(nil)
 		})
 	}()
+}
+
+type ocrLanguage struct{ name, tag string }
+
+var ocrLanguages = []ocrLanguage{{"自动检测", ""}, {"简体中文", "zh-Hans"}, {"繁體中文", "zh-Hant"},
+	{"English", "en-US"}, {"日本語", "ja-JP"}, {"한국어", "ko-KR"}, {"Français", "fr-FR"}, {"Deutsch", "de-DE"}}
+
+func (a *app) ocrLanguageItem() *mygo.MenuItem {
+	var items []*mygo.MenuItem
+	for _, language := range ocrLanguages {
+		items = append(items, &mygo.MenuItem{Label: language.name, Click: func(*mygo.MenuItem, *mygo.Window) {
+			a.ocrLanguage = language.tag
+			a.notify("识别语言："+language.name, "使用 macOS Vision 在本机识别。")
+		}})
+	}
+	return &mygo.MenuItem{Label: "识别语言", Submenu: items}
 }

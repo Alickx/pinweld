@@ -1,6 +1,10 @@
 package main
 
-import "github.com/egoist/mygo/ui"
+import (
+	"image"
+
+	"github.com/egoist/mygo/ui"
+)
 
 // startRotate begins turning the annotation at i around its center.
 func (e *editor) startAnnotDrag(i int, sp pt, action mode) {
@@ -10,22 +14,34 @@ func (e *editor) startAnnotDrag(i int, sp pt, action mode) {
 	e.drag.annot = e.annots.list[i]
 	e.drag.angle = angleTo(e.drag.annot.center(), sp)
 	e.drag.changed = false
+	e.drag.duplicate = false
 	e.mode = action
 }
 
 func (e *editor) recordAnnotDrag() {
 	if !e.drag.changed {
-		e.annots.begin()
+		if e.drag.duplicate {
+			e.annots.add(e.drag.annot)
+			e.moving = len(e.annots.list) - 1
+			e.annots.selectAt(e.moving)
+		} else {
+			e.annots.begin()
+		}
 		e.drag.changed = true
 	}
 }
 
 func (s *session) startStroke(sp pt) {
-	mark := &annot{tool: s.tool, color: s.color, width: s.width, from: sp, to: sp}
+	mark := &annot{tool: s.tool, color: s.color, width: s.width, from: sp, to: sp, dashed: s.dashed}
 	if start := mark.kind().start; start != nil {
 		start(s, mark)
 	}
 	s.cur, s.guides, s.mode = mark, nil, modeDraw
+	if mark.tool == toolPolyline {
+		mark.data = strokePoints{sp}
+		s.mode = modePolyline
+		s.flash("单击加点 · 双击或 Enter 结束折线 · Esc 取消")
+	}
 }
 
 // finishStroke commits the annotation being drawn.
@@ -36,8 +52,37 @@ func (s *session) finishStroke() {
 		return
 	}
 	if finish := a.kind().finish; finish == nil || finish(s, a) {
-		s.annots.add(*a)
+		if a.tool == toolBlur {
+			s.bakeBlurAsync(*a, s.annots.add)
+		} else {
+			s.annots.add(*a)
+		}
 	}
+}
+
+func (s *session) extendPolyline(at pt, finish bool) {
+	mark := s.cur
+	if mark == nil {
+		return
+	}
+	points := mark.points()
+	if s.sel.contains(at) && dist(points[len(points)-1], at) >= 2 {
+		mark.data = append(points, at)
+		mark.to = at
+	}
+	if finish {
+		s.commitPolyline()
+	}
+}
+
+func (s *session) commitPolyline() {
+	if mark := s.cur; mark != nil && len(mark.points()) > 1 {
+		mark.to = mark.points()[len(mark.points())-1]
+		s.annots.add(*mark)
+	}
+	s.cur = nil
+	s.guides = nil
+	s.mode = modeIdle
 }
 
 func startFreehand(_ *session, a *annot) { a.data = strokePoints{a.from} }
@@ -99,7 +144,7 @@ func finishRect(s *session, a *annot) bool {
 
 func finishMosaic(s *session, a *annot) bool {
 	mark := a.mosaic()
-	mark.bitmap = s.bakeMosaic(a, mark.block)
+	mark = mark.withPixels(s.bakeMosaic(a, mark.block), true)
 	a.data = mark
 	return mark.bitmap != nil
 }
@@ -117,23 +162,56 @@ func (s *session) rebakeMosaic(i int) {
 	finishMosaic(s, a)
 }
 
+func (s *session) rebakeEffect(index int) {
+	if index < 0 || index >= len(s.annots.list) {
+		return
+	}
+	mark := s.annots.list[index]
+	if mark.tool == toolBlur {
+		s.bakeBlurAsync(mark, func(result annot) { s.annots.list[index] = result })
+	} else if mark.tool == toolLens {
+		finishLens(s, &s.annots.list[index])
+	} else {
+		s.rebakeMosaic(index)
+	}
+}
+
 // bakeMosaic renders the region of a mosaic annotation blocky, from the
 // frozen pictures of the displays it covers.
-func (s *session) bakeMosaic(a *annot, block int) *ui.Bitmap {
+func (s *session) bakeMosaic(a *annot, block int) *image.RGBA {
 	r := a.mosaicArea()
 	if r.W < 2 || r.H < 2 {
 		return nil
 	}
 	scale := s.outputScale()
 	if len(a.mosaic().points) > 0 {
-		img := s.compose(r, scale/float64(max(block, 2)))
-		return ui.NewBitmap(img).Pixelated()
+		return s.compose(r, scale/float64(max(block, 2)))
 	}
 	img := s.compose(r, scale)
 	if img == nil {
 		return nil
 	}
-	return pixelate(img, img.Bounds(), max(block, 1))
+	return pixelatePixels(img, img.Bounds(), max(block, 1))
+}
+
+func finishLens(s *session, mark *annot) bool {
+	if !finishArea(s, mark) {
+		return false
+	}
+	area := boxBetween(mark.from, mark.to)
+	focus := area.center()
+	sample := box{X: focus.X - area.W/4, Y: focus.Y - area.H/4, W: area.W / 2, H: area.H / 2}
+	mark.data = (mosaicMark{}).withPixels(s.compose(sample, s.outputScale()), true)
+	return mark.mosaic().bitmap != nil
+}
+
+func paintLens(mark annot, painter *ui.Painter, originX, originY float32) {
+	area := boxBetween(mark.from, mark.to).shifted(-originX, -originY)
+	path := ellipsePath(area)
+	if bitmap := mark.mosaic().bitmap; bitmap != nil {
+		painter.ClipPath(path, func() { painter.ImageRegion(bitmap, ui.Rect{}, area.rect(), ui.ImageOptions{}) })
+	}
+	painter.StrokePath(path, mark.width, mark.color)
 }
 
 // rotationGripGap is how far above an annotation its turning grip sits.

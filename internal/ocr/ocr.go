@@ -22,14 +22,51 @@ var ErrUnavailable = errors.New("ocr: the system has no text recognition")
 // Recognize returns the text of img, the lines of it from the top down, as
 // the system reads Chinese, English, Japanese and Korean among others.
 func Recognize(img image.Image) (string, error) {
+	result, err := Analyze(img, "", false)
+	return result.Text, err
+}
+
+type Code struct {
+	Kind, Value string
+}
+
+type Result struct {
+	Text    string
+	Codes   []Code
+	Regions []Region
+}
+
+type Region struct {
+	Text                string
+	X, Y, Width, Height float32
+}
+
+func (r Result) PlainText() string {
+	parts := make([]string, 0, len(r.Codes)+1)
+	if strings.TrimSpace(r.Text) != "" {
+		parts = append(parts, r.Text)
+	}
+	for _, code := range r.Codes {
+		if code.Value == "" {
+			continue
+		}
+		if strings.TrimSpace(r.Text) == code.Value {
+			continue
+		}
+		parts = append(parts, code.Value)
+	}
+	return strings.Join(parts, "\n")
+}
+
+func Analyze(img image.Image, language string, codes bool) (Result, error) {
 	if img == nil || img.Bounds().Empty() {
-		return "", nil
+		return Result{}, nil
 	}
 	var buf bytes.Buffer
 	if err := png.Encode(&buf, img); err != nil {
-		return "", err
+		return Result{}, err
 	}
-	return recognizePNG(buf.Bytes())
+	return recognizePNG(buf.Bytes(), language, codes)
 }
 
 // line is a line of text the system read, and where it is.

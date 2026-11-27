@@ -1,0 +1,197 @@
+package main
+
+import (
+	"image"
+	"image/color"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+	"snipaste/internal/screen"
+)
+
+type windowStyle struct {
+	name            string
+	isolate, shadow bool
+	background      color.NRGBA
+}
+
+var windowStyles = []windowStyle{
+	{name: "桌面背景（冻结画面）"},
+	{name: "透明背景，无阴影", isolate: true},
+	{name: "透明背景，带阴影", isolate: true, shadow: true},
+	{name: "白色背景，带阴影", isolate: true, shadow: true, background: color.NRGBA{R: 255, G: 255, B: 255, A: 255}},
+	{name: "深色背景，带阴影", isolate: true, shadow: true, background: color.NRGBA{R: 31, G: 34, B: 42, A: 255}},
+}
+
+type captureIntent struct {
+	region                                    box
+	constraint                                regionConstraint
+	marks                                     []annot
+	window, rounded, colorPicker, fullDisplay bool
+}
+
+func (a *app) workbenchItem() *mygo.MenuItem {
+	return &mygo.MenuItem{Label: "图片工作台…", Click: func(*mygo.MenuItem, *mygo.Window) { a.openWorkbench(nil) }}
+}
+
+func (a *app) windowStyleItem() *mygo.MenuItem {
+	items := make([]*mygo.MenuItem, 0, len(windowStyles))
+	for _, style := range windowStyles {
+		items = append(items, &mygo.MenuItem{Label: style.name, Click: func(*mygo.MenuItem, *mygo.Window) {
+			a.windowStyle = style
+			a.notify("窗口截图："+style.name, "截图时按 2，再点选窗口。")
+		}})
+	}
+	return &mygo.MenuItem{Label: "窗口截图外观", Submenu: items}
+}
+
+func (a *app) desktopIconsItem() *mygo.MenuItem {
+	return &mygo.MenuItem{Label: "截图时隐藏桌面图标", Type: mygo.MenuItemCheckbox, Checked: a.hideIcons,
+		Click: func(item *mygo.MenuItem, _ *mygo.Window) {
+			a.hideIcons = item.Checked
+			a.setupMenu()
+			if a.tray != nil {
+				a.tray.SetMenu(a.trayMenu())
+			}
+		}}
+}
+
+func (s *session) selectDisplay(o *overlay) {
+	s.resetCaptureMode(false)
+	s.sel, s.hasSel = o.viewArea(), true
+	if o.shot != nil {
+		s.sel, s.fullDisplay = displayBox(o.shot.Display), true
+	}
+}
+
+func (s *session) resetCaptureMode(window bool) {
+	if s.hasSel || len(s.annots.list) != 0 {
+		s.resetSelection()
+	}
+	s.region, s.fullDisplay, s.windowOnly = regionConstraint{}, false, window
+	s.mode = modeIdle
+	s.useTool(toolSelect)
+}
+
+func (s *session) captureKey(o *overlay, event ui.InputEvent) bool {
+	if event.Mods != 0 || s.mode != modeIdle {
+		return false
+	}
+	if s.pickColor {
+		switch event.Key {
+		case ui.KeyEnter, ui.KeyC:
+			s.takeColor(o)
+		case ui.KeyEscape:
+			s.close()
+		}
+		return true
+	}
+	switch event.Key {
+	case ui.Key1:
+		s.resetCaptureMode(false)
+		o.trackWindow()
+	case ui.Key2:
+		s.resetCaptureMode(true)
+		o.trackWindow()
+	case ui.Key3:
+		s.selectDisplay(o)
+	case ui.Key4:
+		region := s.app.lastRegion
+		if region.empty() || !s.regionVisible(region) || !region.covers(s.area()) {
+			s.flash("上次区域不在当前显示器上")
+			return true
+		}
+		s.resetCaptureMode(false)
+		s.sel, s.hasSel = region, true
+	case ui.KeyF5, ui.KeyF6:
+		if event.Key == ui.KeyF6 {
+			s.app.hideIcons = !s.app.hideIcons
+			s.app.setupMenu()
+			if s.app.tray != nil {
+				s.app.tray.SetMenu(s.app.trayMenu())
+			}
+		}
+		intent := captureIntent{region: s.sel, constraint: s.region, marks: s.annots.list, window: s.windowOnly, rounded: s.rounded, fullDisplay: s.fullDisplay}
+		a := s.app
+		s.close()
+		a.freezeIntent(intent)
+	case ui.KeyQ:
+		s.quickAndClose()
+	case ui.KeyU:
+		s.rounded = !s.rounded
+	default:
+		return false
+	}
+	s.refresh(nil)
+	return true
+}
+
+func rebakeRefreshed(shots []screen.Shot, intent captureIntent) {
+	s := &session{region: intent.constraint}
+	s.sel = intent.region
+	for index := range shots {
+		s.overlays = append(s.overlays, &overlay{shot: &shots[index]})
+	}
+	for index, mark := range intent.marks {
+		switch mark.tool {
+		case toolBlur:
+			mark.data = mark.mosaic().withPixels(bakeBlur(mark, shots), false)
+		case toolMosaic:
+			finishMosaic(s, &mark)
+		case toolLens:
+			finishLens(s, &mark)
+		}
+		intent.marks[index] = mark
+	}
+}
+
+func (s *session) captureIsolated(window screen.Window) {
+	a, style, out, rounded, cursor := s.app, s.app.windowStyle, s.app.localOutput(), s.rounded, s.app.prefs.IncludeCursor
+	s.close()
+	a.capturing = true
+	go func() {
+		img, scale, err := screen.CaptureWindow(window, cursor)
+		var project *captureProject
+		if err == nil {
+			if style.shadow || style.background.A > 0 {
+				radius := 0
+				if rounded {
+					radius = int(16 * scale)
+				}
+				img, err = buildCanvas([]*image.RGBA{img}, canvasOptions{radius: radius, shadow: style.shadow, background: style.background})
+			}
+			if err == nil {
+				project = flatProject(img, scale)
+				if rounded && !style.shadow && style.background.A == 0 {
+					project.radius = 16
+					img = project.render()
+				}
+			}
+		}
+		mygo.RunOnMain(func() {
+			a.captureFinished()
+			if err != nil {
+				a.notify("窗口截图失败", err.Error())
+				return
+			}
+			a.finishOutput(&renderJob{window: true}, img, project, "窗口截图", out)
+		})
+	}()
+}
+
+func (a *app) captureFinished() {
+	a.capturing = false
+	for _, pinned := range a.pins {
+		if pinned.waitingToShow && pinned.win != nil {
+			pinned.waitingToShow = false
+			pinned.win.ShowInactive()
+		}
+	}
+}
+
+func (a *app) startColorPick() {
+	if !a.capturing && a.sess == nil {
+		a.cancelDelay()
+		a.freezeIntent(captureIntent{colorPicker: true})
+	}
+}

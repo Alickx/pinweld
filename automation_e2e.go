@@ -18,13 +18,13 @@ import (
 // Test builds can freeze a synthetic desktop to exercise the real editor and
 // output flows deterministically, without recording the user's other apps.
 // Production builds neither read this variable nor include the automation API.
-func captureScreens() ([]screen.Shot, error) {
+func captureScreens(options screen.Options) ([]screen.Shot, error) {
 	path := os.Getenv("SNIPASTE_QA_FIXTURE")
 	if path == "permission-denied" {
 		return nil, screen.ErrDenied
 	}
 	if path == "" {
-		return screen.CaptureAll()
+		return screen.CaptureAll(options)
 	}
 	f, err := os.Open(path)
 	if err != nil {

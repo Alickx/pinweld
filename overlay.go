@@ -34,6 +34,8 @@ const (
 	modeMoveAnnot
 	// modeRotateAnnot turns one around its center.
 	modeRotateAnnot
+	modeResizeAnnot
+	modePolyline
 )
 
 // handle is a grip of the selection's frame.
@@ -65,16 +67,22 @@ type editor struct {
 		sel   box
 		annot annot
 		// angle is the direction the pointer began at, for a turn.
-		angle   float32
-		changed bool
+		angle     float32
+		changed   bool
+		duplicate bool
+		grip      int
 	}
 
-	tool     tool
-	color    ui.Color
-	width    float32
-	fontSize float32
-	block    int
-	mosaic   mosaicShape
+	tool         tool
+	color        ui.Color
+	width        float32
+	fontSize     float32
+	block        int
+	mosaic       mosaicShape
+	dashed       bool
+	blurStrength int
+	colors       [toolCount]ui.Color
+	swatches     [8]ui.Color
 	// corner is the radius a new rectangle is drawn with.
 	corner float32
 	// snap aligns annotations and the selection with what is around them.
@@ -158,6 +166,8 @@ func newOverlay(s *session, shot screen.Shot, frame image.Rectangle) *overlay {
 		shot:   &shot,
 		bmp:    ui.NewBitmap(shot.Image),
 		frame:  frame,
+		size:   frame.Size(),
+		pos:    pt{X: float32(frame.Min.X - shot.Display.Bounds.Min.X), Y: float32(frame.Min.Y - shot.Display.Bounds.Min.Y)},
 	}
 }
 
@@ -280,18 +290,29 @@ func (o *overlay) origin() pt {
 
 // viewArea returns what the window shows, in screen points.
 func (o *overlay) viewArea() box {
+	if o.sess.project != nil {
+		return o.sess.project.size
+	}
 	origin := o.origin()
 	return box{X: origin.X, Y: origin.Y, W: float32(o.size.X), H: float32(o.size.Y)}
 }
 
 // toScreen converts a point of the view to screen points.
 func (o *overlay) toScreen(p pt) pt {
+	if o.sess.project != nil {
+		frame, zoom := o.projectViewport()
+		return pt{X: (p.X - frame.X) / zoom, Y: (p.Y - frame.Y) / zoom}
+	}
 	origin := o.origin()
 	return pt{X: p.X + origin.X, Y: p.Y + origin.Y}
 }
 
 // toView converts a point of the screen to the view's points.
 func (o *overlay) toView(p pt) pt {
+	if o.sess.project != nil {
+		frame, zoom := o.projectViewport()
+		return pt{X: frame.X + p.X*zoom, Y: frame.Y + p.Y*zoom}
+	}
 	origin := o.origin()
 	return pt{X: p.X - origin.X, Y: p.Y - origin.Y}
 }
@@ -304,6 +325,11 @@ func (o *overlay) toScreenBox(b box) box {
 
 // toViewBox converts a box of the screen to the view's points.
 func (o *overlay) toViewBox(b box) box {
+	if o.sess.project != nil {
+		pos := o.toView(pt{X: b.X, Y: b.Y})
+		_, zoom := o.projectViewport()
+		return box{X: pos.X, Y: pos.Y, W: b.W * zoom, H: b.H * zoom}
+	}
 	origin := o.origin()
 	return b.shifted(-origin.X, -origin.Y)
 }

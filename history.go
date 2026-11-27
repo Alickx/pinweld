@@ -5,8 +5,7 @@ import (
 	"fmt"
 	"image"
 	"image/png"
-	"os"
-	"path/filepath"
+	"strings"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -15,14 +14,21 @@ import (
 
 // remember records a successful output without keeping disk I/O on the UI
 // thread. Exported images are immutable and can be shared with the worker.
-func (a *app) remember(img *image.RGBA, scale float64, action string) {
-	store, limit := a.historyStore, a.prefs.HistoryLimit
+func (a *app) rememberProject(img *image.RGBA, project *captureProject, action string) {
+	store, limit, flat := a.historyStore, a.prefs.HistoryLimit, a.prefs.FlatHistory
 	if store == nil || limit == 0 {
 		return
 	}
 	a.historyJobs.Add(1)
 	go func() {
-		_, err := store.Add(img, scale, action, limit)
+		var data []byte
+		var err error
+		if !flat {
+			data, err = project.encode()
+		}
+		if err == nil {
+			_, err = store.AddProject(img, float64(project.scale), action, limit, data)
+		}
 		a.historyJobs.Done()
 		mygo.RunOnMain(func() {
 			if err != nil {
@@ -40,14 +46,16 @@ type historyWindow struct {
 	win   *mygo.Window
 	store *history.Store
 
-	entries  []history.Entry
-	thumbs   map[string]*ui.Bitmap
-	selected int
-	list     ui.ListState
-	img      *image.RGBA
-	bmp      *ui.Bitmap
-	png      []byte
-	loadedID string
+	entries       []history.Entry
+	all           []history.Entry
+	query, filter string
+	thumbs        map[string]*ui.Bitmap
+	selected      int
+	list          ui.ListState
+	img           *image.RGBA
+	bmp           *ui.Bitmap
+	png           []byte
+	loadedID      string
 
 	loading, previewLoading, busy, confirmClear bool
 	loadVersion, previewVersion                 uint64
@@ -62,7 +70,7 @@ func (a *app) openHistory() {
 		a.history.win.Focus()
 		return
 	}
-	h := &historyWindow{app: a, store: a.historyStore, selected: -1}
+	h := &historyWindow{app: a, store: a.historyStore, selected: -1, filter: "全部"}
 	a.history = h
 	h.win = mygo.NewWindow(mygo.WindowOptions{
 		Title: "截图历史", Width: 880, Height: 620, MinWidth: 720, MinHeight: 500,
@@ -117,21 +125,45 @@ func (h *historyWindow) reload() {
 				h.err = "读取历史失败：" + err.Error()
 				return
 			}
-			previous, _ := h.current()
-			h.entries, h.thumbs = entries, thumbs
-			h.selected = -1
-			for i, e := range entries {
-				if e.ID == previous.ID {
-					h.selected = i
-					break
-				}
-			}
-			if h.selected < 0 && len(entries) > 0 {
-				h.selected = 0
-			}
-			h.loadPreview()
+			h.all, h.thumbs = entries, thumbs
+			h.applyFilter()
 		})
 	}()
+}
+
+func (h *historyWindow) applyFilter() {
+	previous, _ := h.current()
+	h.entries = filterHistory(h.all, h.query, h.filter)
+	h.selected = -1
+	for index, entry := range h.entries {
+		if entry.ID == previous.ID {
+			h.selected = index
+			break
+		}
+	}
+	if h.selected < 0 && len(h.entries) > 0 {
+		h.selected = 0
+	}
+	h.loadPreview()
+}
+
+func filterHistory(entries []history.Entry, query, filter string) []history.Entry {
+	var result []history.Entry
+	terms := strings.Fields(strings.ToLower(query))
+	for _, entry := range entries {
+		if filter == "收藏" && !entry.Favorite || filter == "有工程" && !entry.Project {
+			continue
+		}
+		haystack := strings.ToLower(fmt.Sprintf("%s %s %d×%d %dx%d", entry.Action, entry.CreatedAt.Local().Format("2006-01-02 15:04:05"), entry.Width, entry.Height, entry.Width, entry.Height))
+		match := true
+		for _, term := range terms {
+			match = match && strings.Contains(haystack, term)
+		}
+		if match {
+			result = append(result, entry)
+		}
+	}
+	return result
 }
 
 func (h *historyWindow) loadPreview() {
@@ -186,16 +218,16 @@ func (h *historyWindow) view(c *ui.Context) {
 		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "截图历史").FontSize(22).Bold()
 			var size int64
-			for _, e := range h.entries {
+			for _, e := range h.all {
 				size += e.Bytes
 			}
-			ui.Text(c, fmt.Sprintf("%d 张 · %.1f MiB", len(h.entries), float64(size)/(1<<20))).
+			ui.Text(c, fmt.Sprintf("%d / %d 张 · %.1f MiB", len(h.entries), len(h.all), float64(size)/(1<<20))).
 				FontSize(12).TextColor(t.TextMuted).Grow(1)
 			ui.Button(c.Key("history-refresh"), "刷新").Disabled(h.busy || h.loading).OnClick(func() {
 				h.err, h.status = "", ""
 				h.reload()
 			})
-			ui.Button(c.Key("history-clear"), "清空…").Disabled(h.busy || h.loading || len(h.entries) == 0).
+			ui.Button(c.Key("history-clear"), "清空…").Disabled(h.busy || h.loading || len(h.all) == 0).
 				OnClick(func() { h.confirmClear = true })
 		})
 		note := fmt.Sprintf("最近 %d 张，最多 256 MiB；仅保存在本机。", h.app.prefs.HistoryLimit)
@@ -203,6 +235,10 @@ func (h *historyWindow) view(c *ui.Context) {
 			note = "已暂停记录新截图；已有图片仍可使用，可在设置中重新开启。"
 		}
 		ui.Text(c, note).FontSize(12).TextColor(t.TextMuted)
+		ui.Row(c).Gap(10).Children(func() {
+			ui.TextInput(c.Key("history-search"), &h.query).Placeholder("搜索日期、尺寸、操作").Grow(1).OnChange(h.applyFilter)
+			ui.Select(c.Key("history-filter"), &h.filter, []string{"全部", "收藏", "有工程"}).Width(120).OnChange(h.applyFilter)
+		})
 
 		ui.Row(c).Grow(1).Gap(14).Children(func() {
 			h.list.Key = func(i int) any { return h.entries[i].ID }
@@ -229,7 +265,11 @@ func (h *historyWindow) view(c *ui.Context) {
 						ui.Box(row.Context).Size(84, 60).Background(t.Border).Radius(4)
 					}
 					ui.Column(row.Context).Grow(1).Gap(5).Justify(ui.Center).Children(func() {
-						ui.Text(row.Context, historyLabel(e)).FontSize(13).Bold()
+						label := historyLabel(e)
+						if e.Favorite {
+							label = "★ " + label
+						}
+						ui.Text(row.Context, label).FontSize(13).Bold()
 						ui.Text(row.Context, fmt.Sprintf("%d × %d px", e.Width, e.Height)).FontSize(12).TextColor(muted)
 						ui.Text(row.Context, e.Action).FontSize(11).TextColor(muted)
 					})
@@ -246,6 +286,8 @@ func (h *historyWindow) view(c *ui.Context) {
 								message = "正在读取图片…"
 							} else if len(h.entries) > 0 {
 								message = "请选择一张截图"
+							} else if len(h.all) > 0 {
+								message = "没有匹配的截图"
 							}
 							ui.Column(c).Fill().Center().Padding(20).Children(func() {
 								ui.Text(c, message).TextColor(t.TextMuted)
@@ -262,6 +304,16 @@ func (h *historyWindow) view(c *ui.Context) {
 					ui.Button(c.Key("history-save"), "另存为…").Disabled(!h.ready()).OnClick(h.save)
 					_, selected := h.current()
 					ui.Button(c.Key("history-delete"), "删除").Disabled(!selected || h.busy || h.loading).OnClick(h.delete)
+				})
+				ui.Row(c).Gap(8).Children(func() {
+					entry, selected := h.current()
+					favorite := "收藏"
+					if entry.Favorite {
+						favorite = "取消收藏"
+					}
+					ui.Button(c.Key("history-favorite"), favorite).Disabled(!selected || h.busy || h.loading).OnClick(h.favorite)
+					ui.Button(c.Key("history-edit"), "再编辑").Disabled(!h.ready()).OnClick(h.edit)
+					ui.Button(c.Key("history-workbench"), "加入工作台").Disabled(!h.ready()).OnClick(func() { h.app.openWorkbench(h.img) })
 				})
 			})
 		})
@@ -293,13 +345,59 @@ func (h *historyWindow) copy() {
 }
 
 func (h *historyWindow) pin() {
+	h.openPinned(false)
+}
+
+func (h *historyWindow) edit() {
+	h.openPinned(true)
+}
+
+func (h *historyWindow) openPinned(edit bool) {
 	if !h.ready() {
 		return
 	}
 	e, _ := h.current()
 	at := mygo.Screen.CursorScreenPoint()
-	h.app.pinImage(h.img, image.Pt(at.X, at.Y), e.Scale)
-	h.err, h.status = "", "已贴到桌面"
+	open := func(img *image.RGBA, project *captureProject) {
+		if pinned := h.app.pinImage(img, image.Pt(at.X, at.Y), e.Scale); pinned != nil {
+			pinned.project = project
+			if edit {
+				pinned.beginAnnotations()
+			}
+		}
+		h.err, h.status = "", "已贴到桌面"
+	}
+	img, win, store := h.img, h.win, h.store
+	if !e.Project {
+		open(img, nil)
+		return
+	}
+	h.busy = true
+	go func() {
+		data, err := store.ReadProject(e.ID)
+		var project *captureProject
+		if err == nil {
+			project, err = decodeProject(data)
+		}
+		win.Update(func() {
+			if h.win != win {
+				return
+			}
+			h.busy = false
+			if err != nil && edit {
+				h.err = "无法恢复标注层：" + err.Error()
+				return
+			}
+			open(img, project)
+		})
+	}()
+}
+
+func (h *historyWindow) favorite() {
+	if entry, ok := h.current(); ok && h.store != nil {
+		store := h.store
+		h.mutate(func() error { return store.SetFavorite(entry.ID, !entry.Favorite) }, "已更新收藏")
+	}
 }
 
 func (h *historyWindow) save() {
@@ -307,17 +405,10 @@ func (h *historyWindow) save() {
 		return
 	}
 	e, _ := h.current()
-	data, dir, win := h.png, h.app.saveDir(), h.win
+	img, out, win := h.img, h.app.localOutput(), h.win
 	h.busy = true
 	go func() {
-		path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
-			Parent: win, Title: "保存历史截图",
-			DefaultPath: filepath.Join(dir, "截图_"+e.CreatedAt.Local().Format("2006-01-02_15-04-05")+".png"),
-			Filters:     []mygo.FileFilter{{Name: "PNG 图片", Extensions: []string{"png"}}},
-		})
-		if err == nil && path != "" {
-			err = os.WriteFile(path, data, 0o644)
-		}
+		path, err := out.write(img, "历史截图", e.CreatedAt.Local(), false, win)
 		win.Update(func() {
 			if h.win != win {
 				return

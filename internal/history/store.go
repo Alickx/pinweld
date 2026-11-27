@@ -39,6 +39,8 @@ type Entry struct {
 	Scale     float64   `json:"scale"`
 	Action    string    `json:"action"`
 	Bytes     int64     `json:"bytes"`
+	Project   bool      `json:"project,omitempty"`
+	Favorite  bool      `json:"favorite,omitempty"`
 }
 
 type manifest struct {
@@ -104,6 +106,11 @@ func (s *Store) removeFiles(entries []Entry) error {
 				errs = append(errs, err)
 			}
 		}
+		if e.Project {
+			if err := os.Remove(s.projectPath(e.ID)); err != nil && !errors.Is(err, os.ErrNotExist) {
+				errs = append(errs, err)
+			}
+		}
 	}
 	return errors.Join(errs...)
 }
@@ -126,6 +133,10 @@ func thumbnail(img image.Image) image.Image {
 // It keeps the newest limit images, with at most 256 MiB of encoded pixels.
 // A zero limit disables recording and leaves existing images available.
 func (s *Store) Add(img image.Image, scale float64, action string, limit int) (Entry, error) {
+	return s.AddProject(img, scale, action, limit, nil)
+}
+
+func (s *Store) AddProject(img image.Image, scale float64, action string, limit int, project []byte) (Entry, error) {
 	if limit == 0 {
 		return Entry{}, nil
 	}
@@ -149,7 +160,8 @@ func (s *Store) Add(img image.Image, scale float64, action string, limit int) (E
 	if err != nil {
 		return Entry{}, err
 	}
-	e.Bytes = int64(len(data) + len(thumb))
+	e.Project = len(project) > 0
+	e.Bytes = int64(len(data) + len(thumb) + len(project))
 	if e.Bytes > MaxBytes {
 		return Entry{}, errors.New("图片超过截图历史的 256 MiB 容量")
 	}
@@ -169,6 +181,12 @@ func (s *Store) Add(img image.Image, scale float64, action string, limit int) (E
 		_ = s.removeFiles([]Entry{e})
 		return Entry{}, err
 	}
+	if e.Project {
+		if err := fileutil.WriteFile(s.projectPath(e.ID), project, 0o600); err != nil {
+			_ = s.removeFiles([]Entry{e})
+			return Entry{}, err
+		}
+	}
 	entries = append(entries, e)
 	slices.SortFunc(entries, func(a, b Entry) int { return b.CreatedAt.Compare(a.CreatedAt) })
 	keep, removed := retained(entries, limit)
@@ -176,20 +194,77 @@ func (s *Store) Add(img image.Image, scale float64, action string, limit int) (E
 		_ = s.removeFiles([]Entry{e})
 		return Entry{}, err
 	}
+	if !slices.ContainsFunc(keep, func(entry Entry) bool { return entry.ID == e.ID }) {
+		return Entry{}, errors.Join(errors.New("历史空间已被收藏占用，请取消收藏或调整保留数量"), s.removeFiles(removed))
+	}
 	return e, s.removeFiles(removed)
 }
 
 func retained(entries []Entry, limit int) ([]Entry, []Entry) {
 	var total int64
-	n := 0
+	var keep, removed []Entry
+	favorites := 0
 	for _, e := range entries {
-		if n >= limit || total+e.Bytes > MaxBytes {
-			break
+		if e.Favorite {
+			favorites++
+			total += e.Bytes
 		}
-		total += e.Bytes
-		n++
 	}
-	return entries[:n], entries[n:]
+	full := false
+	remaining := max(limit-favorites, 0)
+	for _, e := range entries {
+		if e.Favorite {
+			keep = append(keep, e)
+		} else if full || remaining == 0 || total+e.Bytes > MaxBytes {
+			full = true
+			removed = append(removed, e)
+		} else {
+			total += e.Bytes
+			remaining--
+			keep = append(keep, e)
+		}
+	}
+	return keep, removed
+}
+
+func (s *Store) projectPath(id string) string { return filepath.Join(s.dir, id+".project.json") }
+
+func (s *Store) ReadProject(id string) ([]byte, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	entries, err := s.load()
+	if err != nil {
+		return nil, err
+	}
+	for _, entry := range entries {
+		if entry.ID == id && entry.Project {
+			info, err := os.Stat(s.projectPath(id))
+			if err != nil {
+				return nil, err
+			}
+			if info.Size() > entry.Bytes {
+				return nil, errors.New("截图工程大小超出索引记录")
+			}
+			return os.ReadFile(s.projectPath(id))
+		}
+	}
+	return nil, os.ErrNotExist
+}
+
+func (s *Store) SetFavorite(id string, favorite bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	entries, err := s.load()
+	if err != nil {
+		return err
+	}
+	for index, entry := range entries {
+		if entry.ID == id {
+			entries[index].Favorite = favorite
+			return s.commit(entries)
+		}
+	}
+	return os.ErrNotExist
 }
 
 func (s *Store) List() ([]Entry, error) {

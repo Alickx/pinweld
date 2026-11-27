@@ -86,7 +86,7 @@ func TestCapturePermissionPreflight(t *testing.T) {
 		checks++
 		return false
 	}
-	shots, err := captureDisplays([]Display{{ID: 1}, {ID: 2}})
+	shots, err := captureDisplays([]Display{{ID: 1}, {ID: 2}}, Options{})
 	if !errors.Is(err, ErrDenied) || shots != nil || checks != 1 {
 		t.Fatalf("unauthorized batch: %d shots, %v, %d preflight checks", len(shots), err, checks)
 	}
@@ -137,8 +137,8 @@ func TestLiveScreenCaptureKit(t *testing.T) {
 		t.Fatal(err)
 	}
 	started := time.Now()
-	for range 3 {
-		shots, err := captureSCK(displays)
+	for _, options := range []Options{{}, {IncludeCursor: true}, {}} {
+		shots, err := captureSCK(displays, options)
 		if err != nil {
 			t.Fatal(err)
 		}

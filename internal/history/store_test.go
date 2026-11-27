@@ -164,3 +164,39 @@ func TestHistoryConcurrentCaptures(t *testing.T) {
 		t.Fatalf("concurrent captures: %d, %v", len(entries), err)
 	}
 }
+
+func TestHistoryProjectFavoriteAndLegacyPNG(t *testing.T) {
+	store := New(t.TempDir())
+	legacy, err := store.Add(picture(), 1, "复制", 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := []byte(`{"Version":1}`)
+	saved, err := store.AddProject(picture(), 2, "再编辑", 5, data)
+	if err != nil || !saved.Project || saved.Bytes != legacy.Bytes+int64(len(data)) {
+		t.Fatalf("attachment not counted: %+v, %v", saved, err)
+	}
+	if _, err := store.ReadProject(legacy.ID); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("legacy entry reported an attachment: %v", err)
+	}
+	if err := store.SetFavorite(saved.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	newer, err := store.Add(picture(), 1, "保存", 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries, err := store.List()
+	if err != nil || len(entries) != 2 || entries[0].ID != newer.ID || !entries[1].Favorite || entries[1].ID != saved.ID {
+		t.Fatalf("favorite was not retained alongside newest: %+v, %v", entries, err)
+	}
+	if got, err := store.ReadProject(saved.ID); string(got) != string(data) || err != nil {
+		t.Fatalf("project read: %q, %v", got, err)
+	}
+	if err := store.Delete(saved.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(store.projectPath(saved.ID)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("deleted entry left its attachment: %v", err)
+	}
+}
