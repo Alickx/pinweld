@@ -128,12 +128,12 @@ func (o *overlay) buildText(c *ui.Context) {
 			if o.text != edit {
 				return false
 			}
-			switch {
-			case key.Key == ui.KeyEnter && key.Mods == ui.Cmd:
+			switch o.sess.app.keys().shortcutAction(scopeText, ui.InputEvent{Key: key.Key, Mods: key.Mods}) {
+			case "confirm-text":
 				edit.value = key.Text()
 				o.sess.commitText(o)
 				return true
-			case key.Key == ui.KeyEscape && key.Mods == 0:
+			case "cancel":
 				o.sess.cancel(o)
 				o.sess.refresh(nil)
 				return true
@@ -428,17 +428,18 @@ func (o *overlay) paintHint(p *ui.Painter, area box) {
 	}
 	if text == "" {
 		if !o.hasSel {
+			keys := o.sess.app.keys()
 			switch {
 			case o.sess.pickColor:
-				text = "点击或 Enter 取色　·　Esc 取消"
+				text = "单击取色　·　" + keys.keyHint("confirm") + " 确认　·　" + keys.keyHint("cancel") + " 取消"
 			case o.sess.windowOnly:
 				name := o.sess.app.windowStyle.name
 				if name == "" {
 					name = windowStyles[0].name
 				}
-				text = "单击选择窗口　·　" + name + "　·　1 返回区域"
+				text = "单击选择窗口　·　" + name + "　·　" + keys.keyHint("region") + " 返回区域"
 			default:
-				text = "拖选区域　·　WASD 移光标　·　⌥↑/↓ 控件层级　·　⌥D 尺寸　·　2 窗口 / 3 全屏"
+				text = "拖选区域　·　" + keys.keyHint("dimensions") + " 尺寸　·　" + keys.keyHint("window") + " 窗口 / " + keys.keyHint("display") + " 全屏"
 			}
 		} else {
 			return
@@ -469,7 +470,7 @@ func (o *overlay) paintTooltip(p *ui.Painter, area box) {
 		return
 	}
 	it := o.tb.items[o.tb.hover]
-	text := it.tooltip()
+	text := it.tooltip(o.sess.app.keys())
 	if text == "" {
 		return
 	}

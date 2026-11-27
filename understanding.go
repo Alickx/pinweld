@@ -327,7 +327,7 @@ func (w *understandingWindow) view(c *ui.Context) {
 			})
 		})
 		ui.Text(c, w.status).FontSize(12).TextColor(c.Theme().TextMuted)
-		c.OnShortcut(0, ui.KeyEscape, func() { w.win.Close() })
+		w.app.keys().onShortcut(c, "dismiss-utility", func() { w.win.Close() })
 	})
 }
 

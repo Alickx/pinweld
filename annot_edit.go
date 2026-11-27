@@ -117,7 +117,7 @@ func (s *session) copyMark() {
 			mark.data = payload
 		}
 		s.app.copiedAnnot = &mark
-		s.flash("已复制标注 · ⌘⇧V 粘贴")
+		s.flash("已复制标注 · " + s.app.keys().keyHint("paste-mark") + " 粘贴")
 	}
 }
 

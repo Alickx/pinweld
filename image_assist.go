@@ -284,7 +284,7 @@ func (s *session) assistImage(target *annot) {
 					marks = repairMarks(img, job.sel, regions)
 				}
 				if len(marks) > 0 {
-					message = fmt.Sprintf("补绘 %d 个区域 · ⌘Z 撤销", len(marks))
+					message = fmt.Sprintf("补绘 %d 个区域 · %s 撤销", len(marks), s.app.keys().keyHint("undo"))
 				} else if len(regions) > 128 {
 					message = "识别区域过多，请缩小擦除范围。"
 				}

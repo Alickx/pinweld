@@ -108,7 +108,10 @@ func (o *overlay) paintReplay(p *ui.Painter, replay *captureReplay) {
 	label := "正在读取本地历史…"
 	if replay.bmp != nil {
 		p.Image(replay.bmp, o.toViewBox(replay.displayBox()).rect(), ui.FillBox)
-		label = fmt.Sprintf("历史 %d/%d · , 更早  . 更新  Esc 返回  ⏎ 复制  ⌘S 保存  ⌘T 贴图", replay.index+1, len(replay.entries))
+		keys := o.sess.app.keys()
+		label = fmt.Sprintf("历史 %d/%d · %s 更早  %s 更新  %s 返回  %s 复制  %s 保存  %s 贴图",
+			replay.index+1, len(replay.entries), keys.keyHint("older"), keys.keyHint("newer"), keys.keyHint("cancel"),
+			keys.keyHint("confirm"), keys.keyHint("save"), keys.keyHint("pin"))
 	}
 	o.paintPill(p, o.area(), label)
 }

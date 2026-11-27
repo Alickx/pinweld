@@ -293,6 +293,7 @@ func (s *session) applyControlLevel(o *overlay, query *controlQuery, direction i
 	} else {
 		o.hoverCtrl, o.ctrlLabel = query.bounds, query.label
 	}
-	s.flash(query.label + "  ·  " + itoa(query.level+1) + "/" + itoa(len(query.levels)) + "  ·  ⌥↑ 父 / ⌥↓ 子")
+	keys := s.app.keys()
+	s.flash(query.label + "  ·  " + itoa(query.level+1) + "/" + itoa(len(query.levels)) + "  ·  " + keys.keyHint("control-parent") + " 父 / " + keys.keyHint("control-child") + " 子")
 	s.refresh(nil)
 }

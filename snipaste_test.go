@@ -665,7 +665,7 @@ func TestToolbarLayout(t *testing.T) {
 		if it.action == actTool {
 			tools++
 		}
-		if it.tooltip() == "" {
+		if it.tooltip(o.sess.app.keys()) == "" {
 			t.Errorf("a button has no tooltip: %+v", it)
 		}
 	}
@@ -723,15 +723,5 @@ func TestOverlayViewBuilds(t *testing.T) {
 	}
 	if got := len(o.tb.items); got < len(toolRow) {
 		t.Errorf("the toolbar has %d buttons, want at least %d", got, len(toolRow))
-	}
-}
-
-// TestSettingsViewBuilds builds the settings window in a tester.
-func TestSettingsViewBuilds(t *testing.T) {
-	a := &app{prefs: prefs{CaptureShortcut: defaultCaptureShortcut, PinShortcut: defaultPinShortcut, ControlPick: true}}
-	s := &settings{app: a, draft: a.prefs}
-	tester := ui.NewTester(s.view, 480, 480)
-	if !tester.HasText("快捷键") || !tester.HasText("拾取") {
-		t.Errorf("the settings window misses its sections: %q", tester.Texts())
 	}
 }

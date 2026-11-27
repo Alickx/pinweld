@@ -22,7 +22,7 @@ type pinDesk struct {
 }
 
 func (a *app) pinDeskItem() *mygo.MenuItem {
-	return &mygo.MenuItem{Label: "贴图工作区…", Accelerator: "CmdOrCtrl+Shift+P", Click: func(*mygo.MenuItem, *mygo.Window) { a.openPinDesk(nil) }}
+	return a.shortcutItem("show-pin-desk", "贴图工作区…", func(*mygo.MenuItem, *mygo.Window) { a.openPinDesk(nil) })
 }
 
 func (a *app) openPinDesk(selected *pin) {

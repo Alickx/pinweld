@@ -301,18 +301,18 @@ func (a *app) setupMenu() {
 		{
 			Label: "文件",
 			Submenu: []*mygo.MenuItem{
-				{Label: "截图", Accelerator: a.prefs.CaptureShortcut, Click: a.onCapture},
+				a.shortcutItem("capture-ui", "截图", a.onCapture),
 				a.activeWindowItem(), a.scrollItem(), a.understandingItem(), a.whiteboardItem(), a.repeatItem(), a.delayItem(),
-				{Label: "粘贴为贴图", Accelerator: a.prefs.PinShortcut, Click: a.onPastePin},
+				a.shortcutItem("pin-ui", "粘贴为贴图", a.onPastePin),
 				a.pinDeskItem(),
-				{Label: "截图历史…", Accelerator: "CmdOrCtrl+Shift+H", Click: a.onHistory},
+				a.shortcutItem("show-history", "截图历史…", a.onHistory),
 				a.workbenchItem(), a.colorDeskItem(), a.windowStyleItem(), a.desktopIconsItem(), a.ocrLanguageItem(),
 				{Label: "控件级识别", Type: mygo.MenuItemCheckbox, Checked: a.prefs.ControlPick, Click: a.onControlPick},
 				mygo.Separator(),
 				a.unlockPinsItem(),
 				{Label: "关闭所有贴图", Click: a.onClosePins},
 				mygo.Separator(),
-				{Label: "设置…", Accelerator: "CmdOrCtrl+,", Click: a.onSettings},
+				a.shortcutItem("show-settings", "设置…", a.onSettings),
 				mygo.Separator(),
 				{Role: mygo.RoleClose},
 			},
@@ -353,16 +353,16 @@ func (a *app) setupTray() {
 
 func (a *app) trayMenu() *mygo.Menu {
 	return mygo.NewMenu([]*mygo.MenuItem{
-		{Label: "截图", Accelerator: a.prefs.CaptureShortcut, Click: a.onCapture},
+		a.shortcutItem("capture-ui", "截图", a.onCapture),
 		a.activeWindowItem(), a.scrollItem(), a.understandingItem(), a.whiteboardItem(), a.repeatItem(), a.delayItem(),
-		{Label: "粘贴为贴图", Accelerator: a.prefs.PinShortcut, Click: a.onPastePin},
+		a.shortcutItem("pin-ui", "粘贴为贴图", a.onPastePin),
 		a.pinDeskItem(),
 		{Label: "截图历史…", Click: a.onHistory},
 		a.workbenchItem(), a.colorDeskItem(), a.windowStyleItem(), a.desktopIconsItem(), a.ocrLanguageItem(),
 		mygo.Separator(),
 		a.unlockPinsItem(),
 		{Label: "关闭所有贴图", Click: a.onClosePins},
-		{Label: "设置…", Accelerator: "CmdOrCtrl+,", Click: a.onSettings},
+		a.shortcutItem("show-settings", "设置…", a.onSettings),
 		mygo.Separator(),
 		{Role: mygo.RoleQuit},
 	})
@@ -370,20 +370,66 @@ func (a *app) trayMenu() *mygo.Menu {
 
 // setupShortcuts registers the global keys for capture, clipboard pinning and repeat.
 func (a *app) setupShortcuts() {
-	actions := a.shortcutActions()
 	for index, key := range shortcutKeys(a.prefs) {
-		if err := mygo.GlobalShortcut.Register(key, actions[index]); err != nil {
+		if key == "" {
+			continue
+		}
+		if err := a.registerShortcut(key, index); err != nil {
 			log.Printf("shortcut %s: %v", key, err)
 		}
 	}
 }
 
 func shortcutKeys(p prefs) [4]string {
-	return [4]string{p.CaptureShortcut, p.PinShortcut, p.RepeatShortcut, p.WindowShortcut}
+	var keys [4]string
+	for index, id := range globalShortcutIDs {
+		keys[index] = p.shortcut(id)
+	}
+	return keys
 }
 
-func (a *app) shortcutActions() [4]func() {
-	return [4]func(){a.capture, a.pasteAsPin, a.repeatCapture, a.captureActiveWindow}
+func (a *app) registerShortcut(key string, index int) error {
+	action := [4]func(){a.capture, a.pasteAsPin, a.repeatCapture, a.captureActiveWindow}[index]
+	return mygo.GlobalShortcut.Register(key, func() {
+		if !a.recordRegisteredShortcut(key) {
+			action()
+		}
+	})
+}
+
+func (a *app) shortcutItem(id, label string, action func(*mygo.MenuItem, *mygo.Window)) *mygo.MenuItem {
+	key := a.prefs.shortcut(id)
+	return &mygo.MenuItem{Label: label, Accelerator: key, Click: func(item *mygo.MenuItem, win *mygo.Window) {
+		if !a.recordRegisteredShortcut(key) {
+			action(item, win)
+		}
+	}}
+}
+
+func (a *app) recordRegisteredShortcut(key string) bool {
+	setting := a.settings
+	if key == "" || setting == nil || setting.recording == "" || setting.win == nil || !setting.win.IsFocused() {
+		return false
+	}
+	setting.recordShortcut(key)
+	return true
+}
+
+func (a *app) refreshShortcutViews() {
+	if a.sess != nil {
+		a.sess.refresh(nil)
+	}
+	for _, pinned := range a.pins {
+		if pinned.win != nil {
+			pinned.win.Invalidate()
+		}
+	}
+	if a.scroll != nil && a.scroll.win != nil {
+		a.scroll.win.Invalidate()
+	}
+	if a.understanding != nil && a.understanding.win != nil {
+		a.understanding.win.Invalidate()
+	}
 }
 
 // onCapture is the menu's and the tray's capture item.
@@ -609,6 +655,10 @@ func (a *app) saveDir() string {
 	if a.prefs.SaveDir != "" {
 		return a.prefs.SaveDir
 	}
+	return defaultSaveDir()
+}
+
+func defaultSaveDir() string {
 	if dir, err := os.UserHomeDir(); err == nil {
 		screens := filepath.Join(dir, "Screenshots")
 		if _, err := os.Stat(screens); err == nil {

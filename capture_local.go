@@ -57,9 +57,9 @@ func (a *app) cancelDelay() bool {
 }
 
 func (a *app) repeatItem() *mygo.MenuItem {
-	return &mygo.MenuItem{Label: "重复上次区域", Accelerator: a.prefs.RepeatShortcut, Click: func(*mygo.MenuItem, *mygo.Window) {
+	return a.shortcutItem("repeat-ui", "重复上次区域", func(*mygo.MenuItem, *mygo.Window) {
 		a.repeatCapture()
-	}}
+	})
 }
 
 func (a *app) repeatCapture() {

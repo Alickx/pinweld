@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image"
 	"math"
+	"slices"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -174,7 +175,8 @@ func (p *pin) paint(paint *ui.Painter, rect ui.Rect, radius float32) {
 		paint.Stroke(rect, ui.RGBA(10, 132, 255, 0.85), radius, 2)
 	}
 	if p.crop != nil {
-		paintPinCrop(paint, rect, p.crop)
+		keys := p.app.keys()
+		paintPinCrop(paint, rect, p.crop, "拖选 · "+keys.keyHint("apply-crop")+" 裁剪 · "+keys.keyHint("pin-close")+" 取消")
 	}
 	if p.recognition != nil {
 		paint.Fill(ui.Rect{W: min(rect.W, 152), H: 23}, ui.RGBA(0, 0, 0, .75), 3)
@@ -189,52 +191,55 @@ func (p *pin) input(ev ui.InputEvent) bool {
 	}
 	switch ev.Kind {
 	case ui.InputKeyDown:
-		caps := ev.Mods&ui.Cmd != 0
-		switch {
-		case ev.Key == ui.KeyEscape, ev.Key == ui.KeyW && caps:
-			if p.recognition != nil && ev.Key == ui.KeyEscape {
+		action := p.app.keys().shortcutAction(scopePin, ev)
+		switch action {
+		case "pin-close":
+			if p.recognition != nil {
 				p.endRecognition()
 				return true
 			}
 			p.close()
 			return true
-		case ev.Key == ui.KeySpace && ev.Mods == 0:
+		case "pin-edit":
 			p.beginAnnotations()
 			return true
-		case ev.Key == ui.KeyR && caps:
+		case "pin-recognize":
 			p.recognize()
 			return true
-		case ev.Key == ui.KeyC && caps:
+		case "pin-copy":
 			p.copy()
 			return true
-		case ev.Key == ui.KeyS && caps:
+		case "pin-save":
 			p.save()
 			return true
-		case ev.Key == ui.KeyP && caps:
+		case "pin-print":
 			p.app.printImage(p.img)
 			return true
-		case ev.Mods == 0 && ev.Key >= ui.Key1 && ev.Key <= ui.Key6:
-			p.edit(pinOperation(ev.Key-ui.Key1+1), image.Rectangle{})
-			return true
-		case ev.Mods == 0 && ev.Key == ui.KeyX:
+		case "pin-crop":
 			p.beginCrop()
 			return true
-		case ev.Mods == 0 && ev.Key == ui.KeyL:
+		case "pin-lock":
 			p.setPassthrough(!p.passthrough)
 			return true
-		case ev.Key == ui.KeyLeft || ev.Key == ui.KeyRight || ev.Key == ui.KeyUp || ev.Key == ui.KeyDown:
-			p.nudge(ev.Key, ev.Mods&ui.Shift != 0)
-			return true
-		case ev.Key == ui.Key0:
+		case "pin-actual", "pin-actual-alt":
 			p.setZoom(1)
 			return true
-		case ev.Key == ui.KeyEqual || ev.Key == ui.KeyMinus:
-			if ev.Key == ui.KeyEqual {
-				p.setZoom(p.zoom * 1.1)
-			} else {
-				p.setZoom(p.zoom / 1.1)
-			}
+		case "pin-more", "pin-more-alt":
+			p.setZoom(p.zoom * 1.1)
 			return true
+		case "pin-less", "pin-less-alt":
+			p.setZoom(p.zoom / 1.1)
+			return true
+		}
+		if action != "" {
+			if index := slices.Index(pinNudgeKeys[:], action); index >= 0 {
+				p.nudge(directionKeys[index], ev.Mods&ui.Shift != 0)
+				return true
+			}
+			if index := slices.Index(pinTransformKeys[:], action); index >= 0 {
+				p.edit(pinOperation(index)+pinClockwise, image.Rectangle{})
+				return true
+			}
 		}
 		return false
 	case ui.InputScroll:
@@ -292,22 +297,23 @@ func (p *pin) scale() float64 {
 
 // menu is the pin's context menu.
 func (p *pin) menu(m *ui.Menu) {
+	keys := p.app.keys()
 	if p.crop != nil {
-		if m.Item("应用裁剪").Shortcut(0, ui.KeyEnter).Chosen() {
+		if keys.menuShortcut(m.Item("应用裁剪"), "apply-crop").Chosen() {
 			p.finishCrop()
 		}
-		if m.Item("取消裁剪").Shortcut(0, ui.KeyEscape).Chosen() {
+		if keys.menuShortcut(m.Item("取消裁剪"), "pin-close").Chosen() {
 			p.endCrop()
 		}
 		return
 	}
-	if m.Item("复制图片").Shortcut(ui.Cmd, ui.KeyC).Chosen() {
+	if keys.menuShortcut(m.Item("复制图片"), "pin-copy").Chosen() {
 		p.copy()
 	}
-	if m.Item("再编辑").Shortcut(0, ui.KeySpace).Chosen() {
+	if keys.menuShortcut(m.Item("再编辑"), "pin-edit").Chosen() {
 		p.beginAnnotations()
 	}
-	if m.Item("识别文字与条码").Shortcut(ui.Cmd, ui.KeyR).Chosen() {
+	if keys.menuShortcut(m.Item("识别文字与条码"), "pin-recognize").Chosen() {
 		p.recognize()
 	}
 	if m.Item("图片内容理解…").Chosen() {
@@ -316,10 +322,10 @@ func (p *pin) menu(m *ui.Menu) {
 	if m.Item("在图片工作台打开…").Chosen() {
 		p.app.openWorkbench(p.img)
 	}
-	if m.Item("保存图片…").Shortcut(ui.Cmd, ui.KeyS).Chosen() {
+	if keys.menuShortcut(m.Item("保存图片…"), "pin-save").Chosen() {
 		p.save()
 	}
-	if m.Item("打印…").Shortcut(ui.Cmd, ui.KeyP).Chosen() {
+	if keys.menuShortcut(m.Item("打印…"), "pin-print").Chosen() {
 		p.app.printImage(p.img)
 	}
 	if p.text != "" && m.Item("复制原文").Chosen() {
@@ -328,7 +334,7 @@ func (p *pin) menu(m *ui.Menu) {
 	m.Submenu("变换", func(menu *ui.Menu) {
 		for index, label := range []string{"顺时针旋转 90°", "逆时针旋转 90°", "水平镜像", "垂直镜像", "灰度", "反色"} {
 			operation := pinOperation(index + 1)
-			item := menu.Item(label).Shortcut(0, ui.Key1+ui.Key(index)).Disabled(p.editing)
+			item := keys.menuShortcut(menu.Item(label), pinTransformKeys[index]).Disabled(p.editing)
 			if operation == pinGray || operation == pinInvert {
 				item.Checked(operation == pinGray && p.gray || operation == pinInvert && p.inverted)
 			}
@@ -337,10 +343,10 @@ func (p *pin) menu(m *ui.Menu) {
 			}
 		}
 	})
-	if m.Item("裁剪…").Shortcut(0, ui.KeyX).Chosen() {
+	if keys.menuShortcut(m.Item("裁剪…"), "pin-crop").Chosen() {
 		p.beginCrop()
 	}
-	if m.Item("鼠标穿透（可从菜单栏恢复）").Shortcut(0, ui.KeyL).Checked(p.passthrough).Chosen() {
+	if keys.menuShortcut(m.Item("鼠标穿透（可从菜单栏恢复）"), "pin-lock").Checked(p.passthrough).Chosen() {
 		p.setPassthrough(!p.passthrough)
 	}
 	m.Separator()
@@ -358,13 +364,13 @@ func (p *pin) menu(m *ui.Menu) {
 		}
 	}
 	m.Separator()
-	if m.Item("原始大小").Shortcut(ui.Cmd, ui.Key0).Chosen() {
+	if keys.menuShortcut(m.Item("原始大小"), "pin-actual").Chosen() {
 		p.setZoom(1)
 	}
-	if m.Item("放大").Shortcut(ui.Cmd, ui.KeyEqual).Chosen() {
+	if keys.menuShortcut(m.Item("放大"), "pin-more").Chosen() {
 		p.setZoom(p.zoom * 1.25)
 	}
-	if m.Item("缩小").Shortcut(ui.Cmd, ui.KeyMinus).Chosen() {
+	if keys.menuShortcut(m.Item("缩小"), "pin-less").Chosen() {
 		p.setZoom(p.zoom / 1.25)
 	}
 	m.Separator()
@@ -377,7 +383,7 @@ func (p *pin) menu(m *ui.Menu) {
 	if m.Item("仅本次运行").Checked(p.transient).Disabled(len(p.text) > pinTextSaveLimit).Chosen() {
 		p.setTransient(!p.transient)
 	}
-	if m.Item("关闭").Shortcut(0, ui.KeyEscape).Chosen() {
+	if keys.menuShortcut(m.Item("关闭"), "pin-close").Chosen() {
 		p.close()
 	}
 }

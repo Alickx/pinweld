@@ -40,7 +40,8 @@ func (s *session) startStroke(sp pt) {
 	if mark.tool == toolPolyline {
 		mark.data = strokePoints{sp}
 		s.mode = modePolyline
-		s.flash("单击加点 · 双击或 Enter 结束折线 · Esc 取消")
+		keys := s.app.keys()
+		s.flash("单击加点 · 双击或 " + keys.keyHint("confirm") + " 结束折线 · " + keys.keyHint("cancel") + " 取消")
 	}
 }
 

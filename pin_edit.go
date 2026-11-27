@@ -223,17 +223,17 @@ func (p *pin) cropInput(ev ui.InputEvent) bool {
 			p.crop.dragging = ev.Kind != ui.InputPointerUp
 		}
 	case ui.InputKeyDown:
-		switch ev.Key {
-		case ui.KeyEnter:
+		switch p.app.keys().shortcutAction(scopeCrop, ev) {
+		case "apply-crop":
 			p.finishCrop()
-		case ui.KeyEscape:
+		case "pin-close":
 			p.endCrop()
 		}
 	}
 	return true
 }
 
-func paintPinCrop(p *ui.Painter, area ui.Rect, crop *pinCrop) {
+func paintPinCrop(p *ui.Painter, area ui.Rect, crop *pinCrop, hint string) {
 	region := boxBetween(crop.start, crop.end).intersected(box{W: area.W, H: area.H}).rect()
 	shade := ui.RGBA(0, 0, 0, 0.6)
 	if region.W <= 0 || region.H <= 0 {
@@ -246,8 +246,9 @@ func paintPinCrop(p *ui.Painter, area ui.Rect, crop *pinCrop) {
 		p.StrokeDashed(region, ui.RGB(255, 255, 255), 0, 1)
 	}
 	if area.W >= 190 && area.H >= 28 {
-		p.Fill(ui.Rect{X: 8, Y: area.H - 26, W: 178, H: 22}, ui.RGBA(0, 0, 0, 0.8), 4)
-		p.Text(13, area.H-24, "拖选 · Enter 裁剪 · Esc 取消", 11, ui.RGB(255, 255, 255))
+		width, _ := p.MeasureText(0, ui.Span{Text: hint, Size: 11})
+		p.Fill(ui.Rect{X: 8, Y: area.H - 26, W: min(area.W-16, width+10), H: 22}, ui.RGBA(0, 0, 0, 0.8), 4)
+		p.Text(13, area.H-24, hint, 11, ui.RGB(255, 255, 255))
 	}
 }
 

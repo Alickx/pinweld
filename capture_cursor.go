@@ -68,18 +68,23 @@ func (s *session) nudgeCursor(o *overlay, key ui.Key, warp func(float64, float64
 	}
 }
 
-func (s *session) cursorKey(o *overlay, event ui.InputEvent) bool {
-	if s.project != nil || event.Mods != 0 {
+func (s *session) cursorAction(o *overlay, action string) bool {
+	if s.project != nil {
 		return false
 	}
-	key := event.PhysicalKey
-	if key == ui.KeyUnknown {
-		key = event.Key
+	var key ui.Key
+	switch action {
+	case "cursor-up":
+		key = ui.KeyW
+	case "cursor-left":
+		key = ui.KeyA
+	case "cursor-down":
+		key = ui.KeyS
+	case "cursor-right":
+		key = ui.KeyD
+	default:
+		return false
 	}
-	switch key {
-	case ui.KeyW, ui.KeyA, ui.KeyS, ui.KeyD:
-		s.nudgeCursor(o, key, screen.WarpCursor)
-		return true
-	}
-	return false
+	s.nudgeCursor(o, key, screen.WarpCursor)
+	return true
 }

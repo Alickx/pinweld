@@ -42,7 +42,7 @@ func (a *app) windowStyleItem() *mygo.MenuItem {
 	for _, style := range windowStyles {
 		items = append(items, &mygo.MenuItem{Label: style.name, Click: func(*mygo.MenuItem, *mygo.Window) {
 			a.windowStyle = style
-			a.notify("窗口截图："+style.name, "截图时按 2，再点选窗口。")
+			a.notify("窗口截图："+style.name, "窗口拾取快捷键："+a.prefs.keyHint("window"))
 		}})
 	}
 	return &mygo.MenuItem{Label: "窗口截图外观", Submenu: items}
@@ -78,35 +78,39 @@ func (s *session) resetCaptureMode(window bool) {
 }
 
 func (s *session) captureKey(o *overlay, event ui.InputEvent) bool {
-	if event.Mods != 0 || s.mode != modeIdle {
+	return s.captureAction(o, s.app.keys().shortcutAction(scopeCapture, event))
+}
+
+func (s *session) captureAction(o *overlay, action string) bool {
+	if s.mode != modeIdle {
 		return false
 	}
 	if s.pickColor {
-		switch event.Key {
-		case ui.KeyEnter, ui.KeyC:
+		switch action {
+		case "confirm", "pick-color":
 			s.takeColor(o)
-		case ui.KeyEscape:
+		case "cancel":
 			s.close()
 		}
 		return true
 	}
 	if hasRedaction(s.annots.list) {
-		switch event.Key {
-		case ui.Key1, ui.Key2, ui.Key3, ui.Key4, ui.KeyF5, ui.KeyF6, ui.KeyU:
+		switch action {
+		case "region", "window", "display", "last-region", "refresh", "hide-icons", "rounded":
 			s.flash("请先输出合成图，或撤销打码再改动选区和底图。")
 			return true
 		}
 	}
-	switch event.Key {
-	case ui.Key1:
+	switch action {
+	case "region":
 		s.resetCaptureMode(false)
 		o.trackWindow()
-	case ui.Key2:
+	case "window":
 		s.resetCaptureMode(true)
 		o.trackWindow()
-	case ui.Key3:
+	case "display":
 		s.selectDisplay(o)
-	case ui.Key4:
+	case "last-region":
 		region := s.app.lastRegion
 		if region.empty() || !s.regionVisible(region) || !region.covers(s.area()) {
 			s.flash("上次区域不在当前显示器上")
@@ -114,12 +118,12 @@ func (s *session) captureKey(o *overlay, event ui.InputEvent) bool {
 		}
 		s.resetCaptureMode(false)
 		s.sel, s.hasSel = region, true
-	case ui.KeyF5, ui.KeyF6:
+	case "refresh", "hide-icons":
 		if slices.ContainsFunc(s.annots.list, func(mark annot) bool { return mark.tool == toolRepair }) {
 			s.flash("请先撤销智能擦除，再刷新底图。")
 			return true
 		}
-		if event.Key == ui.KeyF6 {
+		if action == "hide-icons" {
 			s.app.hideIcons = !s.app.hideIcons
 			s.app.setupMenu()
 			if s.app.tray != nil {
@@ -130,9 +134,9 @@ func (s *session) captureKey(o *overlay, event ui.InputEvent) bool {
 		a := s.app
 		s.close()
 		a.freezeIntent(intent)
-	case ui.KeyQ:
+	case "quick-access":
 		s.quickAndClose()
-	case ui.KeyU:
+	case "rounded":
 		s.rounded = !s.rounded
 	default:
 		return false
@@ -167,7 +171,7 @@ func (s *session) captureIsolated(window screen.Window) {
 }
 
 func (a *app) activeWindowItem() *mygo.MenuItem {
-	return &mygo.MenuItem{Label: "一键截图活动窗口", Accelerator: a.prefs.WindowShortcut, Click: func(*mygo.MenuItem, *mygo.Window) { a.captureActiveWindow() }}
+	return a.shortcutItem("window-ui", "一键截图活动窗口", func(*mygo.MenuItem, *mygo.Window) { a.captureActiveWindow() })
 }
 
 func (a *app) captureActiveWindow() {

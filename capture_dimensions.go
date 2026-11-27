@@ -193,7 +193,7 @@ func (o *overlay) buildDimensions(c *ui.Context, form *dimensionForm) {
 		if form.host != o {
 			return
 		}
-		c.OnShortcut(0, ui.KeyEscape, o.sess.closeDimensions)
+		o.sess.app.keys().onShortcut(c, "cancel", o.sess.closeDimensions)
 		ui.Column(c.Key("dimensions")).Width(min(360, float32(o.size.X)-16)).Padding(16).Gap(10).Radius(12).
 			Background(c.Theme().Surface).Children(func() {
 			ui.Text(c, "选区尺寸与比例").Bold()

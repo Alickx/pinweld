@@ -60,46 +60,67 @@ type tbItem struct {
 
 // tooltip returns what the button does, with its key, for the bubble above
 // it.
-func (it tbItem) tooltip() string {
+func (it tbItem) tooltip(keys *prefs) string {
+	var id string
+	if it.action == actTool {
+		id = toolKeys[it.tool]
+	} else {
+		id = toolbarShortcuts[it.action]
+	}
+	label := it.label()
+	if hint := keys.chord(id).format(true); hint != "" {
+		label += "　" + hint
+	}
+	return label
+}
+
+var toolbarShortcuts = [actScroll + 1]string{
+	actUndo: "undo", actRedo: "redo", actCopy: "confirm", actSave: "save", actPrint: "print",
+	actPrivacy: "privacy", actPin: "pin", actRecognize: "understand", actScroll: "scroll", actClose: "cancel",
+	actDimensions: "dimensions", actQuickSave: "quick-save", actApplyProject: "apply-project",
+	actQuickAccess: "quick-access", actRoundedCapture: "rounded",
+}
+
+func (it tbItem) label() string {
 	switch it.action {
 	case actTool:
-		return it.tool.label() + "　" + toolKey(it.tool)
+		return it.tool.label()
 	case actUndo:
-		return "撤销　⌘Z"
+		return "撤销"
 	case actRedo:
-		return "重做　⇧⌘Z"
+		return "重做"
 	case actCopy:
-		return "复制　⏎"
+		return "复制"
 	case actSave:
-		return "保存　⌘S"
+		return "保存"
 	case actPrint:
-		return "系统打印　⌘P"
+		return "系统打印"
 	case actPrivacy:
-		return "智能隐私打码　⇧⌘R"
+		return "智能隐私打码"
 	case actSticker:
 		return stickers[it.sticker].name
 	case actPin:
-		return "贴图　⌘T"
+		return "贴图"
 	case actRecognize:
-		return "图片内容理解　⌥⌘R"
+		return "图片内容理解"
 	case actScroll:
-		return "滚动长截图　⌘L"
+		return "滚动长截图"
 	case actClose:
-		return "取消　Esc"
+		return "取消"
 	case actDimensions:
-		return "选区尺寸与比例　⌥D"
+		return "选区尺寸与比例"
 	case actQuickSave:
-		return "快捷保存到本地目录　⌘⇧S"
+		return "快捷保存到本地目录"
 	case actDash:
 		return "实线 / 虚线"
 	case actOpacity:
 		return fmt.Sprintf("不透明度 %d%%", int(it.size))
 	case actApplyProject:
-		return "应用编辑　空格"
+		return "应用编辑"
 	case actQuickAccess:
-		return "在快捷浮层打开　Q"
+		return "在快捷浮层打开"
 	case actRoundedCapture:
-		return "圆角截图　U"
+		return "圆角截图"
 	case actCorner:
 		if it.size <= 0 {
 			return "直角"
@@ -575,7 +596,7 @@ func (o *overlay) act(it tbItem) {
 		case toolSticker:
 			o.flash("选择贴纸图标后点按放置，或拖动设定大小")
 		case toolWatermark:
-			o.flash("点击放置文字水印 · ⌘Enter 确认")
+			o.flash("点击放置文字水印 · " + o.sess.app.keys().keyHint("confirm-text") + " 确认")
 		case toolRepair:
 			o.flash("点按或框选要擦除的文字、条码或显著物体")
 		case toolSelect, toolEraser:

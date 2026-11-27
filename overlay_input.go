@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -19,7 +20,7 @@ func (o *overlay) input(ev ui.InputEvent) bool {
 		return true
 	}
 	if o.sess.dimensions != nil {
-		if ev.Kind == ui.InputKeyDown && ev.Key == ui.KeyEscape {
+		if ev.Kind == ui.InputKeyDown && o.sess.app.keys().shortcutAction(scopeText, ev) == "cancel" {
 			o.sess.closeDimensions()
 		}
 		return true
@@ -435,210 +436,149 @@ func (s *session) commitText(o *overlay) {
 // key handles a key of the capture.
 func (s *session) key(o *overlay, ev ui.InputEvent) bool {
 	s.axPick = nil
+	keys := s.app.keys()
 	if o.text != nil {
-		switch ev.Key {
-		case ui.KeyEscape:
-			o.text = nil
-			s.mode = modeIdle
-			o.focus.Focus()
+		switch keys.shortcutAction(scopeText, ev) {
+		case "cancel":
+			s.cancel(o)
+			s.refresh(o)
 			return true
-		case ui.KeyEnter:
-			if ev.Mods&ui.Cmd != 0 {
-				s.commitText(o)
-				return true
-			}
+		case "confirm-text":
+			s.commitText(o)
+			return true
 		}
 		return false // let the text area have it
 	}
-	caps := ev.Mods&ui.Cmd != 0
-	shift := ev.Mods&ui.Shift != 0
+	action := keys.shortcutAction(scopeCapture, ev)
 	defer s.refresh(o)
 	if s.mode == modePolyline {
-		switch ev.Key {
-		case ui.KeyEnter:
+		switch action {
+		case "confirm":
 			s.commitPolyline()
-		case ui.KeyEscape:
+		case "cancel":
 			s.cancel(o)
 		}
 		return true
 	}
-	if !s.pickColor && s.project == nil && ev.Mods == 0 && (ev.Key == ui.KeyComma || ev.Key == ui.KeyPeriod) {
-		s.stepReplay(o, ev.Key == ui.KeyComma)
+	if !s.pickColor && s.project == nil && (action == "older" || action == "newer") {
+		s.stepReplay(o, action == "older")
 		return true
 	}
 	if s.replay != nil {
-		switch {
-		case ev.Key == ui.KeyEscape:
+		switch action {
+		case "cancel":
 			s.replay = nil
 			s.refresh(nil)
-		case ev.Key == ui.KeyEnter || caps && ev.Key == ui.KeyC:
+		case "confirm", "copy":
 			s.copyAndClose()
-		case caps && ev.Key == ui.KeyS:
-			s.saveAndClose(shift)
-		case caps && ev.Key == ui.KeyP:
+		case "save", "quick-save":
+			s.saveAndClose(action == "quick-save")
+		case "print":
 			s.printSelection()
-		case caps && ev.Key == ui.KeyT:
+		case "pin":
 			s.pinAndClose()
 		}
 		return true
 	}
-	if s.cursorKey(o, ev) {
+	if s.cursorAction(o, action) {
 		return true
 	}
 	redacted := hasRedaction(s.annots.list)
-	if s.pinned != nil && ev.Key == ui.KeySpace && ev.Mods == 0 {
+	if s.pinned != nil && action == "apply-project" {
 		s.applyProject("")
 		return true
 	}
-	if s.project == nil && s.captureKey(o, ev) {
+	if s.project == nil && s.captureAction(o, action) {
 		return true
 	}
-	if s.project == nil && !redacted && (ev.Key == ui.KeyD || ev.PhysicalKey == ui.KeyD) && ev.Mods == ui.Alt {
-		s.openDimensions(o)
-		return true
-	}
-
-	switch ev.Key {
-	case ui.KeyEscape:
+	switch action {
+	case "dimensions":
+		if s.project == nil && !redacted {
+			s.openDimensions(o)
+		}
+	case "cancel":
 		s.cancel(o)
-		return true
-	case ui.KeyEnter:
+	case "confirm":
 		if s.scrollIntent {
 			s.beginScroll()
 		} else {
 			s.copyAndClose()
 		}
-		return true
-	case ui.KeyDelete, ui.KeyBackspace:
+	case "delete-mark", "backspace-mark":
 		if i := s.annots.selected(); s.hasSel && s.mode == modeIdle && s.tool == toolSelect && i >= 0 {
 			s.annots.removeAt(i)
 		}
-		return true
-	case ui.KeyLeft, ui.KeyRight, ui.KeyUp, ui.KeyDown:
-		if s.project == nil && ev.Mods == ui.Alt && s.mode == modeIdle && (ev.Key == ui.KeyUp || ev.Key == ui.KeyDown) {
+	case "control-parent", "control-child":
+		if s.project == nil && s.mode == modeIdle {
 			step := 1
-			if ev.Key == ui.KeyDown {
+			if action == "control-child" {
 				step = -1
 			}
 			s.stepControl(o, step)
-			return true
 		}
-		if s.hasSel && s.project == nil && !redacted {
-			s.nudge(ev.Key, caps, shift)
-		}
-		return true
-	}
-	if ev.Mods == ui.Cmd|ui.Alt && (ev.Key == ui.KeyR || ev.PhysicalKey == ui.KeyR) {
+	case "understand":
 		s.understand()
-		return true
-	}
-	if caps {
-		switch ev.Key {
-		case ui.KeyC:
-			if shift {
-				s.copyMark()
-			} else {
-				s.copyAndClose()
-			}
-			return true
-		case ui.KeyV:
-			if shift && !redacted {
-				s.pasteMark()
-			}
-			return true
-		case ui.KeyS:
-			s.saveAndClose(shift)
-			return true
-		case ui.KeyP:
-			s.printSelection()
-			return true
-		case ui.KeyT:
-			if s.pinned == nil {
-				s.pinAndClose()
-			}
-			return true
-		case ui.KeyR:
-			if s.hasSel {
-				if shift {
-					s.assistImage(nil)
-				} else {
-					s.recognize()
-				}
-			}
-			return true
-		case ui.KeyL:
-			s.beginScroll()
-			return true
-		case ui.KeyZ:
-			s.undo(shift)
-			return true
-		case ui.KeyA:
-			if s.project == nil && !redacted {
-				s.selectDisplay(o)
-			}
-			return true
+	case "copy-mark":
+		s.copyMark()
+	case "copy":
+		s.copyAndClose()
+	case "paste-mark":
+		if !redacted {
+			s.pasteMark()
 		}
-	}
-	if s.hasSel {
-		if ev.Key == ui.KeyR && ev.Mods == ui.Shift {
-			s.useTool(toolRedact)
-			s.flash("拖动补画不透明遮挡 · ⌘Z 撤销")
-			return true
+	case "save", "quick-save":
+		s.saveAndClose(action == "quick-save")
+	case "print":
+		s.printSelection()
+	case "pin":
+		if s.pinned == nil {
+			s.pinAndClose()
 		}
-		if redacted {
-			return true
+	case "recognize":
+		if s.hasSel {
+			s.recognize()
 		}
-		switch ev.Key {
-		case ui.KeyR:
-			s.useTool(toolRect)
-		case ui.KeyO:
-			s.useTool(toolEllipse)
-		case ui.KeyA:
-			s.useTool(toolArrow)
-		case ui.KeyP:
-			s.useTool(toolPen)
-		case ui.KeyH:
-			s.useTool(toolMarker)
-		case ui.KeyT:
-			s.useTool(toolText)
-		case ui.KeyM:
-			s.useTool(toolMosaic)
-		case ui.KeyN:
-			s.useTool(toolNumber)
-		case ui.KeyE:
-			s.useTool(toolEraser)
-		case ui.KeyL:
-			s.useTool(toolLine)
-		case ui.KeyK:
-			s.useTool(toolPolyline)
-		case ui.KeyG:
-			s.useTool(toolBlur)
-		case ui.KeyJ:
-			s.useTool(toolLens)
-		case ui.KeyB:
-			s.useTool(toolSticker)
-			s.flash("选择贴纸图标后点按放置，或拖动设定大小")
-		case ui.KeyY:
-			s.useTool(toolWatermark)
-			s.flash("点击放置文字水印 · ⌘Enter 确认")
-		case ui.KeyI:
-			s.useTool(toolRepair)
-			s.flash("点按或框选要擦除的文字、条码或显著物体")
-		case ui.KeyC:
-			if s.project != nil {
-				return true
-			}
-			// The color under the pointer, as the loupe shows it.
+	case "privacy":
+		if s.hasSel {
+			s.assistImage(nil)
+		}
+	case "scroll":
+		s.beginScroll()
+	case "undo", "redo":
+		s.undo(action == "redo")
+	case "select-all":
+		if s.project == nil && !redacted {
+			s.selectDisplay(o)
+		}
+	case "pick-color":
+		if s.hasSel && s.project == nil && !redacted && o.shot != nil {
 			pixel := o.cursorPixel()
 			value := o.shot.Image.RGBAAt(pixel.X, pixel.Y)
 			s.lastCopy = "#" + hex2(value.R) + hex2(value.G) + hex2(value.B)
 			s.flash("已复制颜色 " + s.lastCopy)
 			mygo.Clipboard.WriteText(s.lastCopy)
-			return true
-		default:
+		}
+	default:
+		if action == "" || !s.hasSel {
 			return true
 		}
-		return true
+		if index := slices.Index(captureNudgeKeys[:], action); index >= 0 {
+			if s.project == nil && !redacted {
+				s.nudge(directionKeys[index], ev.Mods&ui.Cmd != 0, ev.Mods&ui.Shift != 0)
+			}
+		} else if kind := tool(slices.Index(toolKeys[:], action)); kind > toolSelect && (!redacted || kind == toolRedact) {
+			s.useTool(kind)
+			switch kind {
+			case toolRedact:
+				s.flash("拖动补画不透明遮挡 · " + keys.keyHint("undo") + " 撤销")
+			case toolSticker:
+				s.flash("选择贴纸图标后点按放置，或拖动设定大小")
+			case toolWatermark:
+				s.flash("点击放置文字水印 · " + keys.keyHint("confirm-text") + " 确认")
+			case toolRepair:
+				s.flash("点按或框选要擦除的文字、条码或显著物体")
+			}
+		}
 	}
 	return true
 }

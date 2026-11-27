@@ -353,6 +353,6 @@ func (sc *scrollCapture) view(c *ui.Context) {
 			}
 			ui.Button(c.Key("scroll-close"), "关闭").OnClick(func() { sc.win.Close() })
 		})
-		c.OnShortcut(0, ui.KeyEscape, func() { sc.win.Close() })
+		sc.app.keys().onShortcut(c, "dismiss-utility", func() { sc.win.Close() })
 	})
 }

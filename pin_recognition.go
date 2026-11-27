@@ -143,8 +143,8 @@ func (p *pin) recognitionView(c *ui.Context) {
 			})
 		}
 		ui.Text(c, state.detail).FontSize(11).TextColor(c.Theme().TextMuted)
-		c.OnShortcut(0, ui.KeyEscape, p.endRecognition)
-		c.OnShortcut(ui.Cmd, ui.KeyR, p.endRecognition)
+		p.app.keys().onShortcut(c, "pin-close", p.endRecognition)
+		p.app.keys().onShortcut(c, "pin-recognize", p.endRecognition)
 	})
 }
 
