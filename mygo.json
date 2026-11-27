@@ -4,6 +4,7 @@
   "version": "0.1.1",
   "out": "build",
   "macos": {
+    "signingIdentity": "Snipaste Dev",
     "infoPlist": {
       "LSUIElement": true,
       "NSHumanReadableCopyright": "MIT"

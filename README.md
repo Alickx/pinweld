@@ -150,8 +150,8 @@ Go + 原生 GPU 界面（`ui` 包），目前只做 macOS。系统文档布局�
 
 ```sh
 go run .                       # 直接跑（终端窗口需要「屏幕录制」权限）
-go tool mygo dev               # 热重载开发
-go tool mygo build             # 打包出 build/darwin-arm64/Snipaste MyGo.app 与 dmg
+make dev                       # 热重载开发（带本地签名身份，权限只需授一次）
+make build                     # 打包出 build/darwin-arm64/Snipaste MyGo.app 与 dmg
 go test ./...                  # 无窗口单元测试（几何、标注、吸附、跨屏拼图、OCR 排表、贴图尺寸）
 go test -tags docs -run TestRenderDocs .  # 重画 docs/ 里的三张图
 go test -race ./...             # 共享状态与本地历史并发读写
@@ -166,7 +166,18 @@ python3 scripts/qa_core.py     # 双轴长图像素、原生识别、Office 回�
 
 首次截图需要授权：点击「打开系统设置」，在 **隐私与安全性 → 屏幕与系统音频录制** 启用当前的 `Snipaste MyGo.app`；如果不在列表里，用「＋」添加引导中显示的那份 App。授权后从引导里点「重新打开 App」，或重新启动同一份 App。用 `go run .` 时应授权启动它的终端，然后重开终端。
 
-默认打包使用临时签名（ad hoc）。macOS 会校验该次构建的签名，重编或切换副本后，旧条目即使显示开启也可能不适用。此时移除权限列表中的旧复刻版条目，再添加当前 App。请通过路径区分项目旧包和 `/Applications/Snipaste.app` 官方版。已有开发者签名证书时，可用 `go tool mygo build -sign '你的签名身份'`，并在后续构建沿用同一签名身份和应用标识。
+**签名身份与权限只授一次**：macOS 把「允许录屏」记在这份 App 的*设计需求*上。ad hoc 签名没有证书，需求只能记成当次二进制的 cdhash（`codesign -d --requirements -` 会打印 `cdhash H"…"`），代码一变就让系统当成新 App，于是每次重编都要重授。解决办法是用一个固定的证书签名，需求就变成 `identifier "dev.snipaste.mygo.app" and certificate leaf = H"…"`，重编不变。
+
+仓库默认用本机自签名证书 `Snipaste Dev`（`mygo.json` 的 `macos.signingIdentity`；`make dev` 额外给 `mygo dev` 带上 `-sign`，因为 dev 不会自动识别自签名证书）。换机器时先建一次证书：
+
+```sh
+# 钥匙串访问 → 证书助理 → 创建证书：名称 Snipaste Dev、自签名根、代码签名（或用 openssl 生成后 security import）
+security find-identity -p codesigning   # 应能看到 "Snipaste Dev"
+make build                              # 之后每次构建都用同一身份
+make permission-reset                   # 换身份或换副本后清掉旧条目，再启动 App 授权一次
+```
+
+没有证书时用 `make build SIGNING=-` / `make dev SIGNING=-` 退回 ad hoc；那样每次重编都要在权限列表里移除旧条目再用「＋」添加当前 App。开发期只跑 `go run .` 也可以：权限记在启动它的终端上，重编不再询问。请通过路径区分项目构建和 `/Applications/Snipaste.app` 官方版，同一标识的多份副本会互相干扰。
 
 **Computer Use 无窗口超时**：App 仅在菜单栏运行、没有打开任何窗口时，Computer Use 可能返回 `-10005: timeoutReached`。从菜单栏打开「设置…」或「截图历史…」并保持窗口开启，再连接。新版也可在访达中再次打开已经运行的 App，调出设置窗口；关闭最后一个窗口后仍常驻菜单栏。无需为此重授屏幕录制权限。
 
