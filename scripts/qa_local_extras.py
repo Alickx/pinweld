@@ -122,7 +122,7 @@ def main():
         exports.mkdir(parents=True)
         (data / "prefs.json").write_text(json.dumps({"outputFormat": "PDF", "saveDir": str(exports)}))
         binary = temp / "SnipasteQA"
-        subprocess.run(["go", "build", "-tags", "e2e", "-o", str(binary), "."], check=True, cwd=ROOT)
+        subprocess.run(["go", "build", "-tags", "e2e", "-o", str(binary), "./cmd/snipaste"], check=True, cwd=ROOT)
         env = os.environ | {
             "SNIPASTE_DATA_DIR": str(data),
             "SNIPASTE_HISTORY_ON_START": "1",

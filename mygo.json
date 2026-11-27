@@ -2,6 +2,7 @@
   "name": "Snipaste MyGo",
   "identifier": "dev.snipaste.mygo.app",
   "version": "0.1.1",
+  "main": "./cmd/snipaste",
   "out": "build",
   "macos": {
     "signingIdentity": "Snipaste Dev",

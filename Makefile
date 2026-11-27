@@ -9,7 +9,10 @@
 # which asks for the permissions again after every build.
 SIGNING ?= Snipaste Dev
 
-.PHONY: dev build test vet qa permission-reset signing-identity
+.PHONY: run dev build test vet qa permission-reset signing-identity
+
+run:
+	go run ./cmd/snipaste
 
 dev:
 	go tool mygo dev -sign "$(SIGNING)"

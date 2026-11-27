@@ -191,7 +191,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="snipaste-core-") as temporary:
         temp = Path(temporary)
         binary = temp / "SnipasteCoreQA"
-        subprocess.run(["go", "build", "-tags", "e2e", "-o", str(binary), "."], cwd=ROOT, check=True)
+        subprocess.run(["go", "build", "-tags", "e2e", "-o", str(binary), "./cmd/snipaste"], cwd=ROOT, check=True)
         for axis in (False, True):
             folder = temp / ("horizontal" if axis else "vertical")
             folder.mkdir()

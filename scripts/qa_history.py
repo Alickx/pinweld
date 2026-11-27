@@ -63,7 +63,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="snipaste-qa-") as temporary:
         temp = Path(temporary)
         binary = temp / "SnipasteQA"
-        subprocess.run(["go", "build", "-tags", "e2e", "-o", str(binary), "."], cwd=ROOT, check=True)
+        subprocess.run(["go", "build", "-tags", "e2e", "-o", str(binary), "./cmd/snipaste"], cwd=ROOT, check=True)
         env = os.environ | {
             "SNIPASTE_DATA_DIR": str(temp / "data"),
             "SNIPASTE_HISTORY_ON_START": "1",

@@ -1,0 +1,294 @@
+package app
+
+import (
+	"bytes"
+	"fmt"
+	"image"
+	"image/png"
+	"time"
+
+	"github.com/egoist/mygo"
+	"snipaste/internal/pdf"
+	"snipaste/internal/platform"
+	"snipaste/internal/screen"
+)
+
+// renderJob is what rendering a selection needs, taken while the capture is
+// still up: the capture closes at once and the render runs behind it, off
+// the main thread.
+type renderJob struct {
+	sel        box
+	scale      float32
+	shots      []screen.Shot
+	annots     []annot
+	replayed   *image.RGBA
+	base       *image.RGBA
+	skipRegion bool
+	rounded    bool
+}
+
+// renderJob takes the selection, its annotations and the frozen displays, or
+// returns nil when there is nothing to render.
+func (s *session) renderJob() *renderJob {
+	if s.blurBusy || s.mode != modeIdle || s.dimensions != nil {
+		return nil
+	}
+	if replay := s.replay; replay != nil {
+		if replay.img == nil || replay.loading {
+			return nil
+		}
+		return &renderJob{sel: replay.displayBox(), scale: float32(replay.entry.Scale), replayed: replay.img}
+	}
+	if !s.hasSel || s.sel.empty() {
+		return nil
+	}
+	scale := float32(s.outputScale())
+	if scale <= 0 {
+		scale = 1
+	}
+	return &renderJob{
+		sel:    s.sel,
+		scale:  scale,
+		shots:  s.shots(),
+		annots: append([]annot(nil), s.annots.list...),
+		base:   s.projectBase(), skipRegion: s.windowCapture || s.whiteboard, rounded: s.rounded,
+	}
+}
+
+// render draws the job as the picture to copy, save or pin: the frozen
+// pixels of every display it covers, at the scale of the display it starts
+// on, with what was drawn on them.
+func (j *renderJob) render() *image.RGBA {
+	img, _ := j.output()
+	return img
+}
+
+func (j *renderJob) output() (*image.RGBA, *captureProject) {
+	if j.replayed != nil {
+		return j.replayed, flatProject(j.replayed, float64(j.scale))
+	}
+	base := j.base
+	if base == nil {
+		base = compose(j.sel, float64(j.scale), j.shots)
+	}
+	if base == nil {
+		return nil, nil
+	}
+	project := &captureProject{base: base, size: box{W: j.sel.W, H: j.sel.H}, scale: j.scale}
+	for _, mark := range j.annots {
+		project.marks = append(project.marks, mark.moved(-j.sel.X, -j.sel.Y))
+	}
+	if j.rounded {
+		project.radius = 16
+	}
+	img := project.render()
+	if hasRedaction(project.marks) {
+		return img, flatProject(img, float64(j.scale))
+	}
+	return img, project
+}
+
+// shots returns the frozen picture of every display, as the capture holds
+// them.
+func (s *session) shots() []screen.Shot {
+	if s.project != nil {
+		return []screen.Shot{s.project.shot()}
+	}
+	shots := make([]screen.Shot, 0, len(s.overlays))
+	for _, o := range s.overlays {
+		if o.shot != nil {
+			shots = append(shots, *o.shot)
+		}
+	}
+	return shots
+}
+
+// encodePNG returns the PNG of an image.
+func encodePNG(img *image.RGBA) ([]byte, error) {
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+// overlay wrappers, so that a button of one display acts on the capture the
+// others share.
+
+func (o *overlay) copyAndClose() { o.sess.copyAndClose() }
+func (o *overlay) saveAndClose() { o.sess.saveAndClose(false) }
+func (o *overlay) pinAndClose()  { o.sess.pinAndClose() }
+
+// copyAndClose puts the selection on the clipboard and closes the capture at
+// once: the render and the encode run behind the window, which is what used
+// to hold the main thread for half a second.
+func (s *session) copyAndClose() {
+	if s.pinned != nil {
+		s.applyProject("复制")
+		return
+	}
+	job := s.renderJob()
+	if job == nil {
+		return
+	}
+	a := s.app
+	out := a.localOutput()
+	s.close()
+	go func() {
+		img, project := job.output()
+		if img == nil {
+			a.notify("复制失败", "选区是空的")
+			return
+		}
+		data, err := encodePNG(img)
+		if err != nil {
+			a.notify("编码失败", err.Error())
+			return
+		}
+		if err := mygo.Clipboard.WriteImage(data); err != nil {
+			a.notify("复制失败", err.Error())
+			return
+		}
+		// Hand the picture to the system, so that it stays on the clipboard
+		// after the app quits.
+		go mygo.Clipboard.Flush()
+		w, h := img.Bounds().Dx(), img.Bounds().Dy()
+		mygo.RunOnMain(func() { a.finishOutput(job, img, project, "复制", out) })
+		a.notify("已复制到剪贴板", fmt.Sprintf("%d × %d", w, h))
+	}()
+}
+
+// saveAndClose asks where the selection goes, and writes it there: the
+// capture closes first, and the render and the encode run behind it.
+func (s *session) saveAndClose(quick bool) {
+	if s.pinned != nil {
+		s.applyProject("保存")
+		return
+	}
+	job := s.renderJob()
+	if job == nil {
+		return
+	}
+	a := s.app
+	kind := "截图"
+	if s.whiteboard {
+		kind = "白板"
+	}
+	out, instant := a.localOutput(), time.Now()
+	s.close()
+	go func() {
+		img, project := job.output()
+		if img == nil {
+			return
+		}
+		path, err := out.write(img, kind, instant, quick, nil)
+		if err != nil {
+			a.notify("保存失败", err.Error())
+			return
+		}
+		if path == "" {
+			return
+		}
+		a.notify("已保存", path)
+		mygo.RunOnMain(func() { a.finishOutput(job, img, project, "保存", out) })
+	}()
+}
+
+// pinAndClose puts the selection on the screen as a pinned picture, where it
+// was taken, and closes the capture.
+func (s *session) pinAndClose() {
+	job := s.renderJob()
+	if job == nil {
+		return
+	}
+	// Where the selection was, in screen coordinates.
+	at := image.Pt(int(round(job.sel.X)), int(round(job.sel.Y)))
+	if s.whiteboard {
+		cursor := mygo.Screen.CursorScreenPoint()
+		at = image.Pt(cursor.X, cursor.Y)
+	}
+	scale := float64(job.scale)
+	a := s.app
+	out := a.localOutput()
+	s.close()
+	go func() {
+		img, project := job.output()
+		if img == nil {
+			a.notify("贴图失败", "选区是空的")
+			return
+		}
+		mygo.RunOnMain(func() {
+			a.finishOutput(job, img, project, "贴图", out)
+			a.pinImage(img, at, scale, project, "")
+		})
+	}()
+}
+
+func (s *session) printSelection() {
+	job := s.renderJob()
+	if job == nil || s.mode != modeIdle || s.app.printing {
+		return
+	}
+	if s.project == nil {
+		s.close()
+	}
+	s.app.runPrint(job.render)
+}
+
+func (a *app) printImage(img *image.RGBA) { a.runPrint(func() *image.RGBA { return img }) }
+
+func (a *app) runPrint(render func() *image.RGBA) {
+	if a.printing {
+		return
+	}
+	a.printing = true
+	go func() {
+		data, err := pdf.Encode(render())
+		mygo.RunOnMain(func() {
+			defer func() { a.printing = false }()
+			if err == nil {
+				err = platform.PrintPDF(data)
+			}
+			if err != nil {
+				a.notify("打印失败", err.Error())
+			}
+		})
+	}()
+}
+
+func (s *session) outputScale() float64 {
+	if s.project != nil {
+		return float64(s.project.scale)
+	}
+	if s.region.pixelScale > 0 {
+		return s.region.pixelScale
+	}
+	if a := s.anchor(); a != nil && a.shot != nil && a.shot.Display.Scale > 0 {
+		return a.shot.Display.Scale
+	}
+	return 1
+}
+
+func (a *app) finishOutput(job *renderJob, img *image.RGBA, project *captureProject, action string, out localOutput) {
+	if job.replayed != nil {
+		return
+	}
+	if !job.skipRegion {
+		a.recordRegion(job.sel)
+	}
+	a.rememberProject(img, project, action)
+	a.showQuick(img, project)
+	if !out.auto || action == "保存" {
+		return
+	}
+	a.historyJobs.Add(1)
+	go func() {
+		path, err := out.write(img, "截图", time.Now(), true, nil)
+		a.historyJobs.Done()
+		if err != nil {
+			a.notify("自动保存失败", err.Error())
+		} else {
+			a.notify("已自动保存", path)
+		}
+	}()
+}
