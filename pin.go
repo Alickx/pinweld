@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/rand"
 	"fmt"
 	"image"
 	"math"
@@ -13,16 +14,18 @@ import (
 // pin is a picture pinned to the screen: a window of its own, over every
 // other, that the user can move, zoom and copy from.
 type pin struct {
-	app  *app
-	win  *mygo.Window
-	img  *image.RGBA
-	bmp  *ui.Bitmap
-	zoom float32
+	app                      *app
+	win                      *mygo.Window
+	img                      *image.RGBA
+	bmp                      *ui.Bitmap
+	zoom                     float32
+	id, asset, group         string
+	at                       image.Point
+	hidden, onTop, transient bool
 	// opacity is how see-through the picture shows, 1 for solid.
 	opacity                 float64
 	hover                   bool
 	noHighlight             bool
-	waitingToShow           bool
 	source                  *image.RGBA
 	text                    string
 	gray, inverted, editing bool
@@ -37,19 +40,33 @@ type pin struct {
 // pinImage shows img on the screen at the point at, in screen coordinates,
 // with the picture's scale: one point of the screen is one pixel of img
 // divided by scale.
-func (a *app) pinImage(img *image.RGBA, at image.Point, scale float64) *pin {
-	if img == nil || img.Bounds().Empty() {
+func (a *app) pinImage(img *image.RGBA, at image.Point, scale float64, project *captureProject, text string) *pin {
+	if img == nil || img.Bounds().Empty() || !a.canAddPin(img) {
 		return nil
 	}
-	p := &pin{app: a, source: img, img: img, bmp: ui.NewBitmap(img), zoom: 1, opacity: 1}
-	a.pins = append(a.pins, p)
+	record := pinRecord{ID: rand.Text(), Asset: rand.Text(), Group: a.pinSpace.active, X: at.X, Y: at.Y,
+		Zoom: 1, Opacity: 1, OnTop: true, Text: text}
+	p := a.newPin(record, img, img, project)
+	p.openWindow(scale, false)
+	if !a.capturing {
+		p.win.Show()
+	}
+	a.pinsChanged()
+	return p
+}
+
+func (p *pin) openWindow(scale float64, restore bool) {
+	p.bmp = ui.NewBitmap(p.img)
 	w, h := p.sizePts(scale)
-	p.win = mygo.NewWindow(mygo.WindowOptions{
+	if restore {
+		p.at = restorePinPosition(p.at, image.Pt(w, h))
+	}
+	win := mygo.NewWindow(mygo.WindowOptions{
 		Title:             "贴图",
 		Frameless:         true,
 		CornerRadius:      16,
 		Panel:             true,
-		AlwaysOnTop:       true,
+		AlwaysOnTop:       p.onTop,
 		Hidden:            true,
 		Width:             w,
 		Height:            h,
@@ -57,8 +74,21 @@ func (a *app) pinImage(img *image.RGBA, at image.Point, scale float64) *pin {
 		DisableFullScreen: true,
 		DisableResize:     true,
 	})
-	p.win.SetBounds(mygo.Rectangle{X: at.X, Y: at.Y, Width: w, Height: h})
-	p.win.OnClosed(func() {
+	p.win = win
+	win.SetBounds(mygo.Rectangle{X: p.at.X, Y: p.at.Y, Width: w, Height: h})
+	win.SetOpacity(p.opacity)
+	win.SetIgnoreMouseEvents(p.passthrough)
+	win.OnMove(func() {
+		if p.editor != nil || p.win != win {
+			return
+		}
+		bounds := win.Bounds()
+		if at := image.Pt(bounds.X, bounds.Y); at != p.at {
+			p.at = at
+			p.app.pinsChanged()
+		}
+	})
+	win.OnClosed(func() {
 		if p.editor != nil {
 			p.editor.win = nil
 			p.editor = nil
@@ -66,14 +96,10 @@ func (a *app) pinImage(img *image.RGBA, at image.Point, scale float64) *pin {
 		p.recognition = nil
 		p.win = nil
 		p.bmp = nil
-		a.forgetPin(p)
+		if !p.app.pinSpace.quitting {
+			p.app.forgetPin(p)
+		}
 	})
-	if a.capturing {
-		p.waitingToShow = true
-	} else {
-		p.win.Show()
-	}
-	return p
 }
 
 // sizePts returns the window's size in points, at its zoom.
@@ -211,8 +237,12 @@ func (p *pin) input(ev ui.InputEvent) bool {
 // setOpacity shows the picture more or less see-through, from 0.2 to 1.
 func (p *pin) setOpacity(v float64) {
 	v = min(max(v, 0.2), 1)
+	if p.win == nil || p.opacity == v {
+		return
+	}
 	p.opacity = v
 	p.win.SetOpacity(v)
+	p.app.pinsChanged()
 }
 
 // setZoom shows the picture at another zoom, keeping its top-left corner.
@@ -223,6 +253,7 @@ func (p *pin) setZoom(z float32) {
 	}
 	p.zoom = z
 	p.resize()
+	p.app.pinsChanged()
 }
 
 func (p *pin) resize() {
@@ -288,13 +319,18 @@ func (p *pin) menu(m *ui.Menu) {
 		p.setPassthrough(!p.passthrough)
 	}
 	m.Separator()
-	if m.Item("置顶").Checked(p.win != nil && p.win.IsAlwaysOnTop()).Chosen() {
+	if m.Item("置顶").Checked(p.onTop).Chosen() {
 		if p.win != nil {
-			p.win.SetAlwaysOnTop(!p.win.IsAlwaysOnTop())
+			p.onTop = !p.onTop
+			p.win.SetAlwaysOnTop(p.onTop)
+			p.app.pinsChanged()
 		}
 	}
 	if m.Item("显示高亮边框").Checked(!p.noHighlight).Chosen() {
 		p.noHighlight = !p.noHighlight
+		if p.app != nil {
+			p.app.pinsChanged()
+		}
 	}
 	m.Separator()
 	if m.Item("原始大小").Shortcut(ui.Cmd, ui.Key0).Chosen() {
@@ -307,6 +343,15 @@ func (p *pin) menu(m *ui.Menu) {
 		p.setZoom(p.zoom / 1.25)
 	}
 	m.Separator()
+	if m.Item("贴图工作区…").Chosen() {
+		p.app.openPinDesk(p)
+	}
+	if m.Item("隐藏贴图").Chosen() {
+		p.setHidden(true)
+	}
+	if m.Item("仅本次运行").Checked(p.transient).Disabled(len(p.text) > pinTextSaveLimit).Chosen() {
+		p.setTransient(!p.transient)
+	}
 	if m.Item("关闭").Shortcut(0, ui.KeyEscape).Chosen() {
 		p.close()
 	}
@@ -352,8 +397,7 @@ func (p *pin) save() {
 func (p *pin) close() {
 	if p.win != nil {
 		p.win.Close()
-		p.win = nil
+		return
 	}
-	p.bmp = nil
 	p.app.forgetPin(p)
 }

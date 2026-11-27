@@ -79,6 +79,7 @@ func (s *session) applyProject(action string) {
 			p.img, p.source, p.bmp, p.project = img, img, bitmap, project
 			p.gray, p.inverted = false, false
 			s.close()
+			p.updateAsset()
 			if changed {
 				p.app.rememberProject(img, project, "再编辑")
 			}

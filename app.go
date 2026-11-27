@@ -29,6 +29,7 @@ type app struct {
 	captureDenied bool
 	captureGuide  *capturePermissionGuide
 	pins          []*pin
+	pinSpace      pinWorkspace
 	tray          *mygo.Tray
 	// prefs are the settings in effect, and settings the window showing
 	// them, nil while it is closed.
@@ -234,12 +235,14 @@ func run() error {
 	if !mygo.App.RequestSingleInstanceLock() {
 		return nil
 	}
-	a := &app{prefs: loadPrefs()}
+	a := &app{prefs: loadPrefs(), pinSpace: newPinWorkspace()}
 	mygo.App.SetActivationPolicy(mygo.ActivationPolicyAccessory)
 	// The app lives in the menu bar: closing the last window, as a capture
 	// does, leaves it running with its tray icon.
 	mygo.App.OnWindowAllClosed(func() {})
 	mygo.App.OnActivate(a.reopen)
+	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) { a.quitPinWorkspace() })
+	mygo.App.OnQuitCanceled(a.resumePinWorkspace)
 	mygo.App.OnWillQuit(func(*mygo.QuitEvent) {
 		a.cancelDelay()
 		if a.sess != nil {
@@ -254,6 +257,9 @@ func run() error {
 			loadJSON(filepath.Join(dir, "annot-colors.json"), &a.annotColors)
 			loadJSON(filepath.Join(dir, colorHistoryFile), &a.colorsPicked)
 			a.colorsPicked = a.colorsPicked[:min(len(a.colorsPicked), colorHistoryLimit)]
+			a.loadPinWorkspace(dir)
+		} else {
+			a.loadPinWorkspace("")
 		}
 		a.setupMenu()
 		a.setupTray()
@@ -290,6 +296,7 @@ func (a *app) setupMenu() {
 				{Label: "截图", Accelerator: a.prefs.CaptureShortcut, Click: a.onCapture},
 				a.repeatItem(), a.delayItem(),
 				{Label: "粘贴为贴图", Accelerator: a.prefs.PinShortcut, Click: a.onPastePin},
+				a.pinDeskItem(),
 				{Label: "截图历史…", Accelerator: "CmdOrCtrl+Shift+H", Click: a.onHistory},
 				a.workbenchItem(), a.colorDeskItem(), a.windowStyleItem(), a.desktopIconsItem(), a.ocrLanguageItem(),
 				{Label: "控件级识别", Type: mygo.MenuItemCheckbox, Checked: a.prefs.ControlPick, Click: a.onControlPick},
@@ -341,6 +348,7 @@ func (a *app) trayMenu() *mygo.Menu {
 		{Label: "截图", Accelerator: a.prefs.CaptureShortcut, Click: a.onCapture},
 		a.repeatItem(), a.delayItem(),
 		{Label: "粘贴为贴图", Accelerator: a.prefs.PinShortcut, Click: a.onPastePin},
+		a.pinDeskItem(),
 		{Label: "截图历史…", Click: a.onHistory},
 		a.workbenchItem(), a.colorDeskItem(), a.windowStyleItem(), a.desktopIconsItem(), a.ocrLanguageItem(),
 		mygo.Separator(),
@@ -454,17 +462,22 @@ func (a *app) freezeIntent(intent captureIntent) {
 		a.colorDesk.win.Hide()
 		hidden = append(hidden, a.colorDesk.win)
 	}
+	if desk := a.pinSpace.desk; desk != nil && desk.win != nil && desk.win.IsVisible() {
+		desk.win.Hide()
+		hidden = append(hidden, desk.win)
+	}
+	hidPins := false
 	for _, pinned := range a.pins {
 		if pinned.win != nil && pinned.win.IsVisible() {
 			if id := screen.WindowID(pinned.win.NativeHandle()); id != 0 {
 				options.ExcludeWindows = append(options.ExcludeWindows, id)
 			}
 			pinned.win.Hide()
-			hidden = append(hidden, pinned.win)
+			hidPins = true
 		}
 	}
 	go func() {
-		if len(hidden) > 0 {
+		if len(hidden) > 0 || hidPins {
 			time.Sleep(80 * time.Millisecond)
 		}
 		shots, err := captureScreens(options)
@@ -555,7 +568,13 @@ func (a *app) newEditor() editor {
 func (a *app) forgetPin(p *pin) {
 	for i, q := range a.pins {
 		if q == p {
-			a.pins = append(a.pins[:i], a.pins[i+1:]...)
+			copy(a.pins[i:], a.pins[i+1:])
+			a.pins[len(a.pins)-1] = nil
+			a.pins = a.pins[:len(a.pins)-1]
+			if desk := a.pinSpace.desk; desk != nil {
+				desk.chosen.Remove(p.id)
+			}
+			a.pinsChanged()
 			return
 		}
 	}

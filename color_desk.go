@@ -143,9 +143,7 @@ func (d *colorDesk) pin() {
 	go func() {
 		img := renderPinText(value, float32(scale))
 		mygo.RunOnMain(func() {
-			if pinned := app.pinImage(img, image.Pt(at.X, at.Y), scale); pinned != nil {
-				pinned.text = value
-			}
+			app.pinImage(img, image.Pt(at.X, at.Y), scale, nil, value)
 		})
 	}()
 }

@@ -104,8 +104,7 @@ func (q *quickAccess) edit() {
 		return
 	}
 	at := mygo.Screen.CursorScreenPoint()
-	if pinned := q.app.pinImage(q.img, image.Pt(at.X, at.Y), float64(q.project.scale)); pinned != nil {
-		pinned.project = q.project
+	if pinned := q.app.pinImage(q.img, image.Pt(at.X, at.Y), float64(q.project.scale), q.project, ""); pinned != nil {
 		pinned.beginAnnotations()
 		q.win.Close()
 	}

@@ -359,11 +359,13 @@ func (h *historyWindow) openPinned(edit bool) {
 	e, _ := h.current()
 	at := mygo.Screen.CursorScreenPoint()
 	open := func(img *image.RGBA, project *captureProject) {
-		if pinned := h.app.pinImage(img, image.Pt(at.X, at.Y), e.Scale); pinned != nil {
-			pinned.project = project
-			if edit {
-				pinned.beginAnnotations()
-			}
+		pinned := h.app.pinImage(img, image.Pt(at.X, at.Y), e.Scale, project, "")
+		if pinned == nil {
+			h.err, h.status = "无法新建贴图，请查看贴图工作区。", ""
+			return
+		}
+		if edit {
+			pinned.beginAnnotations()
 		}
 		h.err, h.status = "", "已贴到桌面"
 	}

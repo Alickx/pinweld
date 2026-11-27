@@ -206,9 +206,7 @@ func (s *session) pinAndClose() {
 		}
 		mygo.RunOnMain(func() {
 			a.finishOutput(job, img, project, "贴图", out)
-			if pinned := a.pinImage(img, at, scale); pinned != nil {
-				pinned.project = project
-			}
+			a.pinImage(img, at, scale, project, "")
 		})
 	}()
 }

@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/draw"
 	"image/png"
+	"io"
 	"math"
 	"slices"
 
@@ -188,21 +189,28 @@ func encodeProjectPixels(img *image.RGBA) ([]byte, error) {
 }
 
 func decodeProjectPixels(data []byte, limit int) (*image.RGBA, error) {
-	config, err := png.DecodeConfig(bytes.NewReader(data))
+	return readProjectPixels(bytes.NewReader(data), limit)
+}
+
+func readProjectPixels(input io.ReadSeeker, limit int) (*image.RGBA, error) {
+	config, err := png.DecodeConfig(input)
 	if err != nil {
 		return nil, err
 	}
-	if int64(config.Width)*int64(config.Height) > int64(limit) {
-		return nil, errors.New("截图工程超过像素上限")
+	if config.Width <= 0 || config.Height <= 0 || config.Width > limit/config.Height {
+		return nil, errors.New("图片超过像素上限")
 	}
-	source, err := png.Decode(bytes.NewReader(data))
+	if _, err := input.Seek(0, io.SeekStart); err != nil {
+		return nil, err
+	}
+	source, err := png.Decode(input)
 	if err != nil {
 		return nil, err
 	}
 	if pixels, ok := source.(*image.NRGBA); ok {
 		for index := 0; index+3 < len(pixels.Pix); index += 4 {
 			if max(pixels.Pix[index], pixels.Pix[index+1], pixels.Pix[index+2]) > pixels.Pix[index+3] {
-				return nil, errors.New("截图工程包含无效的透明像素")
+				return nil, errors.New("图片包含无效的透明像素")
 			}
 		}
 		return &image.RGBA{Pix: pixels.Pix, Stride: pixels.Stride, Rect: pixels.Rect}, nil

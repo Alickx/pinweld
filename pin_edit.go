@@ -111,6 +111,11 @@ func (p *pin) edit(operation pinOperation, crop image.Rectangle) {
 			if resized {
 				p.resize()
 			}
+			if operation != pinGray && operation != pinInvert {
+				p.updateAsset()
+			} else {
+				p.app.pinsChanged()
+			}
 		})
 	}()
 }
@@ -135,15 +140,17 @@ func (p *pin) nudge(key ui.Key, big bool) {
 		bounds.Y += step
 	}
 	p.win.SetBounds(bounds)
+	p.app.pinsChanged()
 }
 
 func (p *pin) setPassthrough(on bool) {
-	if p.win == nil {
+	if p.win == nil || p.passthrough == on {
 		return
 	}
 	p.passthrough = on
 	p.win.SetIgnoreMouseEvents(on)
 	p.win.Invalidate()
+	p.app.pinsChanged()
 }
 
 func (a *app) unlockPinsItem() *mygo.MenuItem {
@@ -268,11 +275,8 @@ func (a *app) pasteAsPin() {
 			img = renderPinText(text, float32(scale))
 		}
 		mygo.RunOnMain(func() {
-			if pinned := a.pinImage(img, image.Pt(at.X, at.Y), scale); pinned != nil {
-				pinned.text = text
-				if !pinned.waitingToShow && a.sess == nil {
-					pinned.win.Focus()
-				}
+			if pinned := a.pinImage(img, image.Pt(at.X, at.Y), scale, nil, text); pinned != nil && !a.capturing && a.sess == nil {
+				pinned.win.Focus()
 			}
 		})
 	}()

@@ -182,10 +182,7 @@ func (s *session) captureIsolated(window screen.Window) {
 func (a *app) captureFinished() {
 	a.capturing = false
 	for _, pinned := range a.pins {
-		if pinned.waitingToShow && pinned.win != nil {
-			pinned.waitingToShow = false
-			pinned.win.ShowInactive()
-		}
+		pinned.syncVisibility()
 	}
 }
 
