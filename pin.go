@@ -41,11 +41,27 @@ type pin struct {
 // with the picture's scale: one point of the screen is one pixel of img
 // divided by scale.
 func (a *app) pinImage(img *image.RGBA, at image.Point, scale float64, project *captureProject, text string) *pin {
+	return a.pinImageAtZoom(img, at, scale, 1, project, text)
+}
+
+const minPinZoom = 0.025
+
+func (a *app) pinLongImage(img *image.RGBA, at image.Point, project *captureProject) *pin {
+	display := mygo.Screen.DisplayNearestPoint(mygo.Point{X: at.X, Y: at.Y})
+	scale, area := max(display.ScaleFactor, 1), display.WorkArea
+	size := img.Bounds().Size()
+	zoom := max(minPinZoom, min(1, float64(max(area.Width-36, 1))*scale/float64(size.X), float64(max(area.Height-36, 1))*scale/float64(size.Y)))
+	at.X = max(area.X, min(at.X, area.X+area.Width-int(math.Round(float64(size.X)*zoom/scale))))
+	at.Y = max(area.Y, min(at.Y, area.Y+area.Height-int(math.Round(float64(size.Y)*zoom/scale))))
+	return a.pinImageAtZoom(img, at, scale, float32(zoom), project, "")
+}
+
+func (a *app) pinImageAtZoom(img *image.RGBA, at image.Point, scale float64, zoom float32, project *captureProject, text string) *pin {
 	if img == nil || img.Bounds().Empty() || !a.canAddPin(img) {
 		return nil
 	}
 	record := pinRecord{ID: rand.Text(), Asset: rand.Text(), Group: a.pinSpace.active, X: at.X, Y: at.Y,
-		Zoom: 1, Opacity: 1, OnTop: true, Text: text}
+		Zoom: zoom, Opacity: 1, OnTop: true, Text: text}
 	p := a.newPin(record, img, img, project)
 	p.openWindow(scale, false)
 	if !a.capturing {
@@ -247,7 +263,7 @@ func (p *pin) setOpacity(v float64) {
 
 // setZoom shows the picture at another zoom, keeping its top-left corner.
 func (p *pin) setZoom(z float32) {
-	z = min(max(z, 0.1), 8)
+	z = min(max(z, minPinZoom), 8)
 	if math.Abs(float64(z-p.zoom)) < 0.001 {
 		return
 	}
@@ -290,6 +306,9 @@ func (p *pin) menu(m *ui.Menu) {
 	}
 	if m.Item("识别文字与条码").Shortcut(ui.Cmd, ui.KeyR).Chosen() {
 		p.recognize()
+	}
+	if m.Item("图片内容理解…").Chosen() {
+		p.app.openUnderstanding(p.img, nil)
 	}
 	if m.Item("在图片工作台打开…").Chosen() {
 		p.app.openWorkbench(p.img)

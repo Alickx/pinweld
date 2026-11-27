@@ -38,6 +38,7 @@ const (
 	iconPolyline
 	iconBlur
 	iconDimensions
+	iconScroll
 	iconCount
 )
 
@@ -48,6 +49,7 @@ var iconData = [iconCount]string{
 	iconPolyline:   "M3 19L9 5L15 17L21 8",
 	iconBlur:       "M12 3C9 7 5 11 5 15a7 7 0 0 0 14 0c0-4-4-8-7-12z M8 15h8 M10 18h4",
 	iconDimensions: "M4 4h16v16H4z M8 4v4 M12 4v3 M16 4v4 M4 12h4 M4 16h3",
+	iconScroll:     "M4 4h16v16H4z M12 7v10 M9 10l3-3 3 3 M9 14l3 3 3-3",
 	iconSelect:     "M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z",                                                                                                                                                                                              // lucide/mouse-pointer-2
 	iconRect:       "M 5 3 h 14 a 2 2 0 0 1 2 2 v 14 a 2 2 0 0 1 -2 2 h -14 a 2 2 0 0 1 -2 -2 v -14 a 2 2 0 0 1 2 -2 Z",                                                                                                                                                                                                                                 // lucide/square
 	iconEllipse:    "M 2 12 a 10 10 0 1 0 20 0 a 10 10 0 1 0 -20 0 Z",                                                                                                                                                                                                                                                                                   // lucide/circle

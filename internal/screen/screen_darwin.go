@@ -208,6 +208,26 @@ func CaptureAll(options Options) ([]Shot, error) {
 	return captureDisplays(ds, options)
 }
 
+func CaptureDisplay(id uint32, options Options) (Shot, error) {
+	displays, err := Displays()
+	if err != nil {
+		return Shot{}, err
+	}
+	for _, display := range displays {
+		if display.ID == id {
+			if !Authorized() {
+				return Shot{}, ErrDenied
+			}
+			shots, err := captureSCK([]Display{display}, options)
+			if err != nil {
+				return Shot{}, err
+			}
+			return shots[0], nil
+		}
+	}
+	return Shot{}, fmt.Errorf("所选显示器已断开")
+}
+
 func captureDisplays(ds []Display, options Options) ([]Shot, error) {
 	if !Authorized() {
 		return nil, ErrDenied

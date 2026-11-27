@@ -112,7 +112,6 @@ func encodePNG(img *image.RGBA) ([]byte, error) {
 func (o *overlay) copyAndClose() { o.sess.copyAndClose() }
 func (o *overlay) saveAndClose() { o.sess.saveAndClose(false) }
 func (o *overlay) pinAndClose()  { o.sess.pinAndClose() }
-func (o *overlay) recognize()    { o.sess.recognize() }
 
 // copyAndClose puts the selection on the clipboard and closes the capture at
 // once: the render and the encode run behind the window, which is what used

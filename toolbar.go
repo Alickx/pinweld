@@ -33,6 +33,7 @@ const (
 	actApplyProject
 	actQuickAccess
 	actRoundedCapture
+	actScroll
 )
 
 // tbItem is a button of the toolbar.
@@ -70,7 +71,9 @@ func (it tbItem) tooltip() string {
 	case actPin:
 		return "贴图　⌘T"
 	case actRecognize:
-		return "识别文字　⌘R"
+		return "图片内容理解　⇧⌘R"
+	case actScroll:
+		return "滚动长截图　⌘L"
 	case actClose:
 		return "取消　Esc"
 	case actDimensions:
@@ -133,6 +136,8 @@ func actionIcon(a tbAction) icon {
 		return iconPin
 	case actRecognize:
 		return iconRecognize
+	case actScroll:
+		return iconScroll
 	case actClose:
 		return iconClose
 	case actSnap:
@@ -267,7 +272,7 @@ func (o *overlay) layoutToolbar() toolbarLayout {
 		rows.group(toolbarAction(actUndo, o.annots.canUndo()), toolbarAction(actRedo, o.annots.canRedo()), snap, toolbarAction(actDimensions, true))
 		round := toolbarAction(actRoundedCapture, true)
 		round.active = o.sess.rounded
-		rows.group(toolbarAction(actRecognize, true), toolbarAction(actPin, true), toolbarAction(actSave, true), toolbarAction(actQuickSave, true), toolbarAction(actQuickAccess, true), round, toolbarAction(actCopy, true))
+		rows.group(toolbarAction(actScroll, true), toolbarAction(actRecognize, true), toolbarAction(actPin, true), toolbarAction(actSave, true), toolbarAction(actQuickSave, true), toolbarAction(actQuickAccess, true), round, toolbarAction(actCopy, true))
 	}
 	rows.group(toolbarAction(actClose, true))
 	mainHeight := rows.y + tbButton + tbPad
@@ -461,7 +466,7 @@ func (o *overlay) paintToolbar(p *ui.Painter, r ui.Rect) {
 				ink = ui.RGB(255, 179, 187)
 			}
 			paintToolbarIcon(p, rr, iconClose, ink)
-		case actUndo, actRedo, actSave, actQuickSave, actDimensions, actPin, actRecognize, actSnap, actQuickAccess, actApplyProject, actRoundedCapture:
+		case actUndo, actRedo, actSave, actQuickSave, actDimensions, actPin, actRecognize, actScroll, actSnap, actQuickAccess, actApplyProject, actRoundedCapture:
 			paintToolbarIcon(p, rr, actionIcon(it.action), ink)
 		case actCorner:
 			glyph := iconSharp
@@ -566,7 +571,9 @@ func (o *overlay) act(it tbItem) {
 	case actPin:
 		o.pinAndClose()
 	case actRecognize:
-		o.recognize()
+		o.sess.understand()
+	case actScroll:
+		o.sess.beginScroll()
 	case actClose:
 		if o.sess.project != nil {
 			o.sess.close()

@@ -53,6 +53,8 @@ type app struct {
 	hideIcons      bool
 	windowStyle    windowStyle
 	ocrLanguage    string
+	scroll         *scrollCapture
+	understanding  *understandingWindow
 }
 
 // session is one capture: a window on every display, showing it frozen,
@@ -83,6 +85,7 @@ type session struct {
 	fullDisplay   bool
 	ocrSequence   uint64
 	pickColor     bool
+	scrollIntent  bool
 }
 
 // activate makes o the overlay that takes the pointer and the keys, unless
@@ -294,6 +297,7 @@ func (a *app) setupMenu() {
 			Label: "文件",
 			Submenu: []*mygo.MenuItem{
 				{Label: "截图", Accelerator: a.prefs.CaptureShortcut, Click: a.onCapture},
+				a.scrollItem(), a.understandingItem(),
 				a.repeatItem(), a.delayItem(),
 				{Label: "粘贴为贴图", Accelerator: a.prefs.PinShortcut, Click: a.onPastePin},
 				a.pinDeskItem(),
@@ -346,6 +350,7 @@ func (a *app) setupTray() {
 func (a *app) trayMenu() *mygo.Menu {
 	return mygo.NewMenu([]*mygo.MenuItem{
 		{Label: "截图", Accelerator: a.prefs.CaptureShortcut, Click: a.onCapture},
+		a.scrollItem(), a.understandingItem(),
 		a.repeatItem(), a.delayItem(),
 		{Label: "粘贴为贴图", Accelerator: a.prefs.PinShortcut, Click: a.onPastePin},
 		a.pinDeskItem(),
@@ -436,6 +441,10 @@ func (a *app) capture() {
 		a.sess.close()
 		return
 	}
+	if a.scroll != nil {
+		a.scroll.win.Focus()
+		return
+	}
 	a.freeze(box{})
 }
 
@@ -444,7 +453,7 @@ func (a *app) freeze(region box) {
 }
 
 func (a *app) freezeIntent(intent captureIntent) {
-	if a.capturing || a.sess != nil {
+	if a.capturing || a.sess != nil || a.scroll != nil {
 		return
 	}
 	if a.captureDenied {
@@ -520,6 +529,7 @@ func (a *app) showCaptureIntent(shots []screen.Shot, wins []screen.Window, err, 
 		return
 	}
 	s := &session{app: a, frontPID: screen.FrontmostPID(), region: intent.constraint, rounded: intent.rounded, windowOnly: intent.window, pickColor: intent.colorPicker}
+	s.scrollIntent = intent.scroll
 	s.editor = a.newEditor()
 	s.axOK = a.prefs.ControlPick && ax.Authorized()
 	if winsErr == nil {
@@ -547,6 +557,10 @@ func (a *app) showCaptureIntent(shots []screen.Shot, wins []screen.Window, err, 
 	}
 	for _, o := range s.overlays {
 		o.open()
+	}
+	if intent.scroll {
+		s.flash("框选滚动区域，然后按回车开始长截图")
+		s.refresh(nil)
 	}
 }
 

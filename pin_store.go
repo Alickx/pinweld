@@ -85,7 +85,7 @@ func (index pinIndex) validate() error {
 	for _, entry := range index.Pins {
 		if !validPinID(entry.ID) || !validPinID(entry.Asset) || ids[entry.ID] || assets[entry.Asset] ||
 			!slices.Contains(index.Groups, entry.Group) || entry.X < -100000 || entry.X > 100000 ||
-			entry.Y < -100000 || entry.Y > 100000 || math.IsNaN(float64(entry.Zoom)) || entry.Zoom < 0.1 ||
+			entry.Y < -100000 || entry.Y > 100000 || math.IsNaN(float64(entry.Zoom)) || entry.Zoom < minPinZoom ||
 			entry.Zoom > 8 || math.IsNaN(entry.Opacity) || entry.Opacity < 0.2 || entry.Opacity > 1 || len(entry.Text) > pinTextSaveLimit {
 			return errors.New("贴图记录无效")
 		}

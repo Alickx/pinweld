@@ -9,6 +9,7 @@ package ocr
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"image"
 	"image/png"
@@ -32,6 +33,7 @@ type Code struct {
 
 type Result struct {
 	Text    string
+	Table   [][]string
 	Codes   []Code
 	Regions []Region
 }
@@ -59,14 +61,91 @@ func (r Result) PlainText() string {
 }
 
 func Analyze(img image.Image, language string, codes bool) (Result, error) {
+	return AnalyzeContext(context.Background(), img, language, codes)
+}
+
+func AnalyzeContext(ctx context.Context, img image.Image, language string, codes bool) (Result, error) {
 	if img == nil || img.Bounds().Empty() {
 		return Result{}, nil
 	}
+	if err := ctx.Err(); err != nil {
+		return Result{}, err
+	}
+	return analyzeTiles(ctx, img, language, codes, analyzeOne)
+}
+
+func analyzeOne(img image.Image, language string, codes bool) (Result, error) {
 	var buf bytes.Buffer
 	if err := png.Encode(&buf, img); err != nil {
 		return Result{}, err
 	}
 	return recognizePNG(buf.Bytes(), language, codes)
+}
+
+type imageTile struct {
+	image.Image
+	bounds image.Rectangle
+}
+
+func (tile imageTile) Bounds() image.Rectangle { return tile.bounds }
+
+func analyzeTiles(ctx context.Context, img image.Image, language string, codes bool, read func(image.Image, string, bool) (Result, error)) (Result, error) {
+	const span, margin = 2600, 160
+	bounds := img.Bounds()
+	size := bounds.Size()
+	if max(size.X, size.Y) <= span+2*margin {
+		return read(img, language, codes)
+	}
+	var result Result
+	seen := map[Code]bool{}
+	step := image.Pt(span, span)
+	if size.X <= span+2*margin {
+		step.X = size.X
+	}
+	if size.Y <= span+2*margin {
+		step.Y = size.Y
+	}
+	for tileY := bounds.Min.Y; tileY < bounds.Max.Y; tileY += step.Y {
+		for tileX := bounds.Min.X; tileX < bounds.Max.X; tileX += step.X {
+			if err := ctx.Err(); err != nil {
+				return Result{}, err
+			}
+			owned := image.Rect(tileX, tileY, tileX+step.X, tileY+step.Y).Intersect(bounds)
+			rect := owned.Inset(-margin).Intersect(bounds)
+			var tile image.Image = imageTile{Image: img, bounds: rect}
+			if sub, ok := img.(interface {
+				SubImage(image.Rectangle) image.Image
+			}); ok {
+				tile = sub.SubImage(rect)
+			}
+			part, err := read(tile, language, codes)
+			if err != nil {
+				return Result{}, err
+			}
+			for _, region := range part.Regions {
+				left := float32(rect.Min.X) + region.X*float32(rect.Dx())
+				top := float32(rect.Min.Y) + region.Y*float32(rect.Dy())
+				width, height := region.Width*float32(rect.Dx()), region.Height*float32(rect.Dy())
+				center := image.Pt(int(left+width/2), int(top+height/2))
+				if center.In(owned) {
+					result.Regions = append(result.Regions, Region{Text: region.Text, X: (left - float32(bounds.Min.X)) / float32(size.X),
+						Y: (top - float32(bounds.Min.Y)) / float32(size.Y), Width: width / float32(size.X), Height: height / float32(size.Y)})
+				}
+			}
+			for _, code := range part.Codes {
+				if !seen[code] {
+					seen[code] = true
+					result.Codes = append(result.Codes, code)
+				}
+			}
+		}
+	}
+	lines := make([]line, 0, len(result.Regions))
+	for _, region := range result.Regions {
+		lines = append(lines, line{text: region.Text, x: float64(region.X), y: 1 - float64(region.Y+region.Height), w: float64(region.Width), h: float64(region.Height)})
+	}
+	result.Text, result.Table = arrangeLines(lines)
+	return result, nil
 }
 
 // line is a line of text the system read, and where it is.
@@ -88,13 +167,23 @@ type column struct{ x0, x1 float64 }
 // tab-separated cells, and anything else one line at a time, from the top
 // down and left to right within a line.
 func joinLines(lines []line) string {
+	text, _ := arrangeLines(lines)
+	return text
+}
+
+func arrangeLines(lines []line) (string, [][]string) {
 	lines = withoutBlanks(lines)
 	if len(lines) == 0 {
-		return ""
+		return "", nil
 	}
 	rows := rowsOf(lines)
 	if cols, ok := columnsOf(rows); ok {
-		return tableText(rows, cols)
+		table := tableRows(rows, cols)
+		out := make([]string, 0, len(table))
+		for _, cells := range table {
+			out = append(out, strings.TrimRight(strings.Join(cells, "\t"), "\t"))
+		}
+		return strings.Join(out, "\n"), table
 	}
 	out := make([]string, 0, len(rows))
 	for _, row := range rows {
@@ -104,7 +193,7 @@ func joinLines(lines []line) string {
 		}
 		out = append(out, strings.Join(parts, " "))
 	}
-	return strings.Join(out, "\n")
+	return strings.Join(out, "\n"), nil
 }
 
 // withoutBlanks drops the lines that hold nothing, where they are.
@@ -221,8 +310,8 @@ func columnOf(cols []column, l line) int {
 
 // tableText puts each row in the cells of its columns, tab-separated, with
 // the cells a row leaves empty still in their place.
-func tableText(rows [][]line, cols []column) string {
-	out := make([]string, 0, len(rows))
+func tableRows(rows [][]line, cols []column) [][]string {
+	out := make([][]string, 0, len(rows))
 	for _, row := range rows {
 		cells := make([]string, len(cols))
 		var extra []string
@@ -237,20 +326,12 @@ func tableText(rows [][]line, cols []column) string {
 			}
 			cells[i] += strings.TrimSpace(l.text)
 		}
-		last := len(cells) - 1
-		for last >= 0 && cells[last] == "" {
-			last--
-		}
-		line := strings.Join(cells[:last+1], "\t")
 		if len(extra) > 0 {
-			if line != "" {
-				line += "\t"
-			}
-			line += strings.Join(extra, " ")
+			cells = append(cells, strings.Join(extra, " "))
 		}
-		out = append(out, line)
+		out = append(out, cells)
 	}
-	return strings.Join(out, "\n")
+	return out
 }
 
 // medianCharWidth returns how wide a character of the lines is, in the

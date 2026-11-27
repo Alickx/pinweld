@@ -118,7 +118,7 @@ func recognizePNG(data []byte, language string, codes bool) (Result, error) {
 		result.Regions = append(result.Regions, Region{Text: strings.TrimSpace(line.text), X: float32(line.x),
 			Y: float32(1 - line.top()), Width: float32(line.w), Height: float32(line.h)})
 	}
-	result.Text = joinLines(lines)
+	result.Text, result.Table = arrangeLines(lines)
 	if barcode != 0 {
 		seen := make(map[Code]bool)
 		for _, observation := range bridge.Items(bridge.Send(barcode, bridge.Sel("results"))) {

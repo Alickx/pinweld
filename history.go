@@ -314,6 +314,7 @@ func (h *historyWindow) view(c *ui.Context) {
 					ui.Button(c.Key("history-favorite"), favorite).Disabled(!selected || h.busy || h.loading).OnClick(h.favorite)
 					ui.Button(c.Key("history-edit"), "再编辑").Disabled(!h.ready()).OnClick(h.edit)
 					ui.Button(c.Key("history-workbench"), "加入工作台").Disabled(!h.ready()).OnClick(func() { h.app.openWorkbench(h.img) })
+					ui.Button(c.Key("history-understand"), "内容理解").Disabled(!h.ready()).OnClick(func() { h.app.openUnderstanding(h.img, nil) })
 				})
 			})
 		})
@@ -359,7 +360,12 @@ func (h *historyWindow) openPinned(edit bool) {
 	e, _ := h.current()
 	at := mygo.Screen.CursorScreenPoint()
 	open := func(img *image.RGBA, project *captureProject) {
-		pinned := h.app.pinImage(img, image.Pt(at.X, at.Y), e.Scale, project, "")
+		var pinned *pin
+		if e.Action == "长截图" {
+			pinned = h.app.pinLongImage(img, image.Pt(at.X, at.Y), project)
+		} else {
+			pinned = h.app.pinImage(img, image.Pt(at.X, at.Y), e.Scale, project, "")
+		}
 		if pinned == nil {
 			h.err, h.status = "无法新建贴图，请查看贴图工作区。", ""
 			return
