@@ -12,7 +12,8 @@
   <a href="#核心功能全景">功能全景</a> ·
   <a href="#把图片焊在屏幕上">桌面焊图</a> ·
   <a href="#离线表格-ocr-与智能内容理解">离线表格 OCR</a> ·
-  <a href="#快速上手">快速上手</a>
+  <a href="#与知名截图软件的功能对比">功能对比</a> ·
+  <a href="#快速上手">下载与安装</a>
 </p>
 
 ---
@@ -33,6 +34,10 @@
 
 ### 1. 指哪截哪：窗口、控件与跨屏一次搞定
 
+<p align="center">
+  <img src="./assets/readme/card-capture.png" width="100%" alt="Pinweld 精准捕获展示卡：窗口与控件级拾取、多显示器无缝跨屏框选、8× 像素放大镜与双向滚动长截图拼接。">
+</p>
+
 - **秒级冻结屏幕**：全局快捷键 `⌘⇧A` 即刻冻结所有显示器画面，压过全屏应用与所有桌面 Space，不抢焦点、不打断当前窗口状态；截屏时自动临时避让已有贴图。
 - **窗口与控件级精准拾取**：悬停自动高亮窗口，进一步识别按钮、输入框、文本块与列表项；按 `⌥↑` / `⌥↓` 沿控件层级逐级放大或收窄选区，单击即选中。
 - **多屏无缝跨屏框选**：多台显示器共享同一套选区坐标，直接从副屏拖到主屏，导出时按显示器物理位置自动拼接；即使混用 Retina 与普通屏幕，也自动对齐清晰输出。
@@ -46,6 +51,10 @@
 ---
 
 ### 2. 顺手的矢量标注、隐私保护与独立工具箱
+
+<p align="center">
+  <img src="./assets/readme/card-annotate.png" width="100%" alt="Pinweld 矢量标注与隐私保护展示卡：GPU 矢量箭头与磁吸对齐、本机一键人脸/手机号/二维码隐私打码、智能擦除以及取色器等内置配套工具。">
+</p>
 
 - **所见即所得的矢量标注**：同一套 GPU 绘制管线同时负责预览与 Retina 导出。覆盖矩形（支持直角/圆角）、椭圆、箭头、直线、折线、画笔、荧光记号笔、序号徽章、文字（支持换行与输入法）、局部 2× 放大镜、矢量贴纸与自定义文字水印。
 - **自由编辑与磁吸对齐**：选中任意标注即可拖把手微调、15° 步进旋转、`⌥` 拖动复制、修改颜色/线宽/不透明度，并自带洋红色边缘与中心磁吸参考线。
@@ -113,12 +122,80 @@
 
 ---
 
+<a id="与知名截图软件的功能对比"></a>
+### 与知名截图软件的功能对比
+
+相比常见截图与贴图软件，Pinweld 的核心差异在于：**完全开源免费（MIT）+ 原生 GPU 轻量架构 + 深度桌面焊图工作区 + 双引擎全离线表格/公式还原 + 本机一键不可逆隐私打码**。
+
+| 能力维度 | **Pinweld** | Snipaste | PixPin | CleanShot X | Shottr | Flameshot |
+| --- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **开源 & 授权** | **MIT 开源免费** | 闭源（基础免费 / PRO 付费） | 闭源（基础免费 / 会员） | 闭源付费（$29+） | 闭源（基础免费 / 付费） | GPLv3 开源免费 |
+| **窗口与控件级拾取** | **支持（`⌥↑`/`⌥↓` 层级微调）** | 支持 | 支持 | 仅窗口 | 仅窗口 | 基础区域/全屏 |
+| **跨多显示器一次框选** | **支持（Retina 混屏自动对齐）** | 支持 | 支持 | 支持 | 有限 | 支持 |
+| **双向滚动长截图** | **纵向 + 横向（去重固定顶/底栏）** | 仅 PRO 版 | 支持 | 仅纵向 | 仅纵向 | 不支持 |
+| **悬浮贴图 & 鼠标穿透** | **支持（缩放/透明/穿透/原地标注裁剪）** | 支持 | 支持 | 仅悬浮置顶 | 仅悬浮置顶 | 仅基础置顶 |
+| **多分组贴图工作区 & 重启恢复** | **32 分组 · 100 贴图 · 阅后即焚** | 支持贴图组 | 支持 | 不支持 | 不支持 | 不支持 |
+| **离线文字 OCR & 贴图取字** | **全本机离线（Vision + ONNX）** | 仅 PRO 版 | 支持（基础免费） | 支持（macOS Vision） | 支持（macOS Vision） | 需外部插件 |
+| **离线表格还原（合并单元格 / `.xlsx`）** | **内置双引擎直出 TSV/HTML/MD/`.xlsx`** | 不支持 | 需会员 | 不支持 | 不支持 | 不支持 |
+| **公式转 LaTeX & 正文 `.docx`** | **全本机离线直出** | 不支持 | 公式需会员 | 不支持 | 不支持 | 不支持 |
+| **本机一键隐私打码（人脸/手机/卡号/二维码）** | **支持（不留可撤销原图）** | 仅手动马赛克 | 仅手动马赛克 | 仅手动模糊 | 仅手动模糊/擦除 | 仅手动模糊 |
+| **智能内容擦除（Inpainting）** | **本机 Vision 修复** | 不支持 | 不支持 | 不支持 | 支持（Erase） | 不支持 |
+| **内置白板 / 拼图工作台 / 独立取色器** | **三合一内置** | 仅取色 | 仅取色 | 仅背景美化 | 仅取色 | 不支持 |
+| **录屏 / GIF 录制** | 暂不支持（专注静态画面与图文） | 不支持 | 支持 | 支持 | 不支持 | 不支持 |
+| **云端图床 & 团队分享链接** | 刻意不做（100% 本地隐私优先） | 不支持 | 不支持 | 支持（付费云） | 不支持 | 仅 Imgur |
+| **系统支持现状** | **macOS 完整原生** · Win/Linux 预览包 | Win / macOS / Linux | Win / macOS | 仅 macOS | 仅 macOS | Linux / Win / macOS |
+
+> 以上对比基于各软件常见公开版本整理，如有版本更新差异欢迎通过 Issue 指正。
+
+---
+
 <a id="快速上手"></a>
 <p align="center">
   <img src="./assets/readme/section-quickstart.svg" width="100%" alt="04 快速上手与高频快捷键">
 </p>
 
-### 运行与构建
+### 下载与安装（Release 包系统适配说明）
+
+前往 [GitHub Releases](../../releases) 下载对应系统与芯片架构的安装包（每次发布均附带 `SHA256SUMS.txt` 校验文件）：
+
+| 系统平台 | Release 文件名 | 适配环境与芯片 | 安装与运行方式 | 支持状态 |
+| --- | --- | --- | --- | --- |
+| **macOS（Apple Silicon）** | `pinweld-<ver>-macos-arm64.dmg` | macOS 14+ · M1 / M2 / M3 / M4 系列芯片（**推荐**） | 打开 `.dmg` 将 `Pinweld.app` 拖入 `/Applications` | 完整原生支持 |
+| **macOS（Intel）** | `pinweld-<ver>-macos-x64.dmg` | macOS 14+ · Intel x86_64 芯片 Mac | 打开 `.dmg` 将 `Pinweld.app` 拖入 `/Applications` | 完整原生支持 |
+| **macOS（通用版）** | `pinweld-<ver>-macos-universal.dmg` | macOS 14+ · Apple Silicon 与 Intel 双架构通用（不确定芯片选此包） | 打开 `.dmg` 将 `Pinweld.app` 拖入 `/Applications` | 完整原生支持 |
+| **Windows（64 位 x64）** | `pinweld-<ver>-windows-amd64-setup.exe` | Windows 10 / 11 · Intel / AMD 64 位（安装向导，推荐） | 双击安装，自动创建开始菜单快捷方式 | 预览版 |
+| **Windows（64 位便携版）** | `pinweld-<ver>-windows-amd64-portable.zip` | Windows 10 / 11 · Intel / AMD 64 位（免安装绿色版） | 解压后直接运行 `Pinweld.exe` | 预览版 |
+| **Windows（ARM64）** | `pinweld-<ver>-windows-arm64-setup.exe` / `-portable.zip` | Windows 11 on ARM（骁龙 / ARM64 设备） | 安装向导或解压运行 `Pinweld.exe` | 预览版 |
+| **Linux（Debian / Ubuntu）** | `pinweld_<ver>_amd64.deb` / `_arm64.deb` | Debian、Ubuntu、Linux Mint、Pop!_OS 等（x86_64 / ARM64） | `sudo apt install ./pinweld_<ver>_amd64.deb` | 预览版 |
+| **Linux（Fedora / RHEL / openSUSE）** | `pinweld-<ver>-1.x86_64.rpm` / `.aarch64.rpm` | Fedora、RHEL、Rocky、AlmaLinux、openSUSE 等 | `sudo dnf install ./pinweld-<ver>-1.x86_64.rpm` | 预览版 |
+| **Linux（通用归档）** | `pinweld-<ver>-linux-amd64.tar.gz` / `-arm64.tar.gz` | 其他任意 Linux 发行版（含 `install.sh` 安装到 `~/.local`） | 解压后运行 `./install.sh` 或直接运行 `pinweld` | 预览版 |
+
+> **平台能力说明**：
+> - **macOS** 为主力完整支持平台，提供原生 ScreenCaptureKit 捕获、辅助功能控件拾取、Vision + ONNX 双引擎离线表格 OCR、桌面贴图与离线翻译（文档排版与系统离线翻译需 macOS 26+）。
+> - **Windows / Linux** 当前提供跨平台构建预览包：白板、图片工作台、标注编辑与导出（Windows 另含系统 OCR）可用，但**原生系统抓屏与全局控件拾取后端尚未适配**（规划中）。
+
+#### macOS 首次打开与权限指引
+
+> **关于未签名提示**：本项目为免费开源分发，未使用 Apple 付费开发者证书签名与公证。首次打开若提示 **「已损坏，无法打开」** 或 **「无法验证开发者」**：
+>
+> - 在终端执行一次清除隔离属性命令后重新打开：
+>   ```bash
+>   xattr -cr /Applications/Pinweld.app
+>   ```
+> - 若系统仅提示「无法验证开发者」，也可以前往 **系统设置 → 隐私与安全性** 底部点击 **「仍要打开」**。
+
+首次触发截图时，Pinweld 会弹出清晰的权限引导，按提示在 **系统设置 → 隐私与安全性 → 屏幕与系统音频录制** 勾选授权即可开始使用；如需更精细的**控件级拾取**，可额外授予「辅助功能」权限。
+
+#### 发版方式（维护者）
+
+推送符合 `v*` 规范的 Git Tag 后，GitHub Actions（`.github/workflows/release.yml`）会自动并行构建 macOS、Windows、Linux 全平台安装包，生成 `SHA256SUMS.txt` 并发布到 GitHub Releases：
+
+```bash
+git tag v0.1.2
+git push origin v0.1.2
+```
+
+### 源码运行与构建
 
 > **系统要求**：macOS 14+（原生 ScreenCaptureKit 捕获，旧接口自动兼容；文档排版与系统离线翻译需 macOS 26+），本地源码构建需 Go 1.27+。
 
@@ -128,11 +205,12 @@ make run
 
 # 构建本地 macOS 应用（.app 与 .dmg）
 make build
+
+# 无本地代码签名证书时，使用 ad-hoc 签名打包
+make build SIGNING=-
 ```
 
-首次触发截图时，Pinweld 会弹出清晰的权限引导，按提示在 **系统设置 → 隐私与安全性 → 屏幕与系统音频录制** 勾选授权即可开始使用；如需更精细的**控件级拾取**，可额外授予「辅助功能」权限。
-
-> **关于签名身份**：`make build` 默认使用本机钥匙串中名为 `Pinweld` 的代码签名证书，这样重编后 macOS 仍认得同一应用、无需反复授权。首次构建前请在 **钥匙串访问 → 证书助理 → 创建证书** 中建一次：名称 `Pinweld`、自签名根证书、代码签名用途（或用 `openssl` 生成后 `security import`）。没有证书时可用 `make build SIGNING=-` 退回 ad hoc 签名，代价是每次重编都要重新授权。
+> **本地开发签名提示**：`make build` 默认使用本机钥匙串中名为 `Pinweld` 的自签名证书，这样重编后 macOS 仍认得同一应用、无需反复授权。如需此体验，可在 **钥匙串访问 → 证书助理 → 创建证书** 中建一次（名称 `Pinweld`、自签名根证书、代码签名用途）；使用 `make build SIGNING=-` 则无需配置证书，仅每次重编后需重新授权。
 
 ---
 
@@ -159,14 +237,9 @@ make build
 
 ---
 
-### 多格式输出与品牌图标
+### 多格式输出
 
 - **丰富导出格式**：支持 PNG、JPG、TIFF、BMP、GIF（静态帧）、单页居中的 A4 **PDF** 以及直接调用系统打印（`⌘P`），支持自定义文件名模板、自动保存与悬浮预览直接拖拽分享。
-- **专属应用图标**：以「四角取景夹扣 + 中心炽橙焊点铆钉」诠释 **Pinweld**「精准定格、稳稳焊住」的产品气质（源文件位于 [`assets/icon/pinweld-icon.svg`](./assets/icon/pinweld-icon.svg) 与 [`resources/icon.png`](./resources/icon.png)）。
-
-<p align="center">
-  <img src="./assets/icon/pinweld-icon.svg" width="116" alt="Pinweld 应用图标：深钢炭底圆角图标，四角金属取景夹扣与中心炽橙焊点铆钉。">
-</p>
 
 <p align="center">
   <sub>MIT License · Built with Go &amp; Native GPU UI · 100% Local-First</sub>

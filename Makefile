@@ -36,7 +36,7 @@ qa:
 # Drop the app's stale Screen Recording entry, then launch it once to grant
 # again. Use it after switching signing identities or copies of the app.
 permission-reset:
-	tccutil reset ScreenCapture dev.pinweld.app
+	tccutil reset ScreenCapture com.pinweld.app
 
 signing-identity:
 	security find-identity -p codesigning

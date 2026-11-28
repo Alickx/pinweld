@@ -1,6 +1,6 @@
 {
   "name": "Pinweld",
-  "identifier": "dev.pinweld.app",
+  "identifier": "com.pinweld.app",
   "version": "0.1.1",
   "main": "./cmd/pinweld",
   "out": "build",

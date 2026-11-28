@@ -1,0 +1,226 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build (e.g. v0.1.2)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  prepare:
+    name: Resolve Release Version
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+      prerelease: ${{ steps.meta.outputs.prerelease }}
+    steps:
+      - name: Resolve tag and semver
+        id: meta
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
+          VERSION="${TAG#v}"
+          if [[ "$VERSION" == *-* ]]; then
+            PRERELEASE="true"
+          else
+            PRERELEASE="false"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "prerelease=${PRERELEASE}" >> "$GITHUB_OUTPUT"
+
+  build-macos:
+    name: Build macOS (arm64, amd64, universal)
+    needs: prepare
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Sync version into mygo.json
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          python3 -c '
+          import json, os, pathlib
+          p = pathlib.Path("mygo.json")
+          d = json.loads(p.read_text(encoding="utf-8"))
+          d["version"] = os.environ["RELEASE_VERSION"]
+          p.write_text(json.dumps(d, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+          '
+
+      - name: Build macOS DMG packages (ad-hoc signed)
+        shell: bash
+        run: |
+          set -euo pipefail
+          go tool mygo build -o dist -sign - -platform darwin/arm64,darwin/amd64,darwin/universal
+
+      - name: Collect macOS release assets
+        shell: bash
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          cp "dist/darwin-arm64/pinweld-${VERSION}-arm64.dmg" "release-assets/pinweld-${VERSION}-macos-arm64.dmg"
+          cp "dist/darwin-amd64/pinweld-${VERSION}-amd64.dmg" "release-assets/pinweld-${VERSION}-macos-x64.dmg"
+          cp "dist/darwin-universal/pinweld-${VERSION}.dmg" "release-assets/pinweld-${VERSION}-macos-universal.dmg"
+          ls -lh release-assets
+
+      - name: Upload macOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: release-assets/*
+
+  build-linux:
+    name: Build Linux (amd64, arm64)
+    needs: prepare
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Sync version into mygo.json
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          python3 -c '
+          import json, os, pathlib
+          p = pathlib.Path("mygo.json")
+          d = json.loads(p.read_text(encoding="utf-8"))
+          d["version"] = os.environ["RELEASE_VERSION"]
+          p.write_text(json.dumps(d, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+          '
+
+      - name: Build Linux packages (.deb, .rpm, .tar.gz)
+        shell: bash
+        run: |
+          set -euo pipefail
+          go tool mygo build -o dist -platform linux/amd64,linux/arm64
+
+      - name: Collect Linux release assets
+        shell: bash
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          for arch in amd64 arm64; do
+            dir="dist/linux-${arch}"
+            cp "${dir}"/pinweld_*.deb release-assets/
+            cp "${dir}"/pinweld-*.rpm release-assets/
+            cp "${dir}/pinweld-${VERSION}-linux-${arch}.tar.gz" release-assets/
+          done
+          ls -lh release-assets
+
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-linux
+          path: release-assets/*
+
+  build-windows:
+    name: Build Windows (amd64, arm64)
+    needs: prepare
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Sync version into mygo.json
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          $json = Get-Content mygo.json -Raw | ConvertFrom-Json
+          $json.version = $env:RELEASE_VERSION
+          $json | ConvertTo-Json -Depth 10 | Set-Content -Path mygo.json -Encoding utf8NoBOM
+
+      - name: Build Windows NSIS installers and portable zips
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          go tool mygo build -o dist -platform windows/amd64,windows/arm64
+          New-Item -ItemType Directory -Force -Path release-assets | Out-Null
+
+          foreach ($arch in @("amd64", "arm64")) {
+            $dir = "dist/windows-$arch"
+            $setup = Join-Path $dir "pinweld-setup-$($env:VERSION)-$arch.exe"
+            if (Test-Path $setup) {
+              Copy-Item $setup "release-assets/pinweld-$($env:VERSION)-windows-$arch-setup.exe"
+            }
+
+            $stage = "stage/windows-$arch"
+            New-Item -ItemType Directory -Force -Path $stage | Out-Null
+            Copy-Item (Join-Path $dir "Pinweld.exe") $stage
+            Get-ChildItem $dir -File | Where-Object { $_.Name -ne "Pinweld.exe" -and $_.Name -notlike "pinweld-setup-*" } | ForEach-Object {
+              Copy-Item $_.FullName $stage
+            }
+            Compress-Archive -Path "$stage/*" -DestinationPath "release-assets/pinweld-$($env:VERSION)-windows-$arch-portable.zip" -Force
+          }
+
+          Get-ChildItem release-assets | Format-Table Name, Length
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: release-assets/*
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [prepare, build-macos, build-linux, build-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: all-assets
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd all-assets
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create or update GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.prepare.outputs.tag }}
+          name: Pinweld ${{ needs.prepare.outputs.tag }}
+          generate_release_notes: true
+          prerelease: ${{ needs.prepare.outputs.prerelease == 'true' }}
+          files: all-assets/*
