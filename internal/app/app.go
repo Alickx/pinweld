@@ -57,6 +57,7 @@ type app struct {
 	ocrLanguage    string
 	scroll         *scrollCapture
 	understanding  *understandingWindow
+	updater        *updateController
 }
 
 // session is one capture: a window on every display, showing it frozen,
@@ -259,6 +260,9 @@ func Run() error {
 	mygo.App.OnQuitCanceled(a.resumePinWorkspace)
 	mygo.App.OnWillQuit(func(*mygo.QuitEvent) {
 		a.cancelDelay()
+		if a.updater != nil {
+			a.updater.stop()
+		}
 		if a.sess != nil {
 			a.rememberColors(a.sess.colors)
 		}
@@ -275,10 +279,12 @@ func Run() error {
 		} else {
 			a.loadPinWorkspace("")
 		}
+		a.updater = newUpdateController(a)
 		a.setupMenu()
 		a.setupTray()
 		a.setupShortcuts()
 		a.syncOCREngine()
+		a.updater.start()
 		if a.tray == nil {
 			a.openSettings()
 		}
@@ -328,6 +334,7 @@ func (a *app) setupMenu() {
 				{Label: "关闭所有贴图", Click: a.onClosePins},
 				mygo.Separator(),
 				a.shortcutItem("show-settings", "设置…", a.onSettings),
+				a.checkUpdatesItem(),
 				mygo.Separator(),
 				{Role: mygo.RoleClose},
 			},
@@ -384,6 +391,7 @@ func (a *app) trayMenu() *mygo.Menu {
 		a.unlockPinsItem(),
 		&mygo.MenuItem{Label: "关闭所有贴图", Click: a.onClosePins},
 		a.shortcutItem("show-settings", "设置…", a.onSettings),
+		a.checkUpdatesItem(),
 		mygo.Separator(),
 		&mygo.MenuItem{Role: mygo.RoleQuit},
 	)
@@ -478,6 +486,37 @@ func (a *app) onPastePin(*mygo.MenuItem, *mygo.Window) { a.pasteAsPin() }
 
 // onSettings opens the window of the settings.
 func (a *app) onSettings(*mygo.MenuItem, *mygo.Window) { a.openSettings() }
+
+func (a *app) checkUpdatesItem() *mygo.MenuItem {
+	label := "检查更新…"
+	if a.updater != nil {
+		snap := a.updater.snapshot()
+		switch {
+		case snap.InstalledVersion != "":
+			label = fmt.Sprintf("重启以更新（%s）…", formatVersionTag(snap.InstalledVersion))
+		case snap.AvailableVersion != "":
+			label = fmt.Sprintf("有可用更新（%s）…", formatVersionTag(snap.AvailableVersion))
+		}
+	}
+	return &mygo.MenuItem{Label: label, Click: a.onCheckUpdates}
+}
+
+func (a *app) onCheckUpdates(*mygo.MenuItem, *mygo.Window) {
+	if a.updater == nil {
+		a.updater = newUpdateController(a)
+	}
+	a.updater.checkManual()
+}
+
+func (a *app) refreshUpdateUI() {
+	a.setupMenu()
+	if a.tray != nil {
+		a.tray.SetMenu(a.trayMenu())
+	}
+	if a.settings != nil && a.settings.win != nil {
+		a.settings.win.Invalidate()
+	}
+}
 
 // onClosePins closes every pinned picture.
 func (a *app) onClosePins(*mygo.MenuItem, *mygo.Window) {

@@ -67,6 +67,9 @@ jobs:
 
       - name: Build macOS DMG packages (ad-hoc signed)
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
         run: |
           set -euo pipefail
           go tool mygo build -o dist -sign - -platform darwin/arm64,darwin/amd64,darwin/universal
@@ -77,10 +80,16 @@ jobs:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           set -euo pipefail
+          shopt -s nullglob
           mkdir -p release-assets
           cp "dist/darwin-arm64/pinweld-${VERSION}-arm64.dmg" "release-assets/pinweld-${VERSION}-macos-arm64.dmg"
           cp "dist/darwin-amd64/pinweld-${VERSION}-amd64.dmg" "release-assets/pinweld-${VERSION}-macos-x64.dmg"
           cp "dist/darwin-universal/pinweld-${VERSION}.dmg" "release-assets/pinweld-${VERSION}-macos-universal.dmg"
+          for target in darwin-arm64 darwin-amd64 darwin-universal; do
+            for f in "dist/${target}"/update-*.json "dist/${target}"/*.tar.gz "dist/${target}"/*.delta; do
+              cp "$f" release-assets/
+            done
+          done
           ls -lh release-assets
 
       - name: Upload macOS artifacts
@@ -117,6 +126,9 @@ jobs:
 
       - name: Build Linux packages (.deb, .rpm, .tar.gz)
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
         run: |
           set -euo pipefail
           go tool mygo build -o dist -platform linux/amd64,linux/arm64
@@ -127,12 +139,16 @@ jobs:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           set -euo pipefail
+          shopt -s nullglob
           mkdir -p release-assets
           for arch in amd64 arm64; do
             dir="dist/linux-${arch}"
             cp "${dir}"/pinweld_*.deb release-assets/
             cp "${dir}"/pinweld-*.rpm release-assets/
             cp "${dir}/pinweld-${VERSION}-linux-${arch}.tar.gz" release-assets/
+            for f in "${dir}"/update-*.json "${dir}"/*.delta; do
+              cp "$f" release-assets/
+            done
           done
           ls -lh release-assets
 
@@ -168,6 +184,8 @@ jobs:
         shell: pwsh
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
         run: |
           $ErrorActionPreference = "Stop"
           go tool mygo build -o dist -platform windows/amd64,windows/arm64
@@ -180,10 +198,24 @@ jobs:
               Copy-Item $setup "release-assets/pinweld-$($env:VERSION)-windows-$arch-setup.exe"
             }
 
+            foreach ($pattern in @("update-*.json", "*.tar.gz", "*.delta")) {
+              Get-ChildItem $dir -File -Filter $pattern | ForEach-Object {
+                Copy-Item $_.FullName release-assets/
+              }
+            }
+
             $stage = "stage/windows-$arch"
             New-Item -ItemType Directory -Force -Path $stage | Out-Null
             Copy-Item (Join-Path $dir "Pinweld.exe") $stage
-            Get-ChildItem $dir -File | Where-Object { $_.Name -ne "Pinweld.exe" -and $_.Name -notlike "pinweld-setup-*" } | ForEach-Object {
+            Get-ChildItem $dir -File | Where-Object {
+              $_.Name -ne "Pinweld.exe" -and
+              $_.Name -notlike "pinweld-setup-*" -and
+              $_.Name -notlike "update-*.json" -and
+              $_.Name -notlike "*.tar.gz" -and
+              $_.Name -notlike "*.delta" -and
+              $_.Name -ne "install.ps1" -and
+              $_.Name -ne ".mygo-files"
+            } | ForEach-Object {
               Copy-Item $_.FullName $stage
             }
             Compress-Archive -Path "$stage/*" -DestinationPath "release-assets/pinweld-$($env:VERSION)-windows-$arch-portable.zip" -Force

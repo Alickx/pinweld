@@ -1,9 +1,13 @@
 {
   "name": "Pinweld",
   "identifier": "com.pinweld.app",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "main": "./cmd/pinweld",
   "out": "build",
+  "updates": {
+    "publicKey": "Gpvhw7WsGkeVrZa00F0vVVJP943QMdM+pd7mAVRZzBw=",
+    "github": "Alickx/pinweld"
+  },
   "macos": {
     "signingIdentity": "Pinweld",
     "infoPlist": {

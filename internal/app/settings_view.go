@@ -19,6 +19,7 @@ const (
 	pageOCR     = "ocr"
 	pageHistory = "history"
 	pagePalette = "palette"
+	pageUpdate  = "update"
 )
 
 const (
@@ -33,6 +34,7 @@ var settingsPages = [...]struct{ id, section, title, description string }{
 	{pageOCR, sectionFeature, "文字与表格识别", "选择本地识别方式，管理高精度离线识别文件。"},
 	{pageHistory, sectionFeature, "截图历史", "管理本机截图记录的容量与保存内容。"},
 	{pagePalette, sectionFeature, "标注配色", "定制截图和贴图编辑器的 8 个工具栏色块。"},
+	{pageUpdate, sectionFeature, "检查更新", "自动检测 GitHub 发布的新版本，支持应用内更新或手动前往发布页下载。"},
 	{pageAppKeys, sectionKeys, "全局与应用内", "全局快捷键可在其他应用内触发；应用内快捷键仅在 Pinweld 中生效。"},
 	{pageCaptureKeys, sectionKeys, "截图操作", ""},
 	{pageAnnotKeys, sectionKeys, "标注工具", "切换绘图工具、编辑标注及确认文字。"},
@@ -83,10 +85,11 @@ type shortcutEdit struct {
 func newSettings(a *app) *settings {
 	s := &settings{
 		app: a, draft: a.prefs, page: pageCapture, defaultDir: defaultSaveDir(),
-		historyChoice: strconv.Itoa(a.prefs.HistoryLimit),
-		ocrChoice:     ocrEngineChoiceLabel(a.prefs.OCREngine),
-		shortcutDraft: make(map[string]*shortcutEdit, len(shortcutSpecs)),
-		toolbarOrder:  a.prefs.toolbarOrder(),
+		historyChoice:    strconv.Itoa(a.prefs.HistoryLimit),
+		ocrChoice:        ocrEngineChoiceLabel(a.prefs.OCREngine),
+		shortcutDraft:    make(map[string]*shortcutEdit, len(shortcutSpecs)),
+		toolbarOrder:     a.prefs.toolbarOrder(),
+		autoCheckUpdates: a.prefs.autoCheckUpdate(),
 	}
 	s.refreshOCRStatus()
 	for _, spec := range shortcutSpecs {
@@ -150,6 +153,8 @@ func (s *settings) view(c *ui.Context) {
 						s.historyPage(c)
 					case pagePalette:
 						s.palettePage(c)
+					case pageUpdate:
+						s.updatePage(c)
 					default:
 						s.shortcutPage(c)
 					}
@@ -471,6 +476,83 @@ func (s *settings) palettePage(c *ui.Context) {
 	})
 }
 
+func (s *settings) updateController() *updateController {
+	if s.app == nil {
+		return nil
+	}
+	if s.app.updater == nil {
+		s.app.updater = newUpdateController(s.app)
+	}
+	return s.app.updater
+}
+
+func (s *settings) updatePage(c *ui.Context) {
+	ctrl := s.updateController()
+	snap := updateStatusSnapshot{CurrentVersion: currentAppVersion()}
+	if ctrl != nil {
+		snap = ctrl.snapshot()
+	}
+
+	settingsCard(c, "update-status", "版本状态", func() {
+		ui.Text(c.Key("update-current-version"), "当前版本："+formatVersionTag(snap.CurrentVersion))
+		switch {
+		case snap.InstalledVersion != "":
+			settingsNote(c, fmt.Sprintf("新版本 %s 已安装完成，重启应用后生效。", formatVersionTag(snap.InstalledVersion)))
+		case snap.AvailableVersion != "":
+			settingsNote(c, fmt.Sprintf("发现新版本 %s，可点击下方按钮查看详情并更新。", formatVersionTag(snap.AvailableVersion)))
+		case snap.Checking:
+			settingsNote(c, "正在连接 GitHub 检查更新…")
+		case !snap.LastCheckAt.IsZero():
+			settingsNote(c, "上次检查时间："+snap.LastCheckAt.Local().Format("2006-01-02 15:04"))
+		default:
+			settingsNote(c, "尚未检查过更新。")
+		}
+		ui.Row(c.Key("update-status-actions")).Gap(8).AlignItems(ui.Center).Children(func() {
+			if snap.InstalledVersion != "" {
+				ui.PrimaryButton(c.Key("settings-relaunch-update"), "立即重启生效").Disabled(s.saving).OnClick(func() {
+					if ctrl != nil {
+						ctrl.relaunch()
+					}
+				})
+			} else {
+				ui.PrimaryButton(c.Key("settings-check-update"), "立即检查更新").Disabled(s.saving || snap.Checking || snap.Installing).OnClick(func() {
+					s.updateNotice = ""
+					if ctrl != nil {
+						ctrl.checkManual()
+					}
+				})
+			}
+			ui.Button(c.Key("settings-open-releases"), "打开 GitHub Releases").Disabled(s.saving).OnClick(func() {
+				if ctrl != nil {
+					s.updateNotice = ctrl.openManualDownload(githubReleasesURL)
+				}
+			})
+		})
+		if s.updateNotice != "" {
+			settingsNote(c, s.updateNotice)
+		}
+	})
+
+	settingsCard(c, "update-policy", "自动检测策略", func() {
+		ui.Checkbox(c.Key("auto-check-update"), &s.autoCheckUpdates, "启动时与定时自动检查更新（每 24 小时）").Disabled(s.saving)
+		settingsNote(c, "在弹窗中选择「跳过此版本」会等到下个更高版本再提醒；选择「不提示」仅忽略本次运行期间的定时检测，下次重新打开软件时仍会提醒。")
+		settingsNote(c, "如国内网络自动下载失败，更新弹窗会直接提供 GitHub Releases 手动下载入口。")
+	})
+
+	if snap.SkippedVersion != "" {
+		settingsCard(c, "update-skipped", "已跳过的版本", func() {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Text(c.Key("settings-skipped-version"), "当前已跳过版本 "+formatVersionTag(snap.SkippedVersion)).Grow(1).MinWidth(0)
+				ui.Button(c.Key("settings-clear-skipped"), "清除跳过记录").Disabled(s.saving).OnClick(func() {
+					if ctrl != nil {
+						ctrl.clearSkippedVersion()
+					}
+				})
+			})
+		})
+	}
+}
+
 func (s *settings) isShortcutPage() bool {
 	return strings.HasSuffix(s.page, "-keys")
 }
@@ -580,6 +662,9 @@ func (s *settings) resetPage() {
 		s.historyChoice = strconv.Itoa(defaults.HistoryLimit)
 	case pagePalette:
 		s.draft.CustomColors = defaults.CustomColors
+	case pageUpdate:
+		s.autoCheckUpdates = defaults.autoCheckUpdate()
+		s.updateNotice = ""
 	default:
 		for _, spec := range shortcutSpecs {
 			if spec.page == s.page {

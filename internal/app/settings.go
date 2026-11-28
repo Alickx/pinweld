@@ -56,8 +56,18 @@ type prefs struct {
 	CustomColors  [8]string         `json:"customColors"`
 	Shortcuts     map[string]string `json:"shortcuts,omitempty"`
 	ToolbarItems  []string          `json:"toolbarItems,omitempty"`
-	OCREngine     string            `json:"ocrEngine,omitempty"`
-	ModelMirror   string            `json:"modelMirror,omitempty"`
+	OCREngine       string            `json:"ocrEngine,omitempty"`
+	ModelMirror     string            `json:"modelMirror,omitempty"`
+	AutoCheckUpdate *bool             `json:"autoCheckUpdate,omitempty"`
+}
+
+func boolPtr(v bool) *bool { return &v }
+
+func (p prefs) autoCheckUpdate() bool {
+	if p.AutoCheckUpdate == nil {
+		return true
+	}
+	return *p.AutoCheckUpdate
 }
 
 func defaultOCREngine() string {
@@ -70,7 +80,7 @@ func defaultOCREngine() string {
 func defaultPrefs() prefs {
 	return prefs{CaptureShortcut: defaultCaptureShortcut, PinShortcut: defaultPinShortcut, RepeatShortcut: defaultRepeatShortcut,
 		WindowShortcut: defaultWindowShortcut, ControlPick: true, HistoryLimit: history.DefaultLimit, OutputFormat: "PNG", Filename: defaultFilename,
-		OCREngine: defaultOCREngine()}
+		OCREngine: defaultOCREngine(), AutoCheckUpdate: boolPtr(true)}
 }
 
 func ocrModelsDir() string {
@@ -154,6 +164,9 @@ func loadPrefs() prefs {
 	}
 	p.OCREngine = normalizeOCREngine(p.OCREngine)
 	p.ToolbarItems = normalizeToolbarItems(p.ToolbarItems)
+	if p.AutoCheckUpdate == nil {
+		p.AutoCheckUpdate = boolPtr(true)
+	}
 	return p
 }
 
@@ -191,11 +204,13 @@ type settings struct {
 	recording     string
 	recordFocused bool
 	// Offline ONNX OCR engine download/status state.
-	ocrStatus     onnxocr.Status
-	ocrChoice     string
-	ocrBusy       bool
-	ocrProgress   string
-	ocrCancel     context.CancelFunc
+	ocrStatus        onnxocr.Status
+	ocrChoice        string
+	ocrBusy          bool
+	ocrProgress      string
+	ocrCancel        context.CancelFunc
+	autoCheckUpdates bool
+	updateNotice     string
 }
 
 // openSettings shows the window of the settings, or brings it in front.
@@ -423,6 +438,7 @@ func (s *settings) save() {
 	next.OCREngine = normalizeOCREngine(next.OCREngine)
 	next.ModelMirror = strings.TrimSpace(next.ModelMirror)
 	next.ToolbarItems = encodeToolbarOrder(s.toolbarOrder, s.app.prefs.ToolbarItems)
+	next.AutoCheckUpdate = boolPtr(s.autoCheckUpdates)
 	if next.HistoryLimit < 0 || next.HistoryLimit > history.MaxLimit {
 		s.page = pageHistory
 		s.err = "历史保留张数必须在 0 到 500 之间。"
@@ -449,6 +465,9 @@ func (s *settings) save() {
 			}
 			s.app.prefs = next
 			s.app.syncOCREngine()
+			if s.app.updater != nil {
+				s.app.updater.syncAutoCheck()
+			}
 			s.app.setupMenu()
 			if s.app.tray != nil {
 				s.app.tray.SetMenu(s.app.trayMenu())
