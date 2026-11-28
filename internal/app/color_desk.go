@@ -133,6 +133,7 @@ func (d *colorDesk) view(c *ui.Context) {
 		ui.Text(c, "最近取色（仅本机）").Bold()
 		d.swatches(c, d.app.colorsPicked, "color-history")
 		ui.Text(c, d.status).FontSize(12).TextColor(c.Theme().TextMuted)
+		d.app.bindWindowMenuShortcuts(c)
 	})
 }
 

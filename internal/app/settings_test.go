@@ -11,7 +11,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"pinweld/internal/ax"
+	"pinweld/internal/content"
 	"pinweld/internal/history"
+	"pinweld/internal/ocr"
 )
 
 func TestShortcutPairSwapAndRollback(t *testing.T) {
@@ -331,7 +333,7 @@ func TestSettingsToolbarPage(t *testing.T) {
 	}
 	click("显示全部")
 	for _, entry := range toolbarCatalog {
-		if entry.settings && !slices.Contains(s.toolbarOrder, entry.id) {
+		if entry.settings && entry.supported() && !slices.Contains(s.toolbarOrder, entry.id) {
 			t.Fatalf("show all missed %s", entry.id)
 		}
 	}
@@ -378,6 +380,42 @@ func TestCapturePageAccessibilityGrantVisibility(t *testing.T) {
 	}
 	if !ax.Supported() && !tester.HasText("当前系统自动支持整个窗口拾取，无需额外授予辅助功能权限。") {
 		t.Fatalf("missing unsupported-platform picking note: %q", tester.Texts())
+	}
+}
+
+func TestPlatformKeyHintFormatting(t *testing.T) {
+	p := defaultPrefs()
+	got := p.keyHint("copy")
+	if runtime.GOOS == "darwin" {
+		if got != "⌘C" {
+			t.Fatalf("darwin keyHint(copy) = %q, want ⌘C", got)
+		}
+	} else {
+		if got != "Ctrl+C" {
+			t.Fatalf("non-darwin keyHint(copy) = %q, want Ctrl+C", got)
+		}
+	}
+}
+
+func TestUnderstandingTabsFollowCapabilities(t *testing.T) {
+	tabs := understandingTabs()
+	hasTranslate, hasCode := false, false
+	for _, tab := range tabs {
+		if tab.id == "translate" {
+			hasTranslate = true
+		}
+		if tab.id == "code" {
+			hasCode = true
+		}
+	}
+	if len(tabs) < 3 || tabs[0].id != "body" || tabs[1].id != "table" || tabs[2].id != "formula" {
+		t.Fatalf("unexpected base understanding tabs: %+v", tabs)
+	}
+	if hasTranslate != content.TranslateSupported() {
+		t.Fatalf("translate tab = %v, want %v", hasTranslate, content.TranslateSupported())
+	}
+	if hasCode != ocr.BarcodeSupported() {
+		t.Fatalf("code tab = %v, want %v", hasCode, ocr.BarcodeSupported())
 	}
 }
 

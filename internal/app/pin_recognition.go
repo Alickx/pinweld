@@ -54,7 +54,11 @@ func (p *pin) recognize() {
 			}
 			state.detail = "选中文字后，可复制或从「拖出文字」拖到其他 App"
 			if state.text == "" && len(kinds) == 0 {
-				state.detail = "没有识别到文字或条码"
+				if ocr.BarcodeSupported() {
+					state.detail = "没有识别到文字或条码"
+				} else {
+					state.detail = "没有识别到文字"
+				}
 			} else if len(kinds) > 0 {
 				state.detail = fmt.Sprintf("%d 个条码：%s", len(kinds), strings.Join(kinds, "、"))
 			}

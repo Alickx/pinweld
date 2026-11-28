@@ -16,6 +16,7 @@ import (
 	"pinweld/internal/ax"
 	"pinweld/internal/fileutil"
 	"pinweld/internal/history"
+	"pinweld/internal/ocr"
 	"pinweld/internal/onnxocr"
 )
 
@@ -59,10 +60,17 @@ type prefs struct {
 	ModelMirror   string            `json:"modelMirror,omitempty"`
 }
 
+func defaultOCREngine() string {
+	if !ocr.SystemSupported() {
+		return ocrEngineONNX
+	}
+	return ocrEngineSystem
+}
+
 func defaultPrefs() prefs {
 	return prefs{CaptureShortcut: defaultCaptureShortcut, PinShortcut: defaultPinShortcut, RepeatShortcut: defaultRepeatShortcut,
 		WindowShortcut: defaultWindowShortcut, ControlPick: true, HistoryLimit: history.DefaultLimit, OutputFormat: "PNG", Filename: defaultFilename,
-		OCREngine: ocrEngineSystem}
+		OCREngine: defaultOCREngine()}
 }
 
 func ocrModelsDir() string {
@@ -74,7 +82,7 @@ func ocrModelsDir() string {
 }
 
 func normalizeOCREngine(v string) string {
-	if v == ocrEngineONNX {
+	if v == ocrEngineONNX || !ocr.SystemSupported() {
 		return ocrEngineONNX
 	}
 	return ocrEngineSystem
@@ -325,11 +333,16 @@ func (s *settings) removeONNXModels() {
 	}
 	s.err = ""
 	s.refreshOCRStatus()
-	s.draft.OCREngine = ocrEngineSystem
-	s.ocrChoice = ocrEngineChoiceLabel(ocrEngineSystem)
-	s.app.prefs.OCREngine = ocrEngineSystem
+	nextEngine := defaultOCREngine()
+	s.draft.OCREngine = nextEngine
+	s.ocrChoice = ocrEngineChoiceLabel(nextEngine)
+	s.app.prefs.OCREngine = nextEngine
 	s.app.syncOCREngine()
-	s.ocrProgress = "已删除离线识别文件，已切回快速识别。"
+	if ocr.SystemSupported() {
+		s.ocrProgress = "已删除离线识别文件，已切回快速识别。"
+	} else {
+		s.ocrProgress = "已删除离线识别文件；重新下载后即可恢复文字与表格识别。"
+	}
 }
 
 // askAccessibility asks the system for the accessibility permission, which

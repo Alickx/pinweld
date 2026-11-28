@@ -4,12 +4,14 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"runtime"
 	"slices"
 	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
+	"pinweld/internal/platform"
 )
 
 const workbenchLimit = 24
@@ -213,7 +215,7 @@ func (w *imageWorkbench) export(action string) {
 				}
 			case "file":
 				if w.app.copyTransfer(data, true) {
-					w.status = "已复制文件，可粘贴到访达"
+					w.status = "已复制文件，可粘贴到" + fileManagerLabel()
 				}
 			case "share":
 				w.app.shareTransfer(data)
@@ -272,15 +274,31 @@ func (w *imageWorkbench) view(c *ui.Context) {
 		})
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.PrimaryButton(c.Key("workbench-save"), "保存…").Disabled(!ready).OnClick(func() { w.export("save") })
-			ui.Button(c.Key("workbench-print"), "打印…").Disabled(!ready).OnClick(func() { w.app.printImage(w.img) })
+			if platform.PrintSupported() {
+				ui.Button(c.Key("workbench-print"), "打印…").Disabled(!ready).OnClick(func() { w.app.printImage(w.img) })
+			}
 			ui.Button(c.Key("workbench-copy"), "复制图片").Disabled(!ready).OnClick(func() { w.export("copy") })
 			ui.Button(c.Key("workbench-file"), "复制文件").Disabled(!ready).OnClick(func() { w.export("file") })
 			ui.Button(c.Key("workbench-drag"), "拖出图片").Disabled(!ready).OnClick(func() { w.export("drag") })
-			ui.Button(c.Key("workbench-share"), "AirDrop…").Disabled(!ready).OnClick(func() { w.export("share") })
+			if platform.ShareSupported() {
+				ui.Button(c.Key("workbench-share"), "AirDrop…").Disabled(!ready).OnClick(func() { w.export("share") })
+			}
 			ui.Button(c.Key("workbench-understand"), "内容理解").Disabled(!ready).OnClick(func() { w.app.openUnderstanding(w.img, nil) })
 		})
 		ui.Text(c, w.status).FontSize(12).TextColor(c.Theme().TextMuted)
+		w.app.bindWindowMenuShortcuts(c)
 	})
+}
+
+func fileManagerLabel() string {
+	switch runtime.GOOS {
+	case "darwin":
+		return "访达"
+	case "windows":
+		return "资源管理器"
+	default:
+		return "文件管理器"
+	}
 }
 
 func validCanvasColor(value string) bool {

@@ -17,6 +17,12 @@ func loadLibrary(path string) (uintptr, error) {
 	return handle, nil
 }
 
+func closeLibrary(handle uintptr) {
+	if handle != 0 {
+		_ = purego.Dlclose(handle)
+	}
+}
+
 func findSymbol(handle uintptr, name string) (uintptr, error) {
 	return purego.Dlsym(handle, name)
 }

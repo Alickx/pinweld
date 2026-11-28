@@ -19,6 +19,18 @@ import (
 	"time"
 )
 
+// SystemSupported reports whether this platform provides a built-in OCR engine.
+func SystemSupported() bool { return true }
+
+// BarcodeSupported reports whether barcode / QR detection is available.
+func BarcodeSupported() bool { return false }
+
+// FaceSupported reports whether face detection is available for privacy redaction.
+func FaceSupported() bool { return false }
+
+// ObjectSupported reports whether object saliency detection is available for smart erase.
+func ObjectSupported() bool { return false }
+
 // errUnavailable is returned when Windows OCR is unavailable on the host.
 var errUnavailable = ErrUnavailable
 

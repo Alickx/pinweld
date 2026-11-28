@@ -16,6 +16,7 @@ import (
 	"pinweld/internal/content"
 	"pinweld/internal/contentnative"
 	"pinweld/internal/fileutil"
+	"pinweld/internal/ocr"
 )
 
 type understandingWindow struct {
@@ -202,10 +203,18 @@ func (w *understandingWindow) applyResult(result content.Result) {
 		}
 	}
 	if w.text == "" && w.barcodes == "" {
-		w.status = "没有识别到文字或条码。"
+		if ocr.BarcodeSupported() {
+			w.status = "没有识别到文字或条码。"
+		} else {
+			w.status = "没有识别到文字。"
+		}
 		return
 	}
-	w.status = fmt.Sprintf("识别完成 · %d 个条码 · %d 张表格", len(codes), len(w.sheets))
+	if ocr.BarcodeSupported() {
+		w.status = fmt.Sprintf("识别完成 · %d 个条码 · %d 张表格", len(codes), len(w.sheets))
+	} else {
+		w.status = fmt.Sprintf("识别完成 · %d 张表格", len(w.sheets))
+	}
 	switch {
 	case result.OCR.Engine == "onnx":
 		w.status += " · 高精度离线识别"
@@ -361,24 +370,50 @@ func (w *understandingWindow) view(c *ui.Context) {
 				}
 			})
 			ui.Column(c).Basis(0).Grow(3).FillHeight().Gap(8).Children(func() {
-				ui.Segmented(c.Key("understand-tabs"), &w.tab, "正文", "表格", "公式", "翻译", "条码")
-				switch w.tab {
-				case 0:
+				tabs := understandingTabs()
+				if w.tab < 0 || w.tab >= len(tabs) {
+					w.tab = 0
+				}
+				labels := make([]string, len(tabs))
+				for i, tab := range tabs {
+					labels[i] = tab.label
+				}
+				ui.Segmented(c.Key("understand-tabs"), &w.tab, labels...)
+				switch tabs[w.tab].id {
+				case "body":
 					w.bodyView(c)
-				case 1:
+				case "table":
 					w.tableView(c)
-				case 2:
+				case "formula":
 					w.formulaView(c)
-				case 3:
+				case "translate":
 					w.translationView(c, languages[1:])
-				case 4:
+				case "code":
 					w.codeView(c)
 				}
 			})
 		})
 		ui.Text(c, w.status).FontSize(12).TextColor(c.Theme().TextMuted)
 		w.app.keys().onShortcut(c, "dismiss-utility", func() { w.win.Close() })
+		w.app.bindWindowMenuShortcuts(c)
 	})
+}
+
+type understandingTab struct{ id, label string }
+
+func understandingTabs() []understandingTab {
+	tabs := []understandingTab{
+		{id: "body", label: "正文"},
+		{id: "table", label: "表格"},
+		{id: "formula", label: "公式"},
+	}
+	if content.TranslateSupported() {
+		tabs = append(tabs, understandingTab{id: "translate", label: "翻译"})
+	}
+	if ocr.BarcodeSupported() {
+		tabs = append(tabs, understandingTab{id: "code", label: "条码"})
+	}
+	return tabs
 }
 
 func (w *understandingWindow) bodyView(c *ui.Context) {

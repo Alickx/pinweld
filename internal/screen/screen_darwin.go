@@ -101,6 +101,10 @@ func load() error {
 	return cgErr
 }
 
+// HideDesktopIconsSupported reports whether hiding desktop icons during capture
+// is supported on this platform.
+func HideDesktopIconsSupported() bool { return true }
+
 // Authorized reports whether the app may record the screen, without asking.
 func Authorized() bool {
 	if err := load(); err != nil {

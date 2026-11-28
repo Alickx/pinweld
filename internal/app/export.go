@@ -225,6 +225,10 @@ func (s *session) pinAndClose() {
 }
 
 func (s *session) printSelection() {
+	if !platform.PrintSupported() {
+		s.flash("当前系统暂不支持直接打印，请先保存为图片或 PDF 后打印")
+		return
+	}
 	job := s.renderJob()
 	if job == nil || s.mode != modeIdle || s.app.printing {
 		return
@@ -235,7 +239,13 @@ func (s *session) printSelection() {
 	s.app.runPrint(job.render)
 }
 
-func (a *app) printImage(img *image.RGBA) { a.runPrint(func() *image.RGBA { return img }) }
+func (a *app) printImage(img *image.RGBA) {
+	if !platform.PrintSupported() {
+		a.notify("当前系统暂不支持直接打印", "请先保存为图片或 PDF 后使用系统工具打印。")
+		return
+	}
+	a.runPrint(func() *image.RGBA { return img })
+}
 
 func (a *app) runPrint(render func() *image.RGBA) {
 	if a.printing {

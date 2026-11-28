@@ -124,6 +124,10 @@ func (s *session) captureAction(o *overlay, action string) bool {
 			return true
 		}
 		if action == "hide-icons" {
+			if !screen.HideDesktopIconsSupported() {
+				s.flash("当前系统暂不支持在截图时自动隐藏桌面图标")
+				return true
+			}
 			s.app.hideIcons = !s.app.hideIcons
 			s.app.setupMenu()
 			if s.app.tray != nil {

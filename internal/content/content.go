@@ -103,6 +103,13 @@ func (r Result) DocumentText() string {
 	return r.OCR.Text
 }
 
+// TranslateSupported reports whether on-device translation is available on
+// this platform (macOS 26+ with the bundled Swift translation module).
+func TranslateSupported() bool {
+	_, err := contentnative.NewInterpreter()
+	return err == nil
+}
+
 func Translate(ctx context.Context, text, source, target string) (string, error) {
 	switch {
 	case strings.TrimSpace(text) == "":

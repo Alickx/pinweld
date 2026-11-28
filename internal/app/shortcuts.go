@@ -335,8 +335,14 @@ func (chord keyChord) format(symbols bool) string {
 			continue
 		}
 		switch {
-		case symbols:
+		case symbols && runtime.GOOS == "darwin":
 			parts = append(parts, modifier.symbol)
+		case symbols:
+			if modifier.flag == ui.Super {
+				parts = append(parts, "Win")
+			} else {
+				parts = append(parts, modifier.name)
+			}
 		case modifier.flag == ui.Cmd:
 			parts = append(parts, "CmdOrCtrl")
 		default:
@@ -353,7 +359,11 @@ func (chord keyChord) format(symbols bool) string {
 	case ui.KeySpace:
 		name = "空格"
 	case ui.KeyEnter:
-		name = "↩"
+		if runtime.GOOS == "darwin" {
+			name = "↩"
+		} else {
+			name = "Enter"
+		}
 	case ui.KeyLeft:
 		name = "←"
 	case ui.KeyRight:
@@ -363,7 +373,10 @@ func (chord keyChord) format(symbols bool) string {
 	case ui.KeyDown:
 		name = "↓"
 	}
-	return strings.Join(append(parts, name), "")
+	if runtime.GOOS == "darwin" {
+		return strings.Join(append(parts, name), "")
+	}
+	return strings.Join(append(parts, name), "+")
 }
 
 var defaultChords = func() map[string]keyChord {
@@ -424,6 +437,18 @@ func (p prefs) onShortcut(c *ui.Context, id string, action func()) {
 	if chord := p.chord(id); chord.key != ui.KeyUnknown {
 		c.OnShortcut(chord.mods, chord.key, action)
 	}
+}
+
+// bindWindowMenuShortcuts registers the app's menu-scoped shortcuts inside a
+// regular window when the platform has no global menu bar (Windows and Linux).
+func (a *app) bindWindowMenuShortcuts(c *ui.Context) {
+	if a == nil || runtime.GOOS == "darwin" {
+		return
+	}
+	keys := a.keys()
+	keys.onShortcut(c, "show-history", func() { a.openHistory() })
+	keys.onShortcut(c, "show-pin-desk", func() { a.openPinDesk(nil) })
+	keys.onShortcut(c, "show-settings", func() { a.openSettings() })
 }
 
 func (p prefs) menuShortcut(item *ui.MenuItem, id string) *ui.MenuItem {

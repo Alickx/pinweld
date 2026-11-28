@@ -7,6 +7,9 @@ import (
 	"pinweld/internal/bridge"
 )
 
+// ShareSupported reports whether native AirDrop sharing is supported on this platform.
+func ShareSupported() bool { return true }
+
 // ShareFile shares a local file path via macOS AirDrop.
 func ShareFile(path string) error {
 	name := objc.ID(bridge.Key("AppKit", "NSSharingServiceNameSendViaAirDrop"))

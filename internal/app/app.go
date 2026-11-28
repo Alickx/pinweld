@@ -246,9 +246,15 @@ func Run() error {
 	}
 	a := &app{prefs: loadPrefs(), pinSpace: newPinWorkspace()}
 	mygo.App.SetActivationPolicy(mygo.ActivationPolicyAccessory)
-	// The app lives in the menu bar: closing the last window, as a capture
-	// does, leaves it running with its tray icon.
-	mygo.App.OnWindowAllClosed(func() {})
+	// The app lives in the menu bar / system tray: closing the last window, as
+	// a capture does, leaves it running when a tray icon is active. If no tray
+	// could be created (for example on Linux without a StatusNotifier host),
+	// closing the last window quits cleanly instead of leaving a hidden process.
+	mygo.App.OnWindowAllClosed(func() {
+		if a.tray == nil && a.sess == nil && !a.capturing && a.delay == nil {
+			mygo.App.Quit()
+		}
+	})
 	mygo.App.OnActivate(a.reopen)
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) { a.quitPinWorkspace() })
 	mygo.App.OnQuitCanceled(a.resumePinWorkspace)
@@ -274,6 +280,9 @@ func Run() error {
 		a.setupTray()
 		a.setupShortcuts()
 		a.syncOCREngine()
+		if a.tray == nil {
+			a.openSettings()
+		}
 		// A capture right away makes the app easy to look at while it is
 		// built: PINWELD_CAPTURE_ON_START=1 go run ., in a development build
 		// only, so that a packaged app starts on the user's terms.
@@ -359,20 +368,27 @@ func (a *app) setupTray() {
 }
 
 func (a *app) trayMenu() *mygo.Menu {
-	return mygo.NewMenu([]*mygo.MenuItem{
+	items := []*mygo.MenuItem{
 		a.shortcutItem("capture-ui", "截图", a.onCapture),
 		a.activeWindowItem(), a.scrollItem(), a.understandingItem(), a.whiteboardItem(), a.repeatItem(), a.delayItem(),
 		a.shortcutItem("pin-ui", "粘贴为贴图", a.onPastePin),
 		a.pinDeskItem(),
 		{Label: "截图历史…", Click: a.onHistory},
-		a.workbenchItem(), a.colorDeskItem(), a.windowStyleItem(), a.desktopIconsItem(), a.ocrLanguageItem(),
+		a.workbenchItem(), a.colorDeskItem(), a.windowStyleItem(),
+	}
+	if screen.HideDesktopIconsSupported() {
+		items = append(items, a.desktopIconsItem())
+	}
+	items = append(items,
+		a.ocrLanguageItem(),
 		mygo.Separator(),
 		a.unlockPinsItem(),
-		{Label: "关闭所有贴图", Click: a.onClosePins},
+		&mygo.MenuItem{Label: "关闭所有贴图", Click: a.onClosePins},
 		a.shortcutItem("show-settings", "设置…", a.onSettings),
 		mygo.Separator(),
-		{Role: mygo.RoleQuit},
-	})
+		&mygo.MenuItem{Role: mygo.RoleQuit},
+	)
+	return mygo.NewMenu(items)
 }
 
 // setupShortcuts registers the global keys for capture, clipboard pinning and repeat.

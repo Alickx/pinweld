@@ -151,6 +151,10 @@ var (
 	})
 )
 
+// HideDesktopIconsSupported reports whether hiding desktop icons during capture
+// is supported on this platform.
+func HideDesktopIconsSupported() bool { return false }
+
 // Authorized reports whether the app may record the screen. Windows does not
 // require a separate screen-recording permission grant.
 func Authorized() bool { return true }

@@ -45,7 +45,11 @@ func (s *session) recognize() {
 	language := s.app.ocrLanguage
 	s.ocrSequence++
 	sequence := s.ocrSequence
-	s.flash("正在识别文字与条码…")
+	if ocr.BarcodeSupported() {
+		s.flash("正在识别文字与条码…")
+	} else {
+		s.flash("正在识别文字…")
+	}
 	s.refresh(nil)
 	go func() {
 		var result ocr.Result
@@ -60,14 +64,20 @@ func (s *session) recognize() {
 			text := result.PlainText()
 			switch {
 			case errors.Is(err, ocr.ErrUnavailable):
-				s.flash("这台系统没有可用的文字识别")
+				if !ocr.SystemSupported() {
+					s.flash("当前系统无内置文字识别，请在设置 → 文字与表格识别下载离线识别")
+				} else {
+					s.flash("这台系统没有可用的文字识别")
+				}
 			case err != nil:
 				s.flash("识别失败：" + err.Error())
 			case strings.TrimSpace(text) == "":
 				if len(result.Codes) > 0 {
 					s.flash("检测到条码，但没有可复制的文本")
-				} else {
+				} else if ocr.BarcodeSupported() {
 					s.flash("没有识别到文字或条码")
+				} else {
+					s.flash("没有识别到文字")
 				}
 			default:
 				if result.StructuredTable != nil && len(result.Codes) == 0 {

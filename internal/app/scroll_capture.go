@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"runtime"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -31,6 +32,7 @@ type scrollCapture struct {
 	result        *image.RGBA
 	status        string
 	recorded      bool
+	protected     []*mygo.Window
 }
 
 func liveScrollSource(display screen.Display, region box) scrollSource {
@@ -121,12 +123,38 @@ func scrollPanelBounds(area, frame image.Rectangle, size image.Point) image.Rect
 	return best
 }
 
+func (sc *scrollCapture) restoreProtectedWindows() {
+	for _, w := range sc.protected {
+		if w != nil && !w.IsDestroyed() {
+			w.SetContentProtection(false)
+		}
+	}
+	sc.protected = nil
+}
+
+func (sc *scrollCapture) protectAuxiliaryWindows() {
+	if runtime.GOOS != "windows" {
+		return
+	}
+	for _, pinned := range sc.app.pins {
+		if pinned.win != nil && pinned.win.IsVisible() && !pinned.win.IsDestroyed() {
+			pinned.win.SetContentProtection(true)
+			sc.protected = append(sc.protected, pinned.win)
+		}
+	}
+	if quick := sc.app.quick; quick != nil && quick.win != nil && !quick.win.IsDestroyed() {
+		quick.win.SetContentProtection(true)
+		sc.protected = append(sc.protected, quick.win)
+	}
+}
+
 func (sc *scrollCapture) stop() {
 	sc.running = false
 	if sc.timer != nil {
 		sc.timer.Stop()
 		sc.timer = nil
 	}
+	sc.restoreProtectedWindows()
 }
 
 func (sc *scrollCapture) dispose() {
@@ -154,6 +182,7 @@ func (sc *scrollCapture) toggle() {
 		sc.engine = stitch.New(sc.direction == 1)
 	}
 	sc.running = true
+	sc.protectAuxiliaryWindows()
 	sc.status = "等待画面；先不要滚动，看到第一段后再开始。"
 	sc.schedule(200 * time.Millisecond)
 }
@@ -179,13 +208,15 @@ func (sc *scrollCapture) sample() {
 	options := screen.Options{HideDesktopIcons: sc.app.hideIcons}
 	for _, win := range []*mygo.Window{sc.win, sc.outline} {
 		id := screen.WindowID(win.NativeHandle())
-		if id == 0 {
+		if id == 0 && runtime.GOOS == "darwin" {
 			sc.stop()
 			sc.status = "无法隐藏滚动长截图窗口，请重新开始。"
 			sc.win.Invalidate()
 			return
 		}
-		options.ExcludeWindows = append(options.ExcludeWindows, id)
+		if id != 0 {
+			options.ExcludeWindows = append(options.ExcludeWindows, id)
+		}
 	}
 	for _, pinned := range sc.app.pins {
 		if pinned.win != nil && pinned.win.IsVisible() {
@@ -356,5 +387,6 @@ func (sc *scrollCapture) view(c *ui.Context) {
 			ui.Button(c.Key("scroll-close"), "关闭").OnClick(func() { sc.win.Close() })
 		})
 		sc.app.keys().onShortcut(c, "dismiss-utility", func() { sc.win.Close() })
+		sc.app.bindWindowMenuShortcuts(c)
 	})
 }

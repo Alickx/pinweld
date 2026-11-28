@@ -215,12 +215,14 @@ func NewEngine(libPath string) (*Engine, error) {
 	}
 	sym, err := findSymbol(handle, "OrtGetApiBase")
 	if err != nil {
+		closeLibrary(handle)
 		return nil, fmt.Errorf("ort: OrtGetApiBase symbol missing: %w", err)
 	}
 	var getBase func() *ortApiBase
 	purego.RegisterFunc(&getBase, sym)
 	base := getBase()
 	if base == nil {
+		closeLibrary(handle)
 		return nil, errors.New("ort: OrtGetApiBase returned nil")
 	}
 
@@ -234,6 +236,7 @@ func NewEngine(libPath string) (*Engine, error) {
 	purego.RegisterFunc(&getAPI, base.GetAPI)
 	api := getAPI(ortAPIVersion)
 	if api == nil {
+		e.Close()
 		return nil, fmt.Errorf("ort: runtime %s does not support C API v%d", e.version, ortAPIVersion)
 	}
 
@@ -269,6 +272,7 @@ func NewEngine(libPath string) (*Engine, error) {
 
 	logID := append([]byte("pinweld"), 0)
 	if err := e.check(e.fn.createEnv(ortLoggingLevelError, &logID[0], &e.env)); err != nil {
+		e.Close()
 		return nil, fmt.Errorf("ort: CreateEnv: %w", err)
 	}
 	if err := e.check(e.fn.getAllocatorWithDefaultOptions(&e.alloc)); err != nil {
@@ -288,6 +292,8 @@ func (e *Engine) Close() {
 	if e == nil {
 		return
 	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
 	if e.memInfo != 0 {
 		e.fn.releaseMemoryInfo(e.memInfo)
 		e.memInfo = 0
@@ -295,6 +301,10 @@ func (e *Engine) Close() {
 	if e.env != 0 {
 		e.fn.releaseEnv(e.env)
 		e.env = 0
+	}
+	if e.handle != 0 {
+		closeLibrary(e.handle)
+		e.handle = 0
 	}
 }
 

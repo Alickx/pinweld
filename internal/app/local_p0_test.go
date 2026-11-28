@@ -108,9 +108,14 @@ func TestQuickJPGNoOverwriteAndLocalRegion(t *testing.T) {
 	if err != nil || decoded.Bounds() != pixels.Bounds() || color.RGBAModel.Convert(decoded.At(0, 0)).(color.RGBA).R != 255 {
 		t.Fatalf("JPEG dimensions/white backdrop failed: %v", err)
 	}
-	for _, name := range []string{"../foo", "foo/bar", "bad{year}", "\x00", ".."} {
+	for _, name := range []string{"../foo", "foo/bar", "bad{year}", "\x00", "..", "a*b", "a?b", `a"b`, "a<b", "a>b", "a|b", "trailing ", "trailing.", "CON", "nul", "COM1", "lpt9.txt"} {
 		if validFilename(name) {
 			t.Errorf("accepted invalid template %q", name)
+		}
+	}
+	for _, name := range []string{"{kind}_{date}_{time}", "capture-1", "my.shot", "console"} {
+		if !validFilename(name) {
+			t.Errorf("rejected valid template %q", name)
 		}
 	}
 	path := filepath.Join(dir, "last-region.json")

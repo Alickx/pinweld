@@ -2,12 +2,14 @@ package app
 
 import (
 	"fmt"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"pinweld/internal/ax"
+	"pinweld/internal/ocr"
 )
 
 const (
@@ -32,9 +34,26 @@ var settingsPages = [...]struct{ id, section, title, description string }{
 	{pageHistory, sectionFeature, "截图历史", "管理本机截图记录的容量与保存内容。"},
 	{pagePalette, sectionFeature, "标注配色", "定制截图和贴图编辑器的 8 个工具栏色块。"},
 	{pageAppKeys, sectionKeys, "全局与应用内", "全局快捷键可在其他应用内触发；应用内快捷键仅在 Pinweld 中生效。"},
-	{pageCaptureKeys, sectionKeys, "截图操作", "配置选区、拾取和输出。选区方向键可配合 ⇧ 加速、⌘ 移动。"},
+	{pageCaptureKeys, sectionKeys, "截图操作", ""},
 	{pageAnnotKeys, sectionKeys, "标注工具", "切换绘图工具、编辑标注及确认文字。"},
-	{pagePinKeys, sectionKeys, "贴图操作", "配置贴图窗口的编辑、变换和移动。按 ⇧ 可加速移动。"},
+	{pagePinKeys, sectionKeys, "贴图操作", ""},
+}
+
+func settingsPageDescription(id, fallback string) string {
+	switch id {
+	case pageCaptureKeys:
+		if runtime.GOOS == "darwin" {
+			return "配置选区、拾取和输出。选区方向键可配合 ⇧ 加速、⌘ 移动。"
+		}
+		return "配置选区、拾取和输出。选区方向键可配合 Shift 加速、Ctrl 移动。"
+	case pagePinKeys:
+		if runtime.GOOS == "darwin" {
+			return "配置贴图窗口的编辑、变换和移动。按 ⇧ 可加速移动。"
+		}
+		return "配置贴图窗口的编辑、变换和移动。按 Shift 可加速移动。"
+	default:
+		return fallback
+	}
 }
 
 const (
@@ -108,7 +127,7 @@ func (s *settings) view(c *ui.Context) {
 				if page.id == s.page {
 					ui.Column(c.Key("settings-heading")).Gap(5).Children(func() {
 						ui.Text(c, page.title).FontSize(23).Bold()
-						settingsNote(c, page.description)
+						settingsNote(c, settingsPageDescription(page.id, page.description))
 					})
 					break
 				}
@@ -150,6 +169,7 @@ func (s *settings) view(c *ui.Context) {
 				})
 				ui.PrimaryButton(c.Key("settings-save"), "保存全部").Disabled(s.saving || s.picking).OnClick(s.save)
 			})
+			s.app.bindWindowMenuShortcuts(c)
 		})
 	})
 }
@@ -213,7 +233,7 @@ func (s *settings) toolbarPage(c *ui.Context) {
 	}
 	hiddenEntries := make([]toolbarEntry, 0, len(toolbarCatalog))
 	for _, entry := range toolbarCatalog {
-		if entry.settings && !inMain[entry.id] {
+		if entry.settings && entry.supported() && !inMain[entry.id] {
 			hiddenEntries = append(hiddenEntries, entry)
 		}
 	}
@@ -356,6 +376,15 @@ func (s *settings) outputPage(c *ui.Context) {
 
 func (s *settings) ocrPage(c *ui.Context) {
 	settingsCard(c, "ocr-engine-card", "识别方式", func() {
+		if !ocr.SystemSupported() {
+			ui.Text(c, ocrLabelONNX).FontSize(13).Bold()
+			if !s.ocrStatus.Ready {
+				settingsNote(c, "当前系统没有内置文字识别，请先在下方下载离线识别文件以启用文字与表格识别。")
+			} else {
+				settingsNote(c, "已启用高精度离线识别：中英文、数字和复杂表格都在本机处理。")
+			}
+			return
+		}
 		choices := []string{ocrLabelSystem, ocrLabelONNX}
 		ui.Select(c.Key("ocr-engine-select"), &s.ocrChoice, choices).Label("识别方式").FillWidth().Disabled(s.saving || s.ocrBusy).
 			OnChange(func() {

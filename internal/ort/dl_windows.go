@@ -16,6 +16,12 @@ func loadLibrary(path string) (uintptr, error) {
 	return uintptr(handle), nil
 }
 
+func closeLibrary(handle uintptr) {
+	if handle != 0 {
+		_ = syscall.FreeLibrary(syscall.Handle(handle))
+	}
+}
+
 func findSymbol(handle uintptr, name string) (uintptr, error) {
 	return syscall.GetProcAddress(syscall.Handle(handle), name)
 }

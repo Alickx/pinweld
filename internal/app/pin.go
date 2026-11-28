@@ -5,11 +5,14 @@ import (
 	"fmt"
 	"image"
 	"math"
+	"runtime"
 	"slices"
 	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"pinweld/internal/ocr"
+	"pinweld/internal/platform"
 )
 
 // pin is a picture pinned to the screen: a window of its own, over every
@@ -313,7 +316,11 @@ func (p *pin) menu(m *ui.Menu) {
 	if keys.menuShortcut(m.Item("再编辑"), "pin-edit").Chosen() {
 		p.beginAnnotations()
 	}
-	if keys.menuShortcut(m.Item("识别文字与条码"), "pin-recognize").Chosen() {
+	recognizeLabel := "识别文字"
+	if ocr.BarcodeSupported() {
+		recognizeLabel = "识别文字与条码"
+	}
+	if keys.menuShortcut(m.Item(recognizeLabel), "pin-recognize").Chosen() {
 		p.recognize()
 	}
 	if m.Item("图片内容理解…").Chosen() {
@@ -325,8 +332,10 @@ func (p *pin) menu(m *ui.Menu) {
 	if keys.menuShortcut(m.Item("保存图片…"), "pin-save").Chosen() {
 		p.save()
 	}
-	if keys.menuShortcut(m.Item("打印…"), "pin-print").Chosen() {
-		p.app.printImage(p.img)
+	if platform.PrintSupported() {
+		if keys.menuShortcut(m.Item("打印…"), "pin-print").Chosen() {
+			p.app.printImage(p.img)
+		}
 	}
 	if p.text != "" && m.Item("复制原文").Chosen() {
 		mygo.Clipboard.WriteText(p.text)
@@ -346,7 +355,11 @@ func (p *pin) menu(m *ui.Menu) {
 	if keys.menuShortcut(m.Item("裁剪…"), "pin-crop").Chosen() {
 		p.beginCrop()
 	}
-	if keys.menuShortcut(m.Item("鼠标穿透（可从菜单栏恢复）"), "pin-lock").Checked(p.passthrough).Chosen() {
+	passthroughLabel := "鼠标穿透（可从系统托盘恢复）"
+	if runtime.GOOS == "darwin" {
+		passthroughLabel = "鼠标穿透（可从菜单栏恢复）"
+	}
+	if keys.menuShortcut(m.Item(passthroughLabel), "pin-lock").Checked(p.passthrough).Chosen() {
 		p.setPassthrough(!p.passthrough)
 	}
 	m.Separator()

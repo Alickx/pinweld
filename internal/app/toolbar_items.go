@@ -1,6 +1,10 @@
 package app
 
-import "slices"
+import (
+	"slices"
+
+	"pinweld/internal/platform"
+)
 
 // toolbarID stably identifies a configurable capture toolbar item in prefs.json.
 type toolbarID string
@@ -138,7 +142,17 @@ func (e toolbarEntry) icon() icon {
 	return actionIcon(e.action)
 }
 
+func (e toolbarEntry) supported() bool {
+	if e.id == tbiPrint {
+		return platform.PrintSupported()
+	}
+	return true
+}
+
 func (e toolbarEntry) available(ctx toolbarContext) bool {
+	if !e.supported() {
+		return false
+	}
 	switch e.id {
 	case tbiApply:
 		return ctx.pinned
@@ -173,7 +187,7 @@ func defaultToolbarOrder() []toolbarID {
 func allToolbarOrder() []toolbarID {
 	out := make([]toolbarID, 0, len(toolbarCatalog))
 	for _, entry := range toolbarCatalog {
-		if entry.settings {
+		if entry.settings && entry.supported() {
 			out = append(out, entry.id)
 		}
 	}
@@ -229,7 +243,7 @@ func toolbarOrder(raw []string) []toolbarID {
 	seen := make(map[toolbarID]bool, len(raw))
 	for _, value := range raw {
 		id := toolbarID(value)
-		if entry, ok := toolbarEntryByID(id); ok && entry.settings && !seen[id] {
+		if entry, ok := toolbarEntryByID(id); ok && entry.settings && entry.supported() && !seen[id] {
 			seen[id] = true
 			out = append(out, id)
 		}

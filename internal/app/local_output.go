@@ -25,12 +25,36 @@ import (
 
 const defaultFilename = "{kind}_{date}_{time}"
 
+var windowsReservedNames = map[string]bool{
+	"CON": true, "PRN": true, "AUX": true, "NUL": true,
+	"COM1": true, "COM2": true, "COM3": true, "COM4": true, "COM5": true,
+	"COM6": true, "COM7": true, "COM8": true, "COM9": true,
+	"LPT1": true, "LPT2": true, "LPT3": true, "LPT4": true, "LPT5": true,
+	"LPT6": true, "LPT7": true, "LPT8": true, "LPT9": true,
+}
+
 func validFilename(name string) bool {
 	if strings.TrimSpace(name) == "" || name == "." || name == ".." || len(name) > 160 ||
-		strings.ContainsAny(name, "/\\:") || strings.ContainsFunc(name, unicode.IsControl) {
+		strings.ContainsAny(name, `/\:*?"<>|`) || strings.ContainsFunc(name, unicode.IsControl) {
 		return false
 	}
-	return !strings.ContainsAny(outputName(name, "截图", time.Time{}, image.Pt(1, 1)), "{}")
+	// Windows rejects filenames ending with a trailing space or period, as well
+	// as DOS device names (CON, PRN, AUX, NUL, COM1-9, LPT1-9).
+	if strings.HasSuffix(name, " ") || strings.HasSuffix(name, ".") {
+		return false
+	}
+	rendered := outputName(name, "截图", time.Time{}, image.Pt(1, 1))
+	if strings.ContainsAny(rendered, "{}") {
+		return false
+	}
+	stem := rendered
+	if dot := strings.IndexByte(stem, '.'); dot >= 0 {
+		stem = stem[:dot]
+	}
+	if windowsReservedNames[strings.ToUpper(strings.TrimRight(stem, " "))] {
+		return false
+	}
+	return true
 }
 
 func outputName(template, kind string, instant time.Time, size image.Point) string {
@@ -133,18 +157,7 @@ func (out localOutput) write(img *image.RGBA, kind string, instant time.Time, qu
 }
 
 func writeUnique(dir, base, ext string, data []byte) (string, error) {
-	file, err := os.CreateTemp(dir, ".pinweld-export-*")
-	if err != nil {
-		return "", err
-	}
-	defer os.Remove(file.Name())
-	if _, err = file.Write(data); err == nil {
-		err = file.Sync()
-	}
-	if closeErr := file.Close(); err == nil {
-		err = closeErr
-	}
-	if err != nil {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
 	for index := 1; index <= 10000; index++ {
@@ -153,13 +166,30 @@ func writeUnique(dir, base, ext string, data []byte) (string, error) {
 			name += fmt.Sprintf("-%d", index)
 		}
 		path := filepath.Join(dir, name+"."+ext)
-		err := os.Link(file.Name(), path)
-		if err == nil {
-			return path, nil
-		}
-		if !errors.Is(err, fs.ErrExist) {
+		// Create exclusively with O_CREATE|O_EXCL instead of os.Link so quick
+		// exports work on FAT32/exFAT/SMB shares and Windows without hard-link
+		// restrictions, while still avoiding overwriting concurrent exports.
+		file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		if err != nil {
+			if errors.Is(err, fs.ErrExist) {
+				continue
+			}
 			return "", err
 		}
+		_, writeErr := file.Write(data)
+		if writeErr == nil {
+			writeErr = file.Sync()
+		}
+		closeErr := file.Close()
+		if writeErr != nil {
+			_ = os.Remove(path)
+			return "", writeErr
+		}
+		if closeErr != nil {
+			_ = os.Remove(path)
+			return "", closeErr
+		}
+		return path, nil
 	}
 	return "", errors.New("同名截图过多，请修改文件名模板")
 }

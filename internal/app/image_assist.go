@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -449,15 +450,19 @@ func (s *session) assistImage(target *annot) {
 			deadline.Stop()
 		}()
 		var marks []annot
-		message := "没有检测到可擦除的内容：请框选要去除的文字、条码或物体，或改用马赛克、模糊。"
+		message := noEraseContentMessage()
 		if privacy {
-			message = "未检测到受支持的隐私内容（号码、邮箱、人脸、条码），请人工检查后再分享。"
+			message = noPrivacyContentMessage()
 		}
 		if img := job.render(); img != nil {
 			result, err := ocr.AnalyzeContent(img, language, privacy)
 			switch {
 			case err != nil:
-				message = "本机识别失败：" + err.Error()
+				if errors.Is(err, ocr.ErrUnavailable) && !ocr.SystemSupported() {
+					message = "当前系统没有内置文字识别，请在设置 → 文字与表格识别下载高精度离线识别。"
+				} else {
+					message = "本机识别失败：" + err.Error()
+				}
 			case privacy:
 				for _, bounds := range redactRegions(result, job.sel) {
 					marks = append(marks, annot{tool: toolRedact, from: pt{X: bounds.X, Y: bounds.Y}, to: pt{X: bounds.maxX(), Y: bounds.maxY()}})
@@ -500,4 +505,37 @@ func (s *session) assistImage(target *annot) {
 			s.refresh(nil)
 		})
 	}()
+}
+
+func noEraseContentMessage() string {
+	targets := []string{"文字"}
+	if ocr.BarcodeSupported() {
+		targets = append(targets, "条码")
+	}
+	if ocr.ObjectSupported() {
+		targets = append(targets, "物体")
+	}
+	return "没有检测到可擦除的内容：请框选要去除的" + joinChineseOr(targets) + "，或改用马赛克、模糊。"
+}
+
+func noPrivacyContentMessage() string {
+	targets := []string{"号码", "邮箱"}
+	if ocr.FaceSupported() {
+		targets = append(targets, "人脸")
+	}
+	if ocr.BarcodeSupported() {
+		targets = append(targets, "条码")
+	}
+	return "未检测到受支持的隐私内容（" + strings.Join(targets, "、") + "），请人工检查后再分享。"
+}
+
+func joinChineseOr(items []string) string {
+	switch len(items) {
+	case 0:
+		return ""
+	case 1:
+		return items[0]
+	default:
+		return strings.Join(items[:len(items)-1], "、") + "或" + items[len(items)-1]
+	}
 }

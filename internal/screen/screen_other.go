@@ -1,8 +1,12 @@
-//go:build !darwin && !windows
+//go:build !darwin && !windows && (!linux || android)
 
 package screen
 
 import "image"
+
+// HideDesktopIconsSupported reports whether hiding desktop icons during capture
+// is supported on this platform.
+func HideDesktopIconsSupported() bool { return false }
 
 // Authorized reports whether the app may record the screen.
 func Authorized() bool { return false }

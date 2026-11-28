@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -157,7 +158,11 @@ func (d *pinDesk) view(c *ui.Context) {
 			ui.Text(c, fmt.Sprintf("%d / %d 张 · 仅本机", len(d.app.pins), pinCountLimit)).FontSize(12).TextColor(theme.TextMuted).Grow(1)
 			ui.Button(c.Key("pin-paste"), "从剪贴板贴图").Disabled(space.loading).OnClick(d.app.pasteAsPin)
 		})
-		ui.Text(c, "桌面只显示当前分组。⌘ 单击多选，⇧ 选择范围；隐藏的贴图可在这里恢复。").FontSize(12).TextColor(theme.TextMuted)
+		selectHint := "桌面只显示当前分组。Ctrl 单击多选，Shift 选择范围；隐藏的贴图可在这里恢复。"
+		if runtime.GOOS == "darwin" {
+			selectHint = "桌面只显示当前分组。⌘ 单击多选，⇧ 选择范围；隐藏的贴图可在这里恢复。"
+		}
+		ui.Text(c, selectHint).FontSize(12).TextColor(theme.TextMuted)
 		ui.Row(c).Grow(1).Gap(14).Children(func() {
 			d.groupSidebar(c)
 			d.pinList(c)
@@ -183,6 +188,7 @@ func (d *pinDesk) view(c *ui.Context) {
 				}
 			})
 		}
+		d.app.bindWindowMenuShortcuts(c)
 	})
 }
 

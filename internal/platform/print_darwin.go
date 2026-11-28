@@ -7,6 +7,9 @@ import (
 	"pinweld/internal/bridge"
 )
 
+// PrintSupported reports whether native PDF printing is supported on this platform.
+func PrintSupported() bool { return true }
+
 // PrintPDF opens the macOS print panel for a PDF document.
 func PrintPDF(data []byte) error {
 	if err := bridge.Load("PDFKit"); err != nil {

@@ -342,6 +342,7 @@ func (h *historyWindow) view(c *ui.Context) {
 		} else if h.status != "" {
 			ui.Text(c, h.status).FontSize(12).TextColor(t.TextMuted)
 		}
+		h.app.bindWindowMenuShortcuts(c)
 	})
 }
 
