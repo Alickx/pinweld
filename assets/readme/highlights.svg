@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="470" viewBox="0 0 1200 470" role="img" aria-labelledby="title desc">
+  <title id="title">Pinweld 四大核心优势</title>
+  <desc id="desc">展示 Pinweld 的四大核心优势：把图片牢牢焊在屏幕上、原生 GPU 极速流畅与控件级拾取、全离线精准表格与内容理解、完全本机的隐私打码与可回溯历史。</desc>
+  <defs>
+    <clipPath id="board-clip">
+      <rect width="1200" height="470" rx="26"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#board-clip)" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC',sans-serif">
+    <!-- Warm studio ivory surface -->
+    <rect width="1200" height="470" fill="#F5F3EE"/>
+    <rect width="1200" height="470" rx="26" fill="none" stroke="#E2DDD2" stroke-width="2"/>
+
+    <!-- Top header strip -->
+    <g transform="translate(52 38)">
+      <text x="0" y="16" fill="#78716C" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="15" font-weight="700" letter-spacing="2.2">WHY PINWELD · 核心优势</text>
+      <text x="0" y="54" fill="#141925" font-size="32" font-weight="800">不只是截完就走，而是让每一张图真正留在工作流里</text>
+    </g>
+
+    <!-- 2x2 Bento Grid of 4 Core Pillars -->
+    <!-- Card 1 (Top-Left, Accent Dark): 把图片焊在屏幕上 -->
+    <g transform="translate(52 118)">
+      <rect width="538" height="156" rx="18" fill="#141925"/>
+      <!-- Corner weld cue -->
+      <path d="M18 32 V18 H32" fill="none" stroke="#FF6B2B" stroke-width="2.5" stroke-linecap="round"/>
+      <circle cx="512" cy="28" r="6" fill="#FF6B2B"/>
+      <text x="34" y="48" fill="#FF9B6A" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="14" font-weight="700" letter-spacing="1.4">01 · WELD TO SCREEN</text>
+      <text x="34" y="84" fill="#F8F6F1" font-size="25" font-weight="800">把图片牢牢焊在桌面之上</text>
+      <text x="34" y="114" fill="#CBD5E1" font-size="18" font-weight="450">置顶悬浮、滚轮缩放、透明穿透、分组工作区，</text>
+      <text x="34" y="139" fill="#CBD5E1" font-size="18" font-weight="450">重启后原样恢复位置与状态，跨 Space 常驻参考。</text>
+    </g>
+
+    <!-- Card 2 (Top-Right): 原生 GPU 与控件级拾取 -->
+    <g transform="translate(610 118)">
+      <rect width="538" height="156" rx="18" fill="#FFFFFF" stroke="#E2DDD2" stroke-width="1.5"/>
+      <path d="M18 32 V18 H32" fill="none" stroke="#38BDF8" stroke-width="2.5" stroke-linecap="round"/>
+      <circle cx="512" cy="28" r="6" fill="#0284C7"/>
+      <text x="34" y="48" fill="#0284C7" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="14" font-weight="700" letter-spacing="1.4">02 · NATIVE SPEED &amp; PRECISION</text>
+      <text x="34" y="84" fill="#141925" font-size="25" font-weight="800">Go + 原生 GPU，指哪截哪</text>
+      <text x="34" y="114" fill="#475569" font-size="18" font-weight="450">无 Electron 沉重开销；自动识别窗口与内部控件，</text>
+      <text x="34" y="139" fill="#475569" font-size="18" font-weight="450">支持跨多显示器一次框选并自动按倍率无缝拼图。</text>
+    </g>
+
+    <!-- Card 3 (Bottom-Left): 双引擎离线表格与内容理解 -->
+    <g transform="translate(52 292)">
+      <rect width="538" height="156" rx="18" fill="#FFFFFF" stroke="#E2DDD2" stroke-width="1.5"/>
+      <path d="M18 32 V18 H32" fill="none" stroke="#10B981" stroke-width="2.5" stroke-linecap="round"/>
+      <circle cx="512" cy="28" r="6" fill="#059669"/>
+      <text x="34" y="48" fill="#059669" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="14" font-weight="700" letter-spacing="1.4">03 · OFFLINE TABLE &amp; OCR</text>
+      <text x="34" y="84" fill="#141925" font-size="25" font-weight="800">离线表格还原与内容理解</text>
+      <text x="34" y="114" fill="#475569" font-size="18" font-weight="450">Vision 快速引擎 + 可选离线 ONNX 高精度模型，</text>
+      <text x="34" y="139" fill="#475569" font-size="18" font-weight="450">直出 TSV/HTML/Markdown/XLSX、LaTeX 与离线翻译。</text>
+    </g>
+
+    <!-- Card 4 (Bottom-Right): 100% 本地隐私与闭环工具链 -->
+    <g transform="translate(610 292)">
+      <rect width="538" height="156" rx="18" fill="#FFFFFF" stroke="#E2DDD2" stroke-width="1.5"/>
+      <path d="M18 32 V18 H32" fill="none" stroke="#F59E0B" stroke-width="2.5" stroke-linecap="round"/>
+      <circle cx="512" cy="28" r="6" fill="#D97706"/>
+      <text x="34" y="48" fill="#B45309" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="14" font-weight="700" letter-spacing="1.4">04 · LOCAL-FIRST PRIVACY</text>
+      <text x="34" y="84" fill="#141925" font-size="25" font-weight="800">完全本地运行，分享更安心</text>
+      <text x="34" y="114" fill="#475569" font-size="18" font-weight="450">图片与文字绝不上传云端；本机一键隐私打码自动</text>
+      <text x="34" y="139" fill="#475569" font-size="18" font-weight="450">遮蔽人脸、手机号与卡号，且不保留可撤销原图。</text>
+    </g>
+  </g>
+</svg>

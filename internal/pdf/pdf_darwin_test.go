@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/ebitengine/purego/objc"
-	"snipaste/internal/bridge"
+	"pinweld/internal/bridge"
 )
 
 func TestExportPDFOpensInPDFKit(t *testing.T) {

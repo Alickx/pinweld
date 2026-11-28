@@ -54,8 +54,8 @@ function Await($WinRtTask, $ResultType) {
     return $netTask.Result
 }
 
-$imgPath = $env:SNIPASTE_OCR_IMAGE
-$langTag = $env:SNIPASTE_OCR_LANG
+$imgPath = $env:PINWELD_OCR_IMAGE
+$langTag = $env:PINWELD_OCR_LANG
 
 $engine = $null
 if ($langTag -and $langTag.Trim().Length -gt 0) {
@@ -185,7 +185,7 @@ func recognizePNG(data []byte, language string, codes, faces, objects bool) (Res
 		return Result{}, fmt.Errorf("ocr: invalid image: %w", err)
 	}
 
-	tmpFile, err := os.CreateTemp("", "snipaste-ocr-*.png")
+	tmpFile, err := os.CreateTemp("", "pinweld-ocr-*.png")
 	if err != nil {
 		return Result{}, fmt.Errorf("ocr: create temp image: %w", err)
 	}
@@ -220,8 +220,8 @@ func recognizePNG(data []byte, language string, codes, faces, objects bool) (Res
 	)
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 	cmd.Env = append(os.Environ(),
-		"SNIPASTE_OCR_IMAGE="+absPath,
-		"SNIPASTE_OCR_LANG="+mapWindowsOCRLanguage(language),
+		"PINWELD_OCR_IMAGE="+absPath,
+		"PINWELD_OCR_LANG="+mapWindowsOCRLanguage(language),
 	)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout

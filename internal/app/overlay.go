@@ -9,7 +9,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"snipaste/internal/screen"
+	"pinweld/internal/screen"
 )
 
 // mode is what the pointer does in a capture.

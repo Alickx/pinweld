@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"snipaste/internal/screen"
+	"pinweld/internal/screen"
 )
 
 func TestFixedPixelSelectionAcrossScales(t *testing.T) {

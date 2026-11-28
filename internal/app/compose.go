@@ -3,7 +3,7 @@ package app
 import (
 	"image"
 
-	"snipaste/internal/screen"
+	"pinweld/internal/screen"
 )
 
 // displayBox returns the area of a display in screen points, as a box.

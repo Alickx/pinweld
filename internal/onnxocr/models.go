@@ -292,7 +292,7 @@ func fetchOneURL(ctx context.Context, client *http.Client, dir, url string, asse
 	if err != nil {
 		return err
 	}
-	req.Header.Set("User-Agent", "Snipaste-Desktop/1.0")
+	req.Header.Set("User-Agent", "Pinweld-Desktop/1.0")
 	resp, err := client.Do(req)
 	if err != nil {
 		return err

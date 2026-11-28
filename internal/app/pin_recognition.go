@@ -8,7 +8,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
-	"snipaste/internal/ocr"
+	"pinweld/internal/ocr"
 )
 
 type pinRecognition struct {

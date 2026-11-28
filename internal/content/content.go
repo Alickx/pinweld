@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"snipaste/internal/contentnative"
-	"snipaste/internal/ocr"
+	"pinweld/internal/contentnative"
+	"pinweld/internal/ocr"
 )
 
 type Result struct {

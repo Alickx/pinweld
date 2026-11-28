@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/ebitengine/purego/objc"
-	"snipaste/internal/bridge"
+	"pinweld/internal/bridge"
 )
 
 var sckErrorDomain uintptr

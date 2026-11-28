@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="132" viewBox="0 0 1200 132" role="img" aria-labelledby="title desc">
+  <title id="title">01 · 核心功能全景</title>
+  <desc id="desc">章节标题：从截图拾取、桌面焊图到离线内容理解的核心功能总览。</desc>
+  <rect width="1200" height="132" rx="22" fill="#F5F3EE"/>
+  <rect width="1200" height="132" rx="22" fill="none" stroke="#E2DDD2" stroke-width="1.5"/>
+  <path d="M22 40 V22 H40" fill="none" stroke="#FF6B2B" stroke-width="3" stroke-linecap="round"/>
+  <path d="M1160 110 H1178 V92" fill="none" stroke="#CBD5E1" stroke-width="3" stroke-linecap="round"/>
+  <g font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC',sans-serif">
+    <text x="56" y="38" fill="#78716C" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="15" font-weight="700" letter-spacing="2.4">01 · CORE CAPABILITIES</text>
+    <rect x="56" y="50" width="44" height="5" rx="2.5" fill="#FF6B2B"/>
+    <text x="56" y="102" fill="#141925" font-size="40" font-weight="800">核心功能全景</text>
+    <text x="1142" y="102" text-anchor="end" fill="#E3DFD5" font-size="76" font-weight="850">01</text>
+    <circle cx="1044" cy="92" r="7" fill="#FF6B2B"/>
+  </g>
+</svg>

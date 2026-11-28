@@ -103,7 +103,7 @@ def exercise(client, history, data):
     wait(lambda: contains(workbench, "2 张") and ready(workbench, "workbench-file"), "combined two pictures")
     client.press(workbench, "workbench-file")
     wait(lambda: contains(workbench, "已复制文件"), "native file clipboard")
-    exports = list((data / "transfers").glob("Snipaste_*.png"))
+    exports = list((data / "transfers").glob("Pinweld_*.png"))
     assert len(exports) == 1 and exports[0].read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
 
     client.call("menu", window=history, path=["文件", "独立取色器…"])
@@ -120,7 +120,7 @@ def main():
         temp = Path(temporary)
         binary = temp / "SnipasteQA"
         data = temp / "data"
-        subprocess.run(["go", "build", "-tags", "e2e", "-o", str(binary), "./cmd/snipaste"], cwd=ROOT, check=True)
+        subprocess.run(["go", "build", "-tags", "e2e", "-o", str(binary), "./cmd/pinweld"], cwd=ROOT, check=True)
         env = os.environ | {
             "SNIPASTE_DATA_DIR": str(data),
             "SNIPASTE_HISTORY_ON_START": "1",

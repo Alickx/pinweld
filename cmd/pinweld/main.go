@@ -1,12 +1,12 @@
-// Command snipaste captures the screen, lets the user pick a region and draw
+// Command pinweld captures the screen, lets the user pick a region and draw
 // on it, and puts the result on the clipboard, in a file or on the screen as
-// a pinned picture, in the manner of Snipaste.
+// a pinned picture welded above other windows.
 package main
 
 import (
 	"log"
 
-	"snipaste/internal/app"
+	"pinweld/internal/app"
 )
 
 func main() {

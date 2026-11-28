@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
-	"snipaste/internal/pdf"
-	"snipaste/internal/platform"
-	"snipaste/internal/screen"
+	"pinweld/internal/pdf"
+	"pinweld/internal/platform"
+	"pinweld/internal/screen"
 )
 
 // renderJob is what rendering a selection needs, taken while the capture is

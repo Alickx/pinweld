@@ -63,7 +63,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="snipaste-qa-") as temporary:
         temp = Path(temporary)
         binary = temp / "SnipasteQA"
-        subprocess.run(["go", "build", "-tags", "e2e", "-o", str(binary), "./cmd/snipaste"], cwd=ROOT, check=True)
+        subprocess.run(["go", "build", "-tags", "e2e", "-o", str(binary), "./cmd/pinweld"], cwd=ROOT, check=True)
         env = os.environ | {
             "SNIPASTE_DATA_DIR": str(temp / "data"),
             "SNIPASTE_HISTORY_ON_START": "1",
@@ -121,7 +121,7 @@ def main():
             try:
                 process, history_id = start()
                 client.call("menu", window=history_id, path=["文件", "设置…"])
-                settings_id = wait(lambda: client.window("Snipaste 设置"), "settings window")["id"]
+                settings_id = wait(lambda: client.window("Pinweld 设置"), "settings window")["id"]
                 assert not any(n.get("key") == "capture-ui" for n in client.nodes(settings_id)), "shortcut field on capture settings page"
                 client.press(settings_id, "app-keys")
                 client.call("act", window=settings_id, key="capture-ui", action="setValue", text="F4")
@@ -144,7 +144,7 @@ def main():
                     preview = client.call("capture", window=settings_id)
                     Path(preview_path).write_bytes(base64.b64decode(preview["png"]))
                 client.press(settings_id, "settings-save")
-                wait(lambda: client.window("Snipaste 设置") is None, "successful settings save")
+                wait(lambda: client.window("Pinweld 设置") is None, "successful settings save")
                 saved = json.loads((temp / "data" / "prefs.json").read_text())
                 assert (saved["captureShortcut"], saved["pinShortcut"]) == ("F4", "F3")
                 assert saved["shortcuts"]["pin"] == "F8"

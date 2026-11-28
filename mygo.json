@@ -1,8 +1,8 @@
 {
-  "name": "Snipaste MyGo",
-  "identifier": "dev.snipaste.mygo.app",
+  "name": "Pinweld",
+  "identifier": "dev.pinweld.app",
   "version": "0.1.1",
-  "main": "./cmd/snipaste",
+  "main": "./cmd/pinweld",
   "out": "build",
   "macos": {
     "signingIdentity": "Snipaste Dev",

@@ -10,8 +10,8 @@ import (
 	"html"
 	"strings"
 
-	"snipaste/internal/contentnative"
-	"snipaste/internal/ocr"
+	"pinweld/internal/contentnative"
+	"pinweld/internal/ocr"
 )
 
 const (

@@ -13,7 +13,7 @@ import (
 	"github.com/egoist/mygo"
 	_ "github.com/egoist/mygo/plugins/automation"
 	"golang.org/x/image/draw"
-	"snipaste/internal/screen"
+	"pinweld/internal/screen"
 )
 
 // Test builds can freeze a synthetic desktop to exercise the real editor and

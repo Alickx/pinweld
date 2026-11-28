@@ -8,7 +8,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"snipaste/internal/screen"
+	"pinweld/internal/screen"
 )
 
 type windowStyle struct {

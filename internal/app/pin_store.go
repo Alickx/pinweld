@@ -17,7 +17,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"snipaste/internal/fileutil"
+	"pinweld/internal/fileutil"
 )
 
 const (

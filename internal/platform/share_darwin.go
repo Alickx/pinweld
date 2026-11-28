@@ -4,7 +4,7 @@ import (
 	"errors"
 
 	"github.com/ebitengine/purego/objc"
-	"snipaste/internal/bridge"
+	"pinweld/internal/bridge"
 )
 
 // ShareFile shares a local file path via macOS AirDrop.

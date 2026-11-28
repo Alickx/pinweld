@@ -8,8 +8,8 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"snipaste/internal/screen"
-	"snipaste/internal/stitch"
+	"pinweld/internal/screen"
+	"pinweld/internal/stitch"
 )
 
 type scrollSource func(screen.Options) (*image.RGBA, error)

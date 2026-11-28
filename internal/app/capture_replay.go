@@ -7,7 +7,7 @@ import (
 	"image/png"
 
 	"github.com/egoist/mygo/ui"
-	"snipaste/internal/history"
+	"pinweld/internal/history"
 )
 
 type captureReplay struct {

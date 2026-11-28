@@ -4,7 +4,7 @@ import (
 	"errors"
 
 	"github.com/ebitengine/purego/objc"
-	"snipaste/internal/bridge"
+	"pinweld/internal/bridge"
 )
 
 // PrintPDF opens the macOS print panel for a PDF document.

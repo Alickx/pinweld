@@ -9,7 +9,7 @@ import (
 	"sync"
 
 	"github.com/ebitengine/purego"
-	"snipaste/internal/bridge"
+	"pinweld/internal/bridge"
 )
 
 // cgWindows holds the two Core Graphics calls the window list needs, and the

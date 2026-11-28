@@ -12,7 +12,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"snipaste/internal/fileutil"
+	"pinweld/internal/fileutil"
 )
 
 type captureDelay struct{ timer *time.Timer }

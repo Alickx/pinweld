@@ -19,8 +19,8 @@ import (
 	"github.com/egoist/mygo"
 	"golang.org/x/image/bmp"
 	"golang.org/x/image/tiff"
-	"snipaste/internal/fileutil"
-	"snipaste/internal/pdf"
+	"pinweld/internal/fileutil"
+	"pinweld/internal/pdf"
 )
 
 const defaultFilename = "{kind}_{date}_{time}"
@@ -133,7 +133,7 @@ func (out localOutput) write(img *image.RGBA, kind string, instant time.Time, qu
 }
 
 func writeUnique(dir, base, ext string, data []byte) (string, error) {
-	file, err := os.CreateTemp(dir, ".snipaste-export-*")
+	file, err := os.CreateTemp(dir, ".pinweld-export-*")
 	if err != nil {
 		return "", err
 	}

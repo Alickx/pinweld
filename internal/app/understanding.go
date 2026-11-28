@@ -13,9 +13,9 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"golang.org/x/image/draw"
-	"snipaste/internal/content"
-	"snipaste/internal/contentnative"
-	"snipaste/internal/fileutil"
+	"pinweld/internal/content"
+	"pinweld/internal/contentnative"
+	"pinweld/internal/fileutil"
 )
 
 type understandingWindow struct {

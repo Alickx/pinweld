@@ -2,7 +2,7 @@
 
 package screen
 
-import "snipaste/internal/bridge"
+import "pinweld/internal/bridge"
 
 // frontmostPID returns the process of the app in front, as the user sees it.
 // The app of a screenshot tool never comes in front: its panels take the

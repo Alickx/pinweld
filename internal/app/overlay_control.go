@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
-	"snipaste/internal/ax"
-	"snipaste/internal/screen"
+	"pinweld/internal/ax"
+	"pinweld/internal/screen"
 )
 
 // trackWindow finds the window under the pointer, which a click picks: the

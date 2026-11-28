@@ -9,7 +9,7 @@ import (
 	"unsafe"
 
 	"github.com/ebitengine/purego"
-	"snipaste/internal/bridge"
+	"pinweld/internal/bridge"
 )
 
 // axAPI holds the accessibility functions the package calls, bound once.

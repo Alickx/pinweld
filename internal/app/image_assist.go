@@ -13,7 +13,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"golang.org/x/text/unicode/norm"
-	"snipaste/internal/ocr"
+	"pinweld/internal/ocr"
 )
 
 var privateText = regexp.MustCompile(`(?i)[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}|(?:^|[^0-9a-z])(?:1[3-9]\d[ -]?\d{4}[ -]?\d{4}|(?:0\d{2,3}[ -]|\+\d{1,3}[ .-])\d[\d .-]{5,}\d|\d{3}[ .-]\d{3}[ .-]\d{4}|\d{17}[0-9x])(?:[^0-9a-z]|$)`)

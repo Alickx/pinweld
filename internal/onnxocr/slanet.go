@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"golang.org/x/image/draw"
-	"snipaste/internal/ocr"
+	"pinweld/internal/ocr"
 )
 
 const slanetInputSize = 488

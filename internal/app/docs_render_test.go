@@ -16,7 +16,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-	"snipaste/internal/screen"
+	"pinweld/internal/screen"
 )
 
 // docsDesktop draws a desktop for the pictures: a wallpaper, the menu bar, a
@@ -38,7 +38,7 @@ func docsDesktop(w, h int, scale float32) *screen.Shot {
 			}
 			// The menu bar.
 			p.Fill(ui.Rect{W: r.W, H: 26}, ui.RGBA(16, 17, 22, 0.75), 0)
-			p.Text(14, 5, "Snipaste", 13, ui.RGBA(255, 255, 255, 0.95))
+			p.Text(14, 5, "Pinweld", 13, ui.RGBA(255, 255, 255, 0.95))
 			p.Text(90, 5, "文件", 12, ui.RGBA(255, 255, 255, 0.65))
 			p.Text(128, 5, "编辑", 12, ui.RGBA(255, 255, 255, 0.65))
 			p.Text(166, 5, "窗口", 12, ui.RGBA(255, 255, 255, 0.65))
@@ -52,7 +52,7 @@ func docsDesktop(w, h int, scale float32) *screen.Shot {
 			for i, c := range []ui.Color{ui.RGB(255, 95, 87), ui.RGB(255, 189, 46), ui.RGB(40, 200, 64)} {
 				p.Fill(ui.Rect{X: win.X + 18 + float32(i)*18, Y: win.Y + 14, W: 10, H: 10}, c, 5)
 			}
-			p.Text(win.X+win.W/2-80, win.Y+11, "Snipaste — 截图与贴图", 12.5, ui.RGBA(255, 255, 255, 0.75))
+			p.Text(win.X+win.W/2-80, win.Y+11, "Pinweld — 截图与贴图", 12.5, ui.RGBA(255, 255, 255, 0.75))
 
 			// The sidebar.
 			side := ui.Rect{X: win.X + 1, Y: win.Y + 34, W: 170, H: win.H - 35}
@@ -69,7 +69,7 @@ func docsDesktop(w, h int, scale float32) *screen.Shot {
 			// The document.
 			x := win.X + 196
 			y := win.Y + 52
-			p.Text(x, y, "与 Snipaste 的差距", 21, ui.RGBA(255, 255, 255, 0.95))
+			p.Text(x, y, "Pinweld 核心能力", 21, ui.RGBA(255, 255, 255, 0.95))
 			p.Text(x, y+38, "控件级识别、跨屏一次框选、标注旋转与吸附，文字识别的表格列对齐。", 12.5, ui.RGBA(255, 255, 255, 0.55))
 			p.Text(x, y+58, "下面这张表是识别结果的排列：每格一列，制表符分开。", 12.5, ui.RGBA(255, 255, 255, 0.55))
 
@@ -190,7 +190,7 @@ func TestRenderDocs(t *testing.T) {
 	hover.hasSel = false
 	hover.tool = toolSelect
 	hover.hover = box{X: 484, Y: 134, W: 236, H: 176}
-	hover.hoverWin = &screen.Window{Owner: "Snipaste", Title: "Snipaste 设置"}
+	hover.hoverWin = &screen.Window{Owner: "Pinweld", Title: "Pinweld 设置"}
 	hover.hoverCtrl = box{X: 630, Y: 268, W: 72, H: 28}
 	hover.ctrlLabel = "按钮 保存"
 	hover.hasHover = true

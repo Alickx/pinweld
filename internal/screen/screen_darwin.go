@@ -12,7 +12,7 @@ import (
 	"unsafe"
 
 	"github.com/ebitengine/purego"
-	"snipaste/internal/bridge"
+	"pinweld/internal/bridge"
 )
 
 // cgRect is CGRect: a rectangle of the display's points.

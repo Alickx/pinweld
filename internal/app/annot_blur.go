@@ -4,7 +4,7 @@ import (
 	"image"
 	"math"
 
-	"snipaste/internal/screen"
+	"pinweld/internal/screen"
 )
 
 var blurStrengths = [...]int{3, 6, 10}

@@ -9,7 +9,7 @@ import (
 
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
-	"snipaste/internal/screen"
+	"pinweld/internal/screen"
 )
 
 func testSolid(width, height int, value color.Color) *image.RGBA {

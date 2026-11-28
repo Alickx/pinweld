@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"snipaste/internal/contentnative"
+	"pinweld/internal/contentnative"
 )
 
 func archiveParts(t *testing.T, data []byte, err error) map[string]string {

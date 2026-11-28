@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
-	"snipaste/internal/ax"
+	"pinweld/internal/ax"
 )
 
 const (
@@ -31,7 +31,7 @@ var settingsPages = [...]struct{ id, section, title, description string }{
 	{pageOCR, sectionFeature, "文字与表格识别", "选择本地识别方式，管理高精度离线识别文件。"},
 	{pageHistory, sectionFeature, "截图历史", "管理本机截图记录的容量与保存内容。"},
 	{pagePalette, sectionFeature, "标注配色", "定制截图和贴图编辑器的 8 个工具栏色块。"},
-	{pageAppKeys, sectionKeys, "全局与应用内", "全局快捷键可在其他应用内触发；应用内快捷键仅在 Snipaste 中生效。"},
+	{pageAppKeys, sectionKeys, "全局与应用内", "全局快捷键可在其他应用内触发；应用内快捷键仅在 Pinweld 中生效。"},
 	{pageCaptureKeys, sectionKeys, "截图操作", "配置选区、拾取和输出。选区方向键可配合 ⇧ 加速、⌘ 移动。"},
 	{pageAnnotKeys, sectionKeys, "标注工具", "切换绘图工具、编辑标注及确认文字。"},
 	{pagePinKeys, sectionKeys, "贴图操作", "配置贴图窗口的编辑、变换和移动。按 ⇧ 可加速移动。"},

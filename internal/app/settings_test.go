@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-	"snipaste/internal/history"
+	"pinweld/internal/history"
 )
 
 func TestShortcutPairSwapAndRollback(t *testing.T) {

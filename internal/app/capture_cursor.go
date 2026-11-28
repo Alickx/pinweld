@@ -5,7 +5,7 @@ import (
 	"math"
 
 	"github.com/egoist/mygo/ui"
-	"snipaste/internal/screen"
+	"pinweld/internal/screen"
 )
 
 func (o *overlay) cursorPixel() image.Point {

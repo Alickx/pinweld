@@ -15,7 +15,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/transfer"
 	_ "golang.org/x/image/webp"
-	"snipaste/internal/platform"
+	"pinweld/internal/platform"
 )
 
 const transferLimit = 128 << 20
@@ -49,7 +49,7 @@ func prepareImageTransfer(img *image.RGBA) (imageTransfer, error) {
 		if err != nil {
 			return out, err
 		}
-		dir = filepath.Join(root, "Snipaste MyGo", "Transfers")
+		dir = filepath.Join(root, "Pinweld", "Transfers")
 	}
 	transferMu.Lock()
 	defer transferMu.Unlock()
@@ -63,7 +63,7 @@ func prepareImageTransfer(img *image.RGBA) (imageTransfer, error) {
 	}
 	var total int64
 	for _, file := range files {
-		if !strings.HasPrefix(file.Name(), "Snipaste_") || !strings.HasSuffix(file.Name(), ".png") || !file.Type().IsRegular() {
+		if (!strings.HasPrefix(file.Name(), "Pinweld_") && !strings.HasPrefix(file.Name(), "Snipaste_")) || !strings.HasSuffix(file.Name(), ".png") || !file.Type().IsRegular() {
 			continue
 		}
 		if info, err := file.Info(); err == nil {
@@ -75,7 +75,7 @@ func prepareImageTransfer(img *image.RGBA) (imageTransfer, error) {
 	if total+int64(len(data)) > 256<<20 {
 		return out, errors.New("临时传输空间已满，请先保存为本地文件")
 	}
-	file, err := os.CreateTemp(dir, "Snipaste_"+now.Format("2006-01-02_15-04-05")+"_*.png")
+	file, err := os.CreateTemp(dir, "Pinweld_"+now.Format("2006-01-02_15-04-05")+"_*.png")
 	if err != nil {
 		return out, err
 	}

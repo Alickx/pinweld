@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-	"snipaste/internal/ax"
-	"snipaste/internal/screen"
+	"pinweld/internal/ax"
+	"pinweld/internal/screen"
 )
 
 // gradientShot is a frozen display whose pixels change with their place, so

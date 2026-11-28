@@ -13,10 +13,10 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"snipaste/internal/ax"
-	"snipaste/internal/fileutil"
-	"snipaste/internal/history"
-	"snipaste/internal/onnxocr"
+	"pinweld/internal/ax"
+	"pinweld/internal/fileutil"
+	"pinweld/internal/history"
+	"pinweld/internal/onnxocr"
 )
 
 const (
@@ -86,13 +86,17 @@ func (a *app) syncOCREngine() {
 
 func dataDir() (string, error) {
 	if !mygo.IsDev() && mygo.App.IsPackaged() {
-		// Keep the production data in place after changing the bundle name
-		// so it can be distinguished from the original app in System Settings.
 		base, err := os.UserConfigDir()
 		if err != nil {
 			return "", err
 		}
-		dir := filepath.Join(base, "Snipaste")
+		dir := filepath.Join(base, "Pinweld")
+		if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
+			legacy := filepath.Join(base, "Snipaste")
+			if info, lerr := os.Stat(legacy); lerr == nil && info.IsDir() {
+				_ = os.Rename(legacy, dir)
+			}
+		}
 		return dir, os.MkdirAll(dir, 0o755)
 	}
 	if dir := os.Getenv("SNIPASTE_DATA_DIR"); mygo.IsDev() && dir != "" {
@@ -191,7 +195,7 @@ func (a *app) openSettings() {
 	s := newSettings(a)
 	a.settings = s
 	s.win = mygo.NewWindow(mygo.WindowOptions{
-		Title:     "Snipaste 设置",
+		Title:     "Pinweld 设置",
 		Width:     760,
 		Height:    600,
 		MinWidth:  640,

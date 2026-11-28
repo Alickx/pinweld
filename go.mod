@@ -1,4 +1,4 @@
-module snipaste
+module pinweld
 
 go 1.27.3
 

@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="310" viewBox="0 0 1200 310" role="img" aria-labelledby="title desc">
+  <title id="title">Pinweld 四步极速工作流</title>
+  <desc id="desc">展示 Pinweld 从冻结抓屏、标注与隐私处理、一键焊图或内容理解，到多格式导出的全链路工作流。</desc>
+  <defs>
+    <clipPath id="wf-clip">
+      <rect width="1200" height="310" rx="24"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#wf-clip)" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC',sans-serif">
+    <rect width="1200" height="310" fill="#141925"/>
+    <rect width="1200" height="310" rx="24" fill="none" stroke="#28334A" stroke-width="2"/>
+
+    <!-- Header -->
+    <text x="52" y="44" fill="#94A3B8" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="15" font-weight="700" letter-spacing="2.2">WORKFLOW · 从一帧画面到任何目的地</text>
+    <text x="52" y="80" fill="#F8F6F1" font-size="28" font-weight="800">一次触发，覆盖截图、标注、贴图与识别全流程</text>
+
+    <!-- Step 1 -->
+    <g transform="translate(52 112)">
+      <rect width="252" height="164" rx="16" fill="#1B2334" stroke="#2D3A54" stroke-width="1.5"/>
+      <rect x="20" y="18" width="58" height="24" rx="6" fill="#FF6B2B"/>
+      <text x="49" y="35" text-anchor="middle" fill="#FFFFFF" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="13" font-weight="700">⌘⇧A</text>
+      <text x="20" y="76" fill="#F8F6F1" font-size="22" font-weight="750">冻结与拾取</text>
+      <text x="20" y="106" fill="#CBD5E1" font-size="17">窗口 / 控件自动贴边</text>
+      <text x="20" y="132" fill="#94A3B8" font-size="16">跨屏框选 · 滚动长截图</text>
+    </g>
+
+    <!-- Arrow 1->2 -->
+    <path d="M312 194 H328 M322 188 L328 194 L322 200" fill="none" stroke="#FF6B2B" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <!-- Step 2 -->
+    <g transform="translate(336 112)">
+      <rect width="252" height="164" rx="16" fill="#1B2334" stroke="#2D3A54" stroke-width="1.5"/>
+      <rect x="20" y="18" width="76" height="24" rx="6" fill="#2A3750"/>
+      <text x="58" y="35" text-anchor="middle" fill="#38BDF8" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="13" font-weight="700">R / M / I</text>
+      <text x="20" y="76" fill="#F8F6F1" font-size="22" font-weight="750">标注与打码</text>
+      <text x="20" y="106" fill="#CBD5E1" font-size="17">矢量图形 · 磁吸对齐</text>
+      <text x="20" y="132" fill="#94A3B8" font-size="16">智能擦除 · 一键隐私遮蔽</text>
+    </g>
+
+    <!-- Arrow 2->3 -->
+    <path d="M596 194 H612 M606 188 L612 194 L606 200" fill="none" stroke="#FF6B2B" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <!-- Step 3 -->
+    <g transform="translate(620 112)">
+      <rect width="252" height="164" rx="16" fill="#20283B" stroke="#FF6B2B" stroke-width="1.8"/>
+      <rect x="20" y="18" width="80" height="24" rx="6" fill="#FF6B2B"/>
+      <text x="60" y="35" text-anchor="middle" fill="#FFFFFF" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="13" font-weight="700">⌘T / F3</text>
+      <text x="20" y="76" fill="#F8F6F1" font-size="22" font-weight="750">焊图到桌面</text>
+      <text x="20" y="106" fill="#CBD5E1" font-size="17">置顶缩放 · 鼠标穿透</text>
+      <text x="20" y="132" fill="#FFB68A" font-size="16">多分组工作区 · 重启恢复</text>
+    </g>
+
+    <!-- Arrow 3->4 -->
+    <path d="M880 194 H896 M890 188 L896 194 L890 200" fill="none" stroke="#FF6B2B" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <!-- Step 4 -->
+    <g transform="translate(904 112)">
+      <rect width="244" height="164" rx="16" fill="#1B2334" stroke="#2D3A54" stroke-width="1.5"/>
+      <rect x="20" y="18" width="86" height="24" rx="6" fill="#16352E"/>
+      <text x="63" y="35" text-anchor="middle" fill="#34D399" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="13" font-weight="700">⌘R / ⌘S</text>
+      <text x="20" y="76" fill="#F8F6F1" font-size="22" font-weight="750">识别与导出</text>
+      <text x="20" y="106" fill="#CBD5E1" font-size="17">文字 / 表格 / 公式直出</text>
+      <text x="20" y="132" fill="#94A3B8" font-size="16">剪贴板 · 多格式 · 历史库</text>
+    </g>
+  </g>
+</svg>

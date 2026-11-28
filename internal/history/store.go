@@ -19,7 +19,7 @@ import (
 	"time"
 
 	"golang.org/x/image/draw"
-	"snipaste/internal/fileutil"
+	"pinweld/internal/fileutil"
 )
 
 const (

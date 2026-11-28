@@ -8,8 +8,8 @@ import (
 	"strings"
 	"sync"
 
-	"snipaste/internal/ocr"
-	"snipaste/internal/ort"
+	"pinweld/internal/ocr"
+	"pinweld/internal/ort"
 )
 
 // Pipeline holds live ONNX Runtime sessions for PP-OCRv4 det/rec and

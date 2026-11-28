@@ -9,7 +9,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"snipaste/internal/history"
+	"pinweld/internal/history"
 )
 
 // remember records a successful output without keeping disk I/O on the UI

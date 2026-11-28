@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"snipaste/internal/history"
+	"pinweld/internal/history"
 )
 
 func TestHistoryViewSelectionAndEmptyLifecycle(t *testing.T) {

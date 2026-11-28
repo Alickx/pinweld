@@ -15,9 +15,9 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"snipaste/internal/ax"
-	"snipaste/internal/history"
-	"snipaste/internal/screen"
+	"pinweld/internal/ax"
+	"pinweld/internal/history"
+	"pinweld/internal/screen"
 )
 
 // app is what the tray, the shortcuts and the windows act on.
@@ -336,7 +336,7 @@ func (a *app) setupTray() {
 		ID:             "main",
 		Icon:           icon,
 		IconIsTemplate: true,
-		ToolTip:        "Snipaste",
+		ToolTip:        "Pinweld",
 		Menu:           a.trayMenu(),
 	})
 	if err != nil {

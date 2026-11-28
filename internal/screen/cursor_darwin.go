@@ -8,7 +8,7 @@ import (
 	"github.com/ebitengine/purego"
 	"github.com/ebitengine/purego/objc"
 	"golang.org/x/image/draw"
-	"snipaste/internal/bridge"
+	"pinweld/internal/bridge"
 )
 
 type cgPoint struct{ X, Y float64 }

@@ -7,9 +7,9 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/transfer"
-	"snipaste/internal/content"
-	"snipaste/internal/contentnative"
-	"snipaste/internal/ocr"
+	"pinweld/internal/content"
+	"pinweld/internal/contentnative"
+	"pinweld/internal/ocr"
 )
 
 // writeTableClipboard writes both plain-text TSV and HTML <table>

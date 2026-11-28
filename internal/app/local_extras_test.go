@@ -10,9 +10,9 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-	"snipaste/internal/ax"
-	"snipaste/internal/ocr"
-	"snipaste/internal/screen"
+	"pinweld/internal/ax"
+	"pinweld/internal/ocr"
+	"pinweld/internal/screen"
 )
 
 func TestActiveWindowUsesFrontAppZOrder(t *testing.T) {

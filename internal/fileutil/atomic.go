@@ -8,7 +8,7 @@ import (
 // WriteFile replaces a file only after its complete contents reach disk.
 // A failed write leaves the previous file intact.
 func WriteFile(path string, data []byte, mode os.FileMode) error {
-	f, err := os.CreateTemp(filepath.Dir(path), ".snipaste-*")
+	f, err := os.CreateTemp(filepath.Dir(path), ".pinweld-*")
 	if err != nil {
 		return err
 	}

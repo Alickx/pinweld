@@ -267,7 +267,7 @@ func NewEngine(libPath string) (*Engine, error) {
 	purego.RegisterFunc(&e.fn.releaseValue, api.ReleaseValue)
 	purego.RegisterFunc(&e.fn.run, api.Run)
 
-	logID := append([]byte("snipaste"), 0)
+	logID := append([]byte("pinweld"), 0)
 	if err := e.check(e.fn.createEnv(ortLoggingLevelError, &logID[0], &e.env)); err != nil {
 		return nil, fmt.Errorf("ort: CreateEnv: %w", err)
 	}

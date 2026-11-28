@@ -106,7 +106,7 @@ def main():
             "filenameTemplate": "p0-{width}x{height}", "controlPick": False,
         }))
         binary = temp / "SnipasteP0QA"
-        subprocess.run(["go", "build", "-tags", "e2e", "-o", str(binary), "./cmd/snipaste"], cwd=ROOT, check=True)
+        subprocess.run(["go", "build", "-tags", "e2e", "-o", str(binary), "./cmd/pinweld"], cwd=ROOT, check=True)
         env = os.environ | {
             "SNIPASTE_DATA_DIR": str(data), "SNIPASTE_HISTORY_ON_START": "1",
             "SNIPASTE_QA_FIXTURE": str(ROOT / "docs" / "screenshot.png"),
