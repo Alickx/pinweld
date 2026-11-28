@@ -8,6 +8,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"testing"
 )
@@ -61,7 +62,7 @@ func TestHistoryRoundTripAndRestart(t *testing.T) {
 	}
 	for _, path := range []string{s.path(e.ID, false), s.path(e.ID, true), filepath.Join(dir, "index.json")} {
 		info, err := os.Stat(path)
-		if err != nil || info.Mode().Perm() != 0o600 {
+		if err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o600) {
 			t.Errorf("private file %s: %v", path, err)
 		}
 	}

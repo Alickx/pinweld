@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"testing"
 
@@ -282,8 +283,12 @@ func TestShortcutSymbolDisplayAndParsing(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if p.CaptureShortcut != "CmdOrCtrl+Shift+K" {
-		t.Fatalf("CaptureShortcut = %q, want CmdOrCtrl+Shift+K", p.CaptureShortcut)
+	wantCapture := "CmdOrCtrl+Shift+K"
+	if runtime.GOOS != "darwin" {
+		wantCapture = "Cmd+Shift+K"
+	}
+	if p.CaptureShortcut != wantCapture {
+		t.Fatalf("CaptureShortcut = %q, want %s", p.CaptureShortcut, wantCapture)
 	}
 	if p.Shortcuts["rect"] != "Alt+B" {
 		t.Fatalf("rect shortcut = %q, want Alt+B", p.Shortcuts["rect"])

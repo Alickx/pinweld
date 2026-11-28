@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -28,7 +29,7 @@ func TestPinWorkspaceSnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if first.Mode().Perm() != 0o600 {
+	if runtime.GOOS != "windows" && first.Mode().Perm() != 0o600 {
 		t.Fatalf("asset permissions: %o", first.Mode().Perm())
 	}
 	index.Pins[0].X++
