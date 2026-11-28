@@ -97,7 +97,7 @@ def exercise(client, start, stop, data):
                  not any(entry["Passthrough"] for entry in records()) and state(), "mixed visibility saved")
     before = {win["id"]: win for win in windows()}
     assert before[pin]["visible"] and not before[second["id"]]["visible"]
-    if target := os.environ.get("SNIPASTE_QA_PIN_WORKSPACE_PNG"):
+    if target := os.environ.get("PINWELD_QA_PIN_WORKSPACE_PNG"):
         result = client.call("capture", window=desk)
         Path(target).write_bytes(base64.b64decode(result["png"]))
 
@@ -131,18 +131,18 @@ def exercise(client, start, stop, data):
 def main():
     with tempfile.TemporaryDirectory(prefix="snipaste-pins-") as temporary:
         temp = Path(temporary)
-        binary = temp / "SnipasteQA"
+        binary = temp / "PinweldQA"
         data = temp / "data"
         subprocess.run(["go", "build", "-tags", "e2e", "-o", str(binary), "./cmd/pinweld"], cwd=ROOT, check=True)
         env = os.environ | {
-            "SNIPASTE_DATA_DIR": str(data),
-            "SNIPASTE_HISTORY_ON_START": "1",
-            "SNIPASTE_QA_FIXTURE": str(ROOT / "docs" / "screenshot.png"),
+            "PINWELD_DATA_DIR": str(data),
+            "PINWELD_HISTORY_ON_START": "1",
+            "PINWELD_QA_FIXTURE": str(ROOT / "docs" / "screenshot.png"),
             "MYGO_AUTOMATION": str(temp / "app.sock"),
             "MYGO_ENV": "development",
         }
-        env.pop("SNIPASTE_CAPTURE_ON_START", None)
-        env.pop("SNIPASTE_DEMO", None)
+        env.pop("PINWELD_CAPTURE_ON_START", None)
+        env.pop("PINWELD_DEMO", None)
         client = Client(temp / "app.sock")
         process = None
         with (temp / "app.log").open("w+") as log:

@@ -230,8 +230,8 @@ func (o *overlay) measure() {
 	o.ptrKnown = o.area().contains(o.ptr)
 	o.trackWindow()
 	// A selection with one of everything, to look at while the app is built:
-	// SNIPASTE_DEMO=1 SNIPASTE_CAPTURE_ON_START=1 go run .
-	if mygo.IsDev() && os.Getenv("SNIPASTE_DEMO") != "" {
+	// PINWELD_DEMO=1 PINWELD_CAPTURE_ON_START=1 go run .
+	if mygo.IsDev() && os.Getenv("PINWELD_DEMO") != "" {
 		o.demo()
 	}
 }

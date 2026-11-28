@@ -292,7 +292,7 @@ func (s *session) press(o *overlay, ev ui.InputEvent) {
 
 	if s.tool == toolSelect {
 		// A double click on a text changes it, and one elsewhere inside the
-		// selection copies, as Snipaste does.
+		// selection copies the region.
 		hitAnnot := s.annots.lastAt(sp)
 		if ev.Clicks >= 2 {
 			if hitAnnot >= 0 && s.annots.list[hitAnnot].tool.textTool() {

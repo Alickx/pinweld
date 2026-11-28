@@ -59,21 +59,21 @@ def wait(check, description, timeout=12):
 
 
 def main():
-    history_png = Path(os.environ.get("SNIPASTE_QA_HISTORY_PNG", ROOT / "docs" / "history.png"))
+    history_png = Path(os.environ.get("PINWELD_QA_HISTORY_PNG", ROOT / "docs" / "history.png"))
     with tempfile.TemporaryDirectory(prefix="snipaste-qa-") as temporary:
         temp = Path(temporary)
-        binary = temp / "SnipasteQA"
+        binary = temp / "PinweldQA"
         subprocess.run(["go", "build", "-tags", "e2e", "-o", str(binary), "./cmd/pinweld"], cwd=ROOT, check=True)
         env = os.environ | {
-            "SNIPASTE_DATA_DIR": str(temp / "data"),
-            "SNIPASTE_HISTORY_ON_START": "1",
-            "SNIPASTE_QA_FIXTURE": str(ROOT / "docs" / "screenshot.png"),
+            "PINWELD_DATA_DIR": str(temp / "data"),
+            "PINWELD_HISTORY_ON_START": "1",
+            "PINWELD_QA_FIXTURE": str(ROOT / "docs" / "screenshot.png"),
             "MYGO_AUTOMATION": str(temp / "app.sock"),
             "MYGO_ENV": "development",
         }
         # No startup capture/demo from a caller's shell can alter this fixture.
-        env.pop("SNIPASTE_CAPTURE_ON_START", None)
-        env.pop("SNIPASTE_DEMO", None)
+        env.pop("PINWELD_CAPTURE_ON_START", None)
+        env.pop("PINWELD_DEMO", None)
         client = Client(temp / "app.sock")
         process = None
         with open(temp / "app.log", "w+") as log:
@@ -140,7 +140,7 @@ def main():
                 wait(lambda: any(n.get("key") == "pin" and n.get("value") == "F8" for n in client.nodes(settings_id)), "recorded shortcut")
                 client.press(settings_id, "app-keys")
                 wait(lambda: any(n.get("key") == "capture-ui" for n in client.nodes(settings_id)), "global shortcuts page")
-                if preview_path := os.environ.get("SNIPASTE_QA_SETTINGS_PNG"):
+                if preview_path := os.environ.get("PINWELD_QA_SETTINGS_PNG"):
                     preview = client.call("capture", window=settings_id)
                     Path(preview_path).write_bytes(base64.b64decode(preview["png"]))
                 client.press(settings_id, "settings-save")
@@ -173,7 +173,7 @@ def main():
                 wait(lambda: count() == 0, "clear history")
                 wait(lambda: any("还没有截图" in n.get("label", "") for n in client.nodes(history_id)), "empty view")
                 stop()
-                env["SNIPASTE_QA_FIXTURE"] = "permission-denied"
+                env["PINWELD_QA_FIXTURE"] = "permission-denied"
                 process, history_id = start()
                 for repeat in range(2):
                     client.call("menu", window=history_id, path=["文件", "截图"])

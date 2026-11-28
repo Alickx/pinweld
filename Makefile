@@ -4,10 +4,14 @@
 # same designated requirement and macOS keeps Screen Recording (and
 # Accessibility) granted. `mygo build` reads macos.signingIdentity from
 # mygo.json; `mygo dev` does not look for a self-signed certificate, so it is
-# passed -sign here. Without the certificate, run
+# passed -sign here.
+#
+# Create the identity once in Keychain Access (Certificate Assistant ->
+# Create a Certificate: name "Pinweld", self-signed root, Code Signing), or
+# import an equivalent certificate. Without it, run
 # `make dev SIGNING=-` / `make build SIGNING=-` to fall back to ad hoc signing,
 # which asks for the permissions again after every build.
-SIGNING ?= Snipaste Dev
+SIGNING ?= Pinweld
 
 .PHONY: run dev build test vet qa permission-reset signing-identity
 

@@ -243,8 +243,8 @@ func (p *pin) input(ev ui.InputEvent) bool {
 		}
 		return false
 	case ui.InputScroll:
-		// The wheel zooms the picture, as Snipaste's does, and Control with
-		// it makes the picture see-through.
+		// The wheel zooms the picture, and Control with it makes the picture
+		// see-through.
 		if ev.Mods&ui.Ctrl != 0 {
 			p.setOpacity(p.opacity + float64(-ev.DY)/600)
 			return true

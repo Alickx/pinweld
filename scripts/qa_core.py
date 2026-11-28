@@ -113,7 +113,7 @@ def exercise(client, history, folder, horizontal, expected):
     actual = Image.open(folder / "data" / "history" / (entry["id"] + ".png")).convert("RGB")
     assert ImageChops.difference(actual, expected).getbbox() is None, "long capture output changed pixels"
 
-    screenshots = os.environ.get("SNIPASTE_QA_CORE_PNG_DIR")
+    screenshots = os.environ.get("PINWELD_QA_CORE_PNG_DIR")
     if screenshots:
         target = Path(screenshots)
         target.mkdir(parents=True, exist_ok=True)
@@ -190,23 +190,23 @@ def exercise(client, history, folder, horizontal, expected):
 def main():
     with tempfile.TemporaryDirectory(prefix="snipaste-core-") as temporary:
         temp = Path(temporary)
-        binary = temp / "SnipasteCoreQA"
+        binary = temp / "PinweldCoreQA"
         subprocess.run(["go", "build", "-tags", "e2e", "-o", str(binary), "./cmd/pinweld"], cwd=ROOT, check=True)
         for axis in (False, True):
             folder = temp / ("horizontal" if axis else "vertical")
             folder.mkdir()
             paths, expected = fixtures(folder, axis)
             env = os.environ | {
-                "SNIPASTE_DATA_DIR": str(folder / "data"),
-                "SNIPASTE_HISTORY_ON_START": "1",
-                "SNIPASTE_QA_FIXTURE": str(ROOT / "docs" / "screenshot.png"),
-                "SNIPASTE_QA_SCROLL_FRAMES": paths,
-                "SNIPASTE_QA_EXPORT_DIR": str(folder),
+                "PINWELD_DATA_DIR": str(folder / "data"),
+                "PINWELD_HISTORY_ON_START": "1",
+                "PINWELD_QA_FIXTURE": str(ROOT / "docs" / "screenshot.png"),
+                "PINWELD_QA_SCROLL_FRAMES": paths,
+                "PINWELD_QA_EXPORT_DIR": str(folder),
                 "MYGO_AUTOMATION": str(folder / "app.sock"),
                 "MYGO_ENV": "development",
             }
-            env.pop("SNIPASTE_CAPTURE_ON_START", None)
-            env.pop("SNIPASTE_DEMO", None)
+            env.pop("PINWELD_CAPTURE_ON_START", None)
+            env.pop("PINWELD_DEMO", None)
             client = Client(folder / "app.sock")
             with (folder / "app.log").open("w+") as log:
                 process = subprocess.Popen([str(binary)], env=env, cwd=ROOT, stdout=log, stderr=log)

@@ -5,7 +5,7 @@
   "main": "./cmd/pinweld",
   "out": "build",
   "macos": {
-    "signingIdentity": "Snipaste Dev",
+    "signingIdentity": "Pinweld",
     "infoPlist": {
       "LSUIElement": true,
       "NSHumanReadableCopyright": "MIT"

@@ -91,15 +91,20 @@ func dataDir() (string, error) {
 			return "", err
 		}
 		dir := filepath.Join(base, "Pinweld")
+		// Rename a data directory written by an earlier name of the app, so
+		// settings, history and the OCR models carry over on first launch.
 		if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
-			legacy := filepath.Join(base, "Snipaste")
-			if info, lerr := os.Stat(legacy); lerr == nil && info.IsDir() {
-				_ = os.Rename(legacy, dir)
+			for _, earlier := range []string{"Snipaste"} {
+				legacy := filepath.Join(base, earlier)
+				if info, lerr := os.Stat(legacy); lerr == nil && info.IsDir() {
+					_ = os.Rename(legacy, dir)
+					break
+				}
 			}
 		}
 		return dir, os.MkdirAll(dir, 0o755)
 	}
-	if dir := os.Getenv("SNIPASTE_DATA_DIR"); mygo.IsDev() && dir != "" {
+	if dir := os.Getenv("PINWELD_DATA_DIR"); mygo.IsDev() && dir != "" {
 		return filepath.Abs(dir)
 	}
 	return mygo.App.Path(mygo.PathUserData)

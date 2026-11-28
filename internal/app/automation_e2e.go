@@ -20,7 +20,7 @@ import (
 // output flows deterministically, without recording the user's other apps.
 // Production builds neither read this variable nor include the automation API.
 func captureScreens(options screen.Options) ([]screen.Shot, error) {
-	path := os.Getenv("SNIPASTE_QA_FIXTURE")
+	path := os.Getenv("PINWELD_QA_FIXTURE")
 	if path == "permission-denied" {
 		return nil, screen.ErrDenied
 	}
@@ -49,7 +49,7 @@ func captureScreens(options screen.Options) ([]screen.Shot, error) {
 }
 
 func scrollFrameSource(display screen.Display, region box) scrollSource {
-	paths := filepath.SplitList(os.Getenv("SNIPASTE_QA_SCROLL_FRAMES"))
+	paths := filepath.SplitList(os.Getenv("PINWELD_QA_SCROLL_FRAMES"))
 	if len(paths) == 0 {
 		return liveScrollSource(display, region)
 	}
@@ -64,7 +64,7 @@ func scrollFrameSource(display screen.Display, region box) scrollSource {
 }
 
 func contentSavePath(win *mygo.Window, dir, ext string) (string, error) {
-	if target := os.Getenv("SNIPASTE_QA_EXPORT_DIR"); target != "" {
+	if target := os.Getenv("PINWELD_QA_EXPORT_DIR"); target != "" {
 		return filepath.Join(target, "recognized."+ext), nil
 	}
 	return contentSaveDialog(win, dir, ext)

@@ -44,7 +44,7 @@ func TestShortcutPairSwapAndRollback(t *testing.T) {
 func TestPrefsBackwardCompatibleAndAtomic(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("MYGO_ENV", "development")
-	t.Setenv("SNIPASTE_DATA_DIR", dir)
+	t.Setenv("PINWELD_DATA_DIR", dir)
 	path := filepath.Join(dir, "prefs.json")
 	if err := os.WriteFile(path, []byte(`{"captureShortcut":"F4","pinShortcut":"F3","controlPick":false}`), 0o600); err != nil {
 		t.Fatal(err)
@@ -110,7 +110,7 @@ func TestShortcutDefinitions(t *testing.T) {
 
 func TestShortcutOverridesPersist(t *testing.T) {
 	t.Setenv("MYGO_ENV", "development")
-	t.Setenv("SNIPASTE_DATA_DIR", t.TempDir())
+	t.Setenv("PINWELD_DATA_DIR", t.TempDir())
 	p := defaultPrefs()
 	if _, err := p.setShortcuts(map[string]string{"capture-ui": "", "rect": "option + b", "copy": "", "show-settings": "F10"}); err != nil {
 		t.Fatal(err)
@@ -216,7 +216,7 @@ func TestRemappedCaptureAndPinKeys(t *testing.T) {
 func TestPrefsToolbarBackwardCompatible(t *testing.T) {
 	t.Setenv("MYGO_ENV", "development")
 	dir := t.TempDir()
-	t.Setenv("SNIPASTE_DATA_DIR", dir)
+	t.Setenv("PINWELD_DATA_DIR", dir)
 	path := filepath.Join(dir, "prefs.json")
 
 	// Legacy prefs without toolbarItems fall back to default compact preset.
@@ -292,7 +292,7 @@ func TestShortcutSymbolDisplayAndParsing(t *testing.T) {
 
 func TestSettingsToolbarPage(t *testing.T) {
 	t.Setenv("MYGO_ENV", "development")
-	t.Setenv("SNIPASTE_DATA_DIR", t.TempDir())
+	t.Setenv("PINWELD_DATA_DIR", t.TempDir())
 	s := newSettings(&app{prefs: defaultPrefs()})
 	tester := ui.NewTester(s.view, 760, 1600)
 	click := func(label string) {

@@ -38,7 +38,7 @@ func prepareImageTransfer(img *image.RGBA) (imageTransfer, error) {
 	}
 	out := imageTransfer{png: data, drag: transfer.New(transfer.NewItem(transfer.Bytes(transfer.PNG, data)))}
 	var dir string
-	if _, testing := os.LookupEnv("SNIPASTE_DATA_DIR"); testing && mygo.IsDev() {
+	if _, testing := os.LookupEnv("PINWELD_DATA_DIR"); testing && mygo.IsDev() {
 		dir, err = dataDir()
 		if err != nil {
 			return out, err
@@ -63,7 +63,7 @@ func prepareImageTransfer(img *image.RGBA) (imageTransfer, error) {
 	}
 	var total int64
 	for _, file := range files {
-		if (!strings.HasPrefix(file.Name(), "Pinweld_") && !strings.HasPrefix(file.Name(), "Snipaste_")) || !strings.HasSuffix(file.Name(), ".png") || !file.Type().IsRegular() {
+		if !strings.HasPrefix(file.Name(), "Pinweld_") || !strings.HasSuffix(file.Name(), ".png") || !file.Type().IsRegular() {
 			continue
 		}
 		if info, err := file.Info(); err == nil {

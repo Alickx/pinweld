@@ -168,10 +168,10 @@ func TestCheckStatusMissingDir(t *testing.T) {
 
 // TestLiveInstallAndInference verifies real network download, wheel extraction,
 // purego ONNX Runtime loading, model metadata reading, and inference when
-// SNIPASTE_LIVE_ONNX_TEST=1 is set.
+// PINWELD_LIVE_ONNX_TEST=1 is set.
 func TestLiveInstallAndInference(t *testing.T) {
-	if os.Getenv("SNIPASTE_LIVE_ONNX_TEST") == "" {
-		t.Skip("set SNIPASTE_LIVE_ONNX_TEST=1 to run live download & ONNX inference test")
+	if os.Getenv("PINWELD_LIVE_ONNX_TEST") == "" {
+		t.Skip("set PINWELD_LIVE_ONNX_TEST=1 to run live download & ONNX inference test")
 	}
 	dir := t.TempDir()
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)

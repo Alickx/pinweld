@@ -121,16 +121,16 @@ def main():
         exports = data / "exports"
         exports.mkdir(parents=True)
         (data / "prefs.json").write_text(json.dumps({"outputFormat": "PDF", "saveDir": str(exports)}))
-        binary = temp / "SnipasteQA"
+        binary = temp / "PinweldQA"
         subprocess.run(["go", "build", "-tags", "e2e", "-o", str(binary), "./cmd/pinweld"], check=True, cwd=ROOT)
         env = os.environ | {
-            "SNIPASTE_DATA_DIR": str(data),
-            "SNIPASTE_HISTORY_ON_START": "1",
+            "PINWELD_DATA_DIR": str(data),
+            "PINWELD_HISTORY_ON_START": "1",
             "MYGO_AUTOMATION": str(temp / "app.sock"),
             "MYGO_ENV": "development",
         }
-        env.pop("SNIPASTE_CAPTURE_ON_START", None)
-        env.pop("SNIPASTE_DEMO", None)
+        env.pop("PINWELD_CAPTURE_ON_START", None)
+        env.pop("PINWELD_DEMO", None)
         client = Client(temp / "app.sock")
         with (temp / "app.log").open("w+") as log:
             process = subprocess.Popen([str(binary)], env=env, cwd=ROOT, stdout=log, stderr=log)

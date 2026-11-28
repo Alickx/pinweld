@@ -126,7 +126,7 @@ func TestCaptureBatchGeometryAndDenied(t *testing.T) {
 }
 
 func TestLiveScreenCaptureKit(t *testing.T) {
-	if os.Getenv("SNIPASTE_TEST_LIVE_CAPTURE") != "1" {
+	if os.Getenv("PINWELD_TEST_LIVE_CAPTURE") != "1" {
 		t.Skip("requires an authorized macOS desktop")
 	}
 	if !Authorized() {

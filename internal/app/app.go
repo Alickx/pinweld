@@ -274,13 +274,13 @@ func Run() error {
 		a.setupShortcuts()
 		a.syncOCREngine()
 		// A capture right away makes the app easy to look at while it is
-		// built: SNIPASTE_CAPTURE_ON_START=1 go run ., in a development build
+		// built: PINWELD_CAPTURE_ON_START=1 go run ., in a development build
 		// only, so that a packaged app starts on the user's terms.
 		if mygo.IsDev() {
-			if os.Getenv("SNIPASTE_CAPTURE_ON_START") != "" {
+			if os.Getenv("PINWELD_CAPTURE_ON_START") != "" {
 				time.AfterFunc(800*time.Millisecond, func() { mygo.RunOnMain(a.capture) })
 			}
-			if os.Getenv("SNIPASTE_HISTORY_ON_START") != "" {
+			if os.Getenv("PINWELD_HISTORY_ON_START") != "" {
 				a.openHistory()
 			}
 		}

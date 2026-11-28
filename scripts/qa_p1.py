@@ -118,18 +118,18 @@ def exercise(client, history, data):
 def main():
     with tempfile.TemporaryDirectory(prefix="snipaste-p1-") as temporary:
         temp = Path(temporary)
-        binary = temp / "SnipasteQA"
+        binary = temp / "PinweldQA"
         data = temp / "data"
         subprocess.run(["go", "build", "-tags", "e2e", "-o", str(binary), "./cmd/pinweld"], cwd=ROOT, check=True)
         env = os.environ | {
-            "SNIPASTE_DATA_DIR": str(data),
-            "SNIPASTE_HISTORY_ON_START": "1",
-            "SNIPASTE_QA_FIXTURE": str(ROOT / "docs" / "screenshot.png"),
+            "PINWELD_DATA_DIR": str(data),
+            "PINWELD_HISTORY_ON_START": "1",
+            "PINWELD_QA_FIXTURE": str(ROOT / "docs" / "screenshot.png"),
             "MYGO_AUTOMATION": str(temp / "app.sock"),
             "MYGO_ENV": "development",
         }
-        env.pop("SNIPASTE_CAPTURE_ON_START", None)
-        env.pop("SNIPASTE_DEMO", None)
+        env.pop("PINWELD_CAPTURE_ON_START", None)
+        env.pop("PINWELD_DEMO", None)
         client = Client(temp / "app.sock")
         with (temp / "app.log").open("w+") as log:
             process = subprocess.Popen([str(binary)], env=env, cwd=ROOT, stdout=log, stderr=log)
