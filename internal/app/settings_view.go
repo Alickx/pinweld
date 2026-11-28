@@ -505,7 +505,7 @@ func (s *settings) shortcutPage(c *ui.Context) {
 
 func captureOutputKey(id string) bool {
 	switch id {
-	case "confirm", "cancel", "copy", "save", "quick-save", "pin", "print", "scroll", "quick-access", "understand", "recognize":
+	case "confirm", "cancel", "copy", "save", "quick-save", "pin", "print", "scroll", "understand", "recognize":
 		return true
 	}
 	return false

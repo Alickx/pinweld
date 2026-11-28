@@ -34,18 +34,17 @@ const (
 	tbiSnap    toolbarID = "edit.snap"
 	tbiPrivacy toolbarID = "edit.privacy"
 
-	tbiDimensions  toolbarID = "output.dimensions"
-	tbiScroll      toolbarID = "output.scroll"
-	tbiQuickAccess toolbarID = "output.quick-access"
-	tbiRecognize   toolbarID = "output.recognize"
-	tbiPin         toolbarID = "output.pin"
-	tbiSave        toolbarID = "output.save"
-	tbiQuickSave   toolbarID = "output.quick-save"
-	tbiPrint       toolbarID = "output.print"
-	tbiRounded     toolbarID = "output.rounded"
-	tbiCopy        toolbarID = "output.copy"
-	tbiApply       toolbarID = "output.apply-project"
-	tbiClose       toolbarID = "action.close"
+	tbiDimensions toolbarID = "output.dimensions"
+	tbiScroll     toolbarID = "output.scroll"
+	tbiRecognize  toolbarID = "output.recognize"
+	tbiPin        toolbarID = "output.pin"
+	tbiSave       toolbarID = "output.save"
+	tbiQuickSave  toolbarID = "output.quick-save"
+	tbiPrint      toolbarID = "output.print"
+	tbiRounded    toolbarID = "output.rounded"
+	tbiCopy       toolbarID = "output.copy"
+	tbiApply      toolbarID = "output.apply-project"
+	tbiClose      toolbarID = "action.close"
 )
 
 type toolbarGroup uint8
@@ -103,7 +102,6 @@ var toolbarCatalog = [...]toolbarEntry{
 
 	{id: tbiDimensions, action: actDimensions, group: tbGroupCapture, settings: true},
 	{id: tbiScroll, action: actScroll, group: tbGroupCapture, settings: true},
-	{id: tbiQuickAccess, action: actQuickAccess, group: tbGroupCapture, settings: true},
 
 	{id: tbiApply, action: actApplyProject, group: tbGroupOutput, defaultOn: true, mandatory: true, settings: false},
 	{id: tbiRecognize, action: actRecognize, group: tbGroupOutput, defaultOn: true, settings: true},
@@ -156,7 +154,7 @@ func (e toolbarEntry) available(ctx toolbarContext) bool {
 	switch e.id {
 	case tbiApply:
 		return ctx.pinned
-	case tbiDimensions, tbiScroll, tbiQuickAccess:
+	case tbiDimensions, tbiScroll:
 		return !ctx.pinned && !ctx.project
 	case tbiRecognize, tbiPin, tbiSave, tbiQuickSave, tbiRounded, tbiCopy:
 		return !ctx.pinned

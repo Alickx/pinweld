@@ -46,7 +46,6 @@ type app struct {
 	colorWrite     localWrite
 	annotColors    [toolCount]ui.Color
 	copiedAnnot    *annot
-	quick          *quickAccess
 	workbench      *imageWorkbench
 	board          *whiteboardForm
 	printing       bool
@@ -546,10 +545,6 @@ func (a *app) freezeIntent(intent captureIntent) {
 	a.capturing = true
 	options := screen.Options{IncludeCursor: a.prefs.IncludeCursor && !intent.colorPicker, HideDesktopIcons: a.hideIcons}
 	var hidden []*mygo.Window
-	if a.quick != nil && a.quick.win != nil && a.quick.win.IsVisible() {
-		a.quick.win.Hide()
-		hidden = append(hidden, a.quick.win)
-	}
 	if intent.colorPicker && a.colorDesk != nil && a.colorDesk.win != nil && a.colorDesk.win.IsVisible() {
 		a.colorDesk.win.Hide()
 		hidden = append(hidden, a.colorDesk.win)

@@ -31,7 +31,6 @@ const (
 	actDash
 	actOpacity
 	actApplyProject
-	actQuickAccess
 	actRoundedCapture
 	actPrint
 	actSticker
@@ -80,7 +79,7 @@ var toolbarShortcuts = [actMore + 1]string{
 	actUndo: "undo", actRedo: "redo", actCopy: "confirm", actSave: "save", actPrint: "print",
 	actPrivacy: "privacy", actPin: "pin", actRecognize: "understand", actScroll: "scroll", actClose: "cancel",
 	actDimensions: "dimensions", actQuickSave: "quick-save", actApplyProject: "apply-project",
-	actQuickAccess: "quick-access", actRoundedCapture: "rounded",
+	actRoundedCapture: "rounded",
 }
 
 func (it tbItem) label() string {
@@ -122,8 +121,6 @@ func (it tbItem) label() string {
 		return fmt.Sprintf("不透明度 %d%%", int(it.size))
 	case actApplyProject:
 		return "完成编辑"
-	case actQuickAccess:
-		return "悬浮预览"
 	case actRoundedCapture:
 		return "圆角截图"
 	case actCorner:
@@ -169,8 +166,6 @@ func actionIcon(a tbAction) icon {
 		return iconPrivacy
 	case actQuickSave:
 		return iconFolderDown
-	case actQuickAccess:
-		return iconPictureInPicture
 	case actApplyProject:
 		return iconCheckCheck
 	case actRoundedCapture:
@@ -724,7 +719,7 @@ func (o *overlay) paintToolbar(p *ui.Painter, r ui.Rect) {
 				ink = ui.RGB(255, 179, 187)
 			}
 			paintToolbarIcon(p, rr, iconClose, ink)
-		case actUndo, actRedo, actSave, actQuickSave, actDimensions, actPin, actRecognize, actScroll, actSnap, actQuickAccess, actApplyProject, actRoundedCapture, actPrint, actPrivacy, actMore:
+		case actUndo, actRedo, actSave, actQuickSave, actDimensions, actPin, actRecognize, actScroll, actSnap, actApplyProject, actRoundedCapture, actPrint, actPrivacy, actMore:
 			paintToolbarIcon(p, rr, actionIcon(it.action), ink)
 		case actSticker:
 			paintToolbarIcon(p, rr, stickers[it.sticker].glyph, ink)
@@ -819,8 +814,6 @@ func (o *overlay) act(it tbItem) {
 		o.sess.openDimensions(o)
 	case actQuickSave:
 		o.sess.saveAndClose(true)
-	case actQuickAccess:
-		o.sess.quickAndClose()
 	case actApplyProject:
 		o.sess.applyProject("")
 	case actRoundedCapture:

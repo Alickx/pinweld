@@ -239,7 +239,7 @@ make build SIGNING=-
 
 ### 多格式输出
 
-- **丰富导出格式**：支持 PNG、JPG、TIFF、BMP、GIF（静态帧）、单页居中的 A4 **PDF** 以及直接调用系统打印（`⌘P`），支持自定义文件名模板、自动保存与悬浮预览直接拖拽分享。
+- **丰富导出格式**：支持 PNG、JPG、TIFF、BMP、GIF（静态帧）、单页居中的 A4 **PDF** 以及直接调用系统打印（`⌘P`），支持自定义文件名模板与自动保存。
 
 <p align="center">
   <sub>MIT License · Built with Go &amp; Native GPU UI · 100% Local-First</sub>

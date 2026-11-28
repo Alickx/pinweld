@@ -138,8 +138,6 @@ func (s *session) captureAction(o *overlay, action string) bool {
 		a := s.app
 		s.close()
 		a.freezeIntent(intent)
-	case "quick-access":
-		s.quickAndClose()
 	case "rounded":
 		s.rounded = !s.rounded
 	default:

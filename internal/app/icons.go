@@ -51,7 +51,6 @@ const (
 	iconEyeOff
 	iconWandSparkles
 	iconFolderDown
-	iconPictureInPicture
 	iconEllipsis
 	iconSticker
 	iconCheckCheck
@@ -80,7 +79,6 @@ var iconData = [iconCount]string{
 	iconEyeOff:           "M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49 M14.084 14.158a3 3 0 0 1-4.242-4.242 M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143 M2 2l20 20",                                                                                                                                     // lucide/eye-off
 	iconWandSparkles:     "M21.64 3.64l-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72 M14 7l3 3 M5 6v4 M19 14v4 M10 2v2 M7 8H3 M21 16h-4 M11 3H9",                                                                                                                                                                     // lucide/wand-sparkles
 	iconFolderDown:       "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z M12 10v6 M15 13l-3 3-3-3",                                                                                                                                                                                                                              // lucide/folder-down
-	iconPictureInPicture: "M21 9V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10c0 1.1.9 2 2 2h4 M14 13h6a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-6a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2Z",                                                                                                                                                                                                                                           // lucide/picture-in-picture-2
 	iconEllipsis:         "M11 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0Z M18 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0Z M4 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0Z",                                                                                                                                                                                                                                                                    // lucide/ellipsis
 	iconSticker:          "M21 9a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 15 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2z M15 3v5a1 1 0 0 0 1 1h5 M8 13h.01 M16 13h.01 M10 16s.8 1 2 1c1.3 0 2-1 2-1",                                                                                                                                                                                  // lucide/sticker
 	iconCheckCheck:       "M18 6L7 17l-5-5 M22 10l-7.5 7.5L13 16",                                                                                                                                                                                                                                                                                                                                        // lucide/check-check

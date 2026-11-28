@@ -385,7 +385,7 @@ func TestToolbarPinnedContext(t *testing.T) {
 		if it.action == actApplyProject {
 			hasApply = true
 		}
-		if it.action == actCopy || it.action == actPin || it.action == actSave || it.action == actScroll || it.action == actDimensions || it.action == actQuickAccess {
+		if it.action == actCopy || it.action == actPin || it.action == actSave || it.action == actScroll || it.action == actDimensions {
 			t.Errorf("pinned editor toolbar should not expose %v", it.action)
 		}
 	}
@@ -407,7 +407,7 @@ func TestToolbarWhiteboardContext(t *testing.T) {
 		if it.action == actCopy {
 			hasCopy = true
 		}
-		if it.action == actDimensions || it.action == actScroll || it.action == actQuickAccess {
+		if it.action == actDimensions || it.action == actScroll {
 			t.Errorf("whiteboard toolbar should not expose %v", it.action)
 		}
 	}

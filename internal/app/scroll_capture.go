@@ -142,10 +142,6 @@ func (sc *scrollCapture) protectAuxiliaryWindows() {
 			sc.protected = append(sc.protected, pinned.win)
 		}
 	}
-	if quick := sc.app.quick; quick != nil && quick.win != nil && !quick.win.IsDestroyed() {
-		quick.win.SetContentProtection(true)
-		sc.protected = append(sc.protected, quick.win)
-	}
 }
 
 func (sc *scrollCapture) stop() {
@@ -222,9 +218,6 @@ func (sc *scrollCapture) sample() {
 		if pinned.win != nil && pinned.win.IsVisible() {
 			options.ExcludeWindows = append(options.ExcludeWindows, screen.WindowID(pinned.win.NativeHandle()))
 		}
-	}
-	if quick := sc.app.quick; quick != nil && quick.win != nil {
-		options.ExcludeWindows = append(options.ExcludeWindows, screen.WindowID(quick.win.NativeHandle()))
 	}
 	sc.busy = true
 	win, source, engine := sc.win, sc.source, sc.engine

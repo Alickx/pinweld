@@ -287,7 +287,6 @@ func (a *app) finishOutput(job *renderJob, img *image.RGBA, project *captureProj
 		a.recordRegion(job.sel)
 	}
 	a.rememberProject(img, project, action)
-	a.showQuick(img, project)
 	if !out.auto || action == "保存" {
 		return
 	}

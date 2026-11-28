@@ -86,7 +86,6 @@ func allShortcutSpecs() []shortcutSpec {
 		{"pin", pageCaptureKeys, "将选区贴图", "CmdOrCtrl+T", scopeCapture, 0},
 		{"print", pageCaptureKeys, "打印截图", "CmdOrCtrl+P", scopeCapture, 0},
 		{"scroll", pageCaptureKeys, "滚动长截图", "CmdOrCtrl+L", scopeCapture, 0},
-		{"quick-access", pageCaptureKeys, "打开悬浮预览", "Q", scopeCapture, 0},
 		{"pick-color", pageCaptureKeys, "拾取或复制光标颜色", "C", scopeCapture, 0},
 		{"older", pageCaptureKeys, "预览更早的截图", ",", scopeCapture, 0},
 		{"newer", pageCaptureKeys, "预览更新的截图", ".", scopeCapture, 0},
