@@ -2,7 +2,7 @@
 //
 // A screenshot app needs the pixels of a display, with its geometry, before
 // it can show anything: the frozen picture is what the user selects and
-// draws on. Only macOS is implemented; elsewhere Capture returns
+// draws on. macOS and Windows are implemented; elsewhere Capture returns
 // ErrUnsupported.
 package screen
 

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"pinweld/internal/ax"
 	"pinweld/internal/history"
 )
 
@@ -366,3 +367,17 @@ func TestSettingsToolbarPage(t *testing.T) {
 		t.Fatalf("layoutToolbar did not follow custom order: %v", ids)
 	}
 }
+
+func TestCapturePageAccessibilityGrantVisibility(t *testing.T) {
+	s := newSettings(&app{prefs: defaultPrefs()})
+	tester := ui.NewTester(s.view, 760, 600)
+	_, hasGrantBtn := tester.AccessByRole(ui.RoleButton, "去授权…")
+	wantGrantBtn := ax.Supported() && !ax.Authorized()
+	if hasGrantBtn != wantGrantBtn {
+		t.Fatalf("grant button visible = %v, want %v (supported=%v, authorized=%v)", hasGrantBtn, wantGrantBtn, ax.Supported(), ax.Authorized())
+	}
+	if !ax.Supported() && !tester.HasText("当前系统自动支持整个窗口拾取，无需额外授予辅助功能权限。") {
+		t.Fatalf("missing unsupported-platform picking note: %q", tester.Texts())
+	}
+}
+

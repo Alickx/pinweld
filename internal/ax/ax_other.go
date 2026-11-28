@@ -2,6 +2,10 @@
 
 package ax
 
+// supported reports whether the platform provides an accessibility API:
+// currently only macOS implements control-level inspection.
+func supported() bool { return false }
+
 // Authorized reports whether the app may read the accessibility tree: the
 // platforms this app is built for besides macOS have none.
 func authorized() bool { return false }

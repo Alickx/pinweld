@@ -10,6 +10,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"time"
 
@@ -294,9 +295,14 @@ func (a *app) reopen(hasVisibleWindows bool) {
 	}
 }
 
-// setupMenu sets the app's menu: the standard application menu, the
-// actions of a capture, and the menus of a desktop app.
+// setupMenu sets the app's menu on macOS, where the global menu bar sits at
+// the top of the screen. On Windows and Linux, calling mygo.App.SetMenu
+// attaches a menu bar to every regular window (Settings, History, etc.), which
+// is redundant for a tray-driven screenshot utility.
 func (a *app) setupMenu() {
+	if runtime.GOOS != "darwin" {
+		return
+	}
 	menu := mygo.NewMenu([]*mygo.MenuItem{
 		{Role: mygo.RoleAppMenu},
 		{
@@ -444,7 +450,7 @@ func (a *app) onControlPick(it *mygo.MenuItem, _ *mygo.Window) {
 		return
 	}
 	a.prefs.ControlPick = it.Checked
-	if a.prefs.ControlPick && !ax.Authorized() {
+	if a.prefs.ControlPick && ax.Supported() && !ax.Authorized() {
 		ax.Request()
 	}
 	if err := a.prefs.save(); err != nil {
@@ -466,9 +472,14 @@ func (a *app) onClosePins(*mygo.MenuItem, *mygo.Window) {
 	}
 }
 
-// workArea returns the part of a display a window can cover: its bounds less
-// the menu bar and the Dock, as the system reports them for the display.
+// workArea returns the part of a display a window can cover: on macOS, its
+// bounds less the menu bar and the Dock; on Windows/Linux, a frameless topmost
+// panel covers the full display including the taskbar so users can capture any
+// pixel on screen.
 func workArea(d screen.Display) image.Rectangle {
+	if runtime.GOOS != "darwin" {
+		return d.Bounds
+	}
 	for _, sd := range mygo.Screen.Displays() {
 		if sd.ID != int64(d.ID) {
 			continue

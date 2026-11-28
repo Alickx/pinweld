@@ -67,6 +67,9 @@ func load() error {
 	return axAPI.err
 }
 
+// supported reports that macOS provides the AXUIElement accessibility API.
+func supported() bool { return true }
+
 // authorized reports whether the app may read the tree, without asking.
 func authorized() bool {
 	if err := load(); err != nil || axAPI.trusted == nil {

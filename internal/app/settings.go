@@ -336,6 +336,9 @@ func (s *settings) removeONNXModels() {
 // control picking reads, and opens the pane of the settings that lists the
 // app: macOS counts a grant from the next start of the app.
 func (s *settings) askAccessibility() {
+	if !ax.Supported() {
+		return
+	}
 	ax.Request()
 	if err := exec.Command("open", "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility").Start(); err != nil {
 		log.Println("accessibility settings:", err)

@@ -95,6 +95,10 @@ func RoleName(role string) string {
 	return strings.TrimPrefix(role, "AX")
 }
 
+// Supported reports whether this platform provides an accessibility API for
+// inspecting controls inside other apps' windows.
+func Supported() bool { return supported() }
+
 // Authorized reports whether the app may read the accessibility tree,
 // without asking.
 func Authorized() bool { return authorized() }

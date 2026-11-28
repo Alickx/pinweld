@@ -170,6 +170,10 @@ func (s *settings) capturePage(c *ui.Context) {
 		ui.Checkbox(c.Key("include-cursor"), &s.draft.IncludeCursor, "截图包含鼠标指针").Disabled(s.saving)
 	})
 	settingsCard(c, "capture-picking", "拾取", func() {
+		if !ax.Supported() {
+			settingsNote(c, "当前系统自动支持整个窗口拾取，无需额外授予辅助功能权限。")
+			return
+		}
 		ui.Checkbox(c.Key("controls"), &s.draft.ControlPick, "识别窗口里的控件").Disabled(s.saving)
 		if ax.Authorized() {
 			settingsNote(c, "辅助功能已授权。控件层级的按键可在「截图操作」修改。")
