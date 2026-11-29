@@ -381,7 +381,7 @@ func (a *app) setupTray() {
 func (a *app) trayMenu() *mygo.Menu {
 	items := []*mygo.MenuItem{
 		a.shortcutItem("capture-ui", "截图", a.onCapture),
-		a.activeWindowItem(), a.scrollItem(), a.understandingItem(), a.whiteboardItem(), a.repeatItem(), a.delayItem(),
+		a.whiteboardItem(), a.repeatItem(), a.delayItem(),
 		a.shortcutItem("pin-ui", "粘贴为贴图", a.onPastePin),
 		a.pinDeskItem(),
 		{Label: "截图历史…", Click: a.onHistory},
