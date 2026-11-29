@@ -681,7 +681,7 @@ func (a *app) showCaptureIntent(shots []screen.Shot, wins []screen.Window, err, 
 		o.open()
 	}
 	if intent.scroll {
-		s.flash("框选滚动区域，然后按回车开始长截图")
+		s.flash("框选网页正文或其他滚动区域，按回车打开长截图面板")
 		s.refresh(nil)
 	}
 }

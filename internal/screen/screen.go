@@ -17,6 +17,15 @@ var ErrUnsupported = errors.New("screen capture is not supported on this platfor
 // ErrDenied is returned when the user has not let the app record the screen.
 var ErrDenied = errors.New("screen recording is not allowed for this app")
 
+// ErrScrollPermission is returned when macOS has not let the app post input events.
+var ErrScrollPermission = errors.New("自动滚动需要 macOS「辅助功能」权限；也可切换到手动滚动")
+
+// ScrollAt sends a wheel step at a screen point. Positive offsets scroll
+// right or down; coordinates and offsets are in screen points.
+func ScrollAt(at image.Point, dx, dy int) error {
+	return scrollAt(at, dx, dy)
+}
+
 // Display is a monitor.
 type Display struct {
 	// ID is the platform's identifier of the display.

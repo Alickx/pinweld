@@ -49,17 +49,25 @@ var loadWarp = sync.OnceValue(func() bool {
 
 func WarpCursor(x, y float64) bool { return loadWarp() && pointerAPI.warp(cgPoint{X: x, Y: y}) == 0 }
 
-func capturePointer() pointerImage {
+func pointerLocation() (cgPoint, bool) {
 	if !loadPointer() {
+		return cgPoint{}, false
+	}
+	event := pointerAPI.event(0)
+	if event == 0 {
+		return cgPoint{}, false
+	}
+	at := pointerAPI.location(event)
+	bridge.Release(event)
+	return at, true
+}
+
+func capturePointer() pointerImage {
+	at, ok := pointerLocation()
+	if !ok {
 		return pointerImage{}
 	}
 	defer sckPool()()
-	event := pointerAPI.event(0)
-	if event == 0 {
-		return pointerImage{}
-	}
-	defer bridge.Release(event)
-	at := pointerAPI.location(event)
 	class := objc.ID(objc.GetClass("NSCursor"))
 	selector := objc.RegisterName("currentSystemCursor")
 	if !objc.Send[bool](class, objc.RegisterName("respondsToSelector:"), selector) {

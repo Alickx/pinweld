@@ -48,18 +48,21 @@ func captureScreens(options screen.Options) ([]screen.Shot, error) {
 	return shots, nil
 }
 
-func scrollFrameSource(display screen.Display, region box) scrollSource {
+func scrollFrameSource(display screen.Display, region box, windows []screen.Window) (scrollSource, scrollStep) {
 	paths := filepath.SplitList(os.Getenv("PINWELD_QA_SCROLL_FRAMES"))
 	if len(paths) == 0 {
-		return liveScrollSource(display, region)
+		return liveScrollSource(display, region), liveScrollStep(region, windows)
 	}
 	index := 0
 	return func(screen.Options) (*image.RGBA, error) {
-		img, err := readImageFile(paths[index], imagePixelLimit)
-		if err == nil {
+		return readImageFile(paths[index], imagePixelLimit)
+	}, func(_ bool, points int, _ uint32) error {
+		if points < 0 {
+			index = max(index-1, 0)
+		} else {
 			index = min(index+1, len(paths)-1)
 		}
-		return img, err
+		return nil
 	}
 }
 

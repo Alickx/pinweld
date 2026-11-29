@@ -366,10 +366,9 @@ func (s *settings) removeONNXModels() {
 	}
 }
 
-// askAccessibility asks the system for the accessibility permission, which
-// control picking reads, and opens the pane of the settings that lists the
-// app: macOS counts a grant from the next start of the app.
-func (s *settings) askAccessibility() {
+// askAccessibility asks for permission to access other apps and opens the
+// settings pane that lists this app.
+func askAccessibility() {
 	if !ax.Supported() {
 		return
 	}

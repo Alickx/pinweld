@@ -14,25 +14,46 @@ import (
 )
 
 type scrollSource func(screen.Options) (*image.RGBA, error)
+type scrollStep func(horizontal bool, points int, outlineID uint32) error
+
+type scrollTravel uint8
+
+const (
+	scrollReady scrollTravel = iota
+	scrollForward
+	scrollBack
+)
+
+const (
+	scrollSettle         = 400 * time.Millisecond
+	scrollSettleAttempts = 3
+	minScrollStep        = 8
+)
 
 type scrollCapture struct {
-	app           *app
-	win, outline  *mygo.Window
-	selection     box
-	scale         float64
-	source        scrollSource
-	engine        *stitch.Builder
-	timer         *time.Timer
-	direction     int
-	running, busy bool
-	limited       bool
-	count         int
-	size          image.Point
-	preview       *ui.Bitmap
-	result        *image.RGBA
-	status        string
-	recorded      bool
-	protected     []*mygo.Window
+	app                       *app
+	win, outline              *mygo.Window
+	selection                 box
+	scale                     float64
+	source                    scrollSource
+	step                      scrollStep
+	engine                    *stitch.Builder
+	timer                     *time.Timer
+	run                       uint64
+	mode, unsettled, distance int
+	travel                    scrollTravel
+	needsPermission           bool
+	direction                 int
+	running, busy             bool
+	limited                   bool
+	count                     int
+	size                      image.Point
+	preview                   *ui.Bitmap
+	viewMode                  int
+	result                    *image.RGBA
+	status                    string
+	recorded                  bool
+	protected                 []*mygo.Window
 }
 
 func liveScrollSource(display screen.Display, region box) scrollSource {
@@ -44,8 +65,53 @@ func liveScrollSource(display screen.Display, region box) scrollSource {
 		if shot.Display.Bounds != display.Bounds || shot.Display.Scale != display.Scale {
 			return nil, errors.New("显示器位置或倍率已变化，请重新框选")
 		}
-		return compose(region, display.Scale, []screen.Shot{shot}), nil
+		return cropScrollFrame(shot, region), nil
 	}
+}
+
+// A scroll selection is on one display. Round both edges on its pixel grid
+// once so fractional point coordinates never stretch a row or column of text.
+func cropScrollFrame(shot screen.Shot, region box) *image.RGBA {
+	origin := shot.Display.Bounds.Min
+	local := region.shifted(-float32(origin.X), -float32(origin.Y))
+	src := local.pixels(shot.Display.Scale, shot.Image.Rect.Min).Intersect(shot.Image.Rect)
+	frame := image.NewRGBA(image.Rectangle{Max: src.Size()})
+	copyPixels(frame, frame.Rect, shot.Image, src)
+	return frame
+}
+
+func liveScrollStep(selection box, windows []screen.Window) scrollStep {
+	if runtime.GOOS != "darwin" {
+		return nil
+	}
+	point := image.Pt(int(round(selection.X+selection.W/2)), int(round(selection.Y+selection.H/2)))
+	target := scrollWindowAt(windows, point, 0)
+	return func(horizontal bool, points int, outlineID uint32) error {
+		if target.ID == 0 {
+			return errors.New("选区内没有可自动滚动的窗口；请框选网页正文，或切换到手动滚动。")
+		}
+		current, err := screen.Windows()
+		if err != nil {
+			return err
+		}
+		front := scrollWindowAt(current, point, outlineID)
+		if front.ID != target.ID || front.PID != target.PID || front.Bounds != target.Bounds {
+			return errors.New("选区中心已被遮挡，或原窗口已移动。请移开遮挡后继续，或重新框选。")
+		}
+		if horizontal {
+			return screen.ScrollAt(point, points, 0)
+		}
+		return screen.ScrollAt(point, 0, points)
+	}
+}
+
+func scrollWindowAt(windows []screen.Window, point image.Point, ignoreID uint32) screen.Window {
+	for _, w := range windows {
+		if w.ID != ignoreID && w.Alpha > 0 && point.In(w.Bounds) {
+			return w
+		}
+	}
+	return screen.Window{}
 }
 
 func (a *app) scrollItem() *mygo.MenuItem {
@@ -77,9 +143,14 @@ func (s *session) beginScroll() {
 		return
 	}
 	a := s.app
+	source, step := scrollFrameSource(display, selection, s.wins)
 	s.close()
-	scroll := &scrollCapture{app: a, selection: selection, scale: display.Scale,
-		source: scrollFrameSource(display, selection), status: "选择方向并开始；在蓝框内慢慢滚动，每步保留至少约 1/3 重叠。"}
+	scroll := &scrollCapture{app: a, selection: selection, scale: display.Scale, source: source, step: step}
+	if scroll.automatic() {
+		scroll.status = "让蓝框覆盖可滚动的网页正文，然后开始自动滚动。"
+	} else {
+		scroll.status = "开始后，在蓝框内小幅滚动并保留重叠。"
+	}
 	a.scroll = scroll
 	scroll.open(workArea(display))
 }
@@ -90,18 +161,27 @@ func (sc *scrollCapture) open(area image.Rectangle) {
 	sc.outline = mygo.NewWindow(mygo.WindowOptions{Title: "长截图选区", Hidden: true, Frameless: true, Panel: true,
 		Transparent: true, DisableShadow: true, IgnoreMouseEvents: true, DisableResize: true, DisableMove: true,
 		Width: frame.Dx(), Height: frame.Dy(), Content: ui.View(func(c *ui.Context) {
+			theme := *c.Theme()
+			theme.Background = ui.Transparent
+			c.SetTheme(&theme)
 			ui.Box(c).Fill().Draw(func(painter *ui.Painter, rect ui.Rect) {
 				painter.Stroke(ui.Rect{X: rect.X + 1, Y: rect.Y + 1, W: rect.W - 2, H: rect.H - 2}, accent, 0, 2)
 			})
 		})})
-	sc.outline.SetContentProtection(true)
+	if runtime.GOOS == "windows" {
+		sc.outline.SetContentProtection(true)
+	}
 	sc.outline.SetContentBounds(mygo.Rectangle{X: frame.Min.X, Y: frame.Min.Y, Width: frame.Dx(), Height: frame.Dy()})
 	sc.outline.ShowInactive()
-	width, height := min(area.Dx(), 386), min(area.Dy(), 400)
+	width, height := min(area.Dx(), 386), min(area.Dy(), 340)
 	panel := scrollPanelBounds(area, frame, image.Pt(width, height))
 	sc.win = mygo.NewWindow(mygo.WindowOptions{Title: "滚动长截图", Hidden: true, Panel: true, Width: width, Height: height,
-		DisableResize: true, Content: ui.View(sc.view)})
-	sc.win.SetContentProtection(true)
+		MinWidth: width, MinHeight: height, DisableResize: true, Content: ui.View(sc.view)})
+	// On macOS exclude by window ID. Protected windows may not be listed
+	// by ScreenCaptureKit, so they cannot be explicitly excluded there.
+	if runtime.GOOS == "windows" {
+		sc.win.SetContentProtection(true)
+	}
 	sc.win.SetBounds(mygo.Rectangle{X: panel.Min.X, Y: panel.Min.Y, Width: width, Height: height})
 	sc.win.OnClosed(sc.dispose)
 	sc.win.ShowInactive()
@@ -146,6 +226,7 @@ func (sc *scrollCapture) protectAuxiliaryWindows() {
 
 func (sc *scrollCapture) stop() {
 	sc.running = false
+	sc.run++
 	if sc.timer != nil {
 		sc.timer.Stop()
 		sc.timer = nil
@@ -165,10 +246,12 @@ func (sc *scrollCapture) dispose() {
 	}
 }
 
+func (sc *scrollCapture) automatic() bool { return sc.step != nil && sc.mode == 0 }
+
 func (sc *scrollCapture) toggle() {
 	if sc.running {
 		sc.stop()
-		sc.status = "已暂停；恢复前不要滚离上一段。"
+		sc.status = "已暂停。保留当前页面位置即可继续。"
 		return
 	}
 	if sc.busy || sc.limited {
@@ -176,10 +259,16 @@ func (sc *scrollCapture) toggle() {
 	}
 	if sc.engine == nil {
 		sc.engine = stitch.New(sc.direction == 1)
+		length := sc.selection.H
+		if sc.direction == 1 {
+			length = sc.selection.W
+		}
+		sc.distance = max(minScrollStep, int(length)/3)
 	}
 	sc.running = true
+	sc.travel, sc.unsettled, sc.needsPermission = scrollReady, 0, false
 	sc.protectAuxiliaryWindows()
-	sc.status = "等待画面；先不要滚动，看到第一段后再开始。"
+	sc.status = "正在采集当前画面，请先不要滚动。"
 	sc.schedule(200 * time.Millisecond)
 }
 
@@ -193,7 +282,14 @@ func (sc *scrollCapture) reset() {
 }
 
 func (sc *scrollCapture) schedule(delay time.Duration) {
-	sc.timer = time.AfterFunc(delay, func() { mygo.RunOnMain(sc.sample) })
+	run := sc.run
+	sc.timer = time.AfterFunc(delay, func() {
+		mygo.RunOnMain(func() {
+			if sc.run == run {
+				sc.sample()
+			}
+		})
+	})
 }
 
 func (sc *scrollCapture) sample() {
@@ -238,28 +334,91 @@ func (sc *scrollCapture) sample() {
 			sc.busy = false
 			if updated {
 				sc.preview, sc.size, sc.count = preview, engine.Size(), engine.Frames()
-				if sc.running {
-					way := "向下"
-					if sc.direction == 1 {
-						way = "向右"
-					}
-					sc.status = "已对齐。将鼠标放在蓝框内，继续" + way + "慢滚。"
-				}
-			}
-			if errors.Is(err, stitch.ErrLimit) {
-				sc.stop()
-				sc.limited = true
-			} else if err != nil && !errors.Is(err, stitch.ErrOverlap) {
-				sc.stop()
-			}
-			if err != nil {
-				sc.status = err.Error()
 			}
 			if sc.running {
-				sc.schedule(420 * time.Millisecond)
+				sc.afterSample(updated, err)
 			}
 		})
 	}()
+}
+
+func (sc *scrollCapture) afterSample(updated bool, err error) {
+	if errors.Is(err, stitch.ErrLimit) {
+		sc.limited = true
+	}
+	if err != nil && !errors.Is(err, stitch.ErrOverlap) {
+		sc.stop()
+		sc.status = err.Error()
+		return
+	}
+	if !sc.automatic() {
+		if err != nil {
+			sc.status = "画面暂时未能对齐。请小幅滚动并保留更多重叠，或完成已拼接部分。"
+		} else if updated {
+			way := "向下"
+			if sc.direction == 1 {
+				way = "向右"
+			}
+			sc.status = "已对齐。将鼠标放在蓝框内，" + way + "缓慢滚动。"
+		}
+		sc.schedule(scrollSettle)
+		return
+	}
+	if updated || err == nil && sc.travel == scrollReady {
+		sc.move(sc.distance, scrollForward)
+		return
+	}
+
+	// Give animation and lazy rendering time to settle before moving a
+	// second time. Only the stitcher can advance the last accepted frame.
+	sc.unsettled++
+	if sc.unsettled < scrollSettleAttempts {
+		sc.schedule(scrollSettle)
+		return
+	}
+	if err == nil {
+		switch {
+		case sc.travel == scrollBack:
+			// The browser settled on the last accepted frame again.
+			sc.move(sc.distance, scrollForward)
+		case sc.count >= 2:
+			sc.finish()
+		default:
+			sc.stop()
+			sc.status = "页面没有继续滚动。请确认选区中心在可滚动内容内，且页面未到末尾。"
+		}
+		return
+	}
+	if sc.travel == scrollForward && sc.distance > minScrollStep {
+		// A browser can clamp or amplify the requested wheel delta. Recover
+		// some overlap instead of assuming that reversing the full delta
+		// will land on exactly the last accepted frame.
+		sc.distance = max(minScrollStep, sc.distance/2)
+		sc.move(-sc.distance, scrollBack)
+		return
+	}
+	sc.stop()
+	if sc.count >= 2 {
+		sc.status = "仍找不到可靠的重叠，已暂停。可完成已拼接部分，或重新框选正文。"
+	} else {
+		sc.status = "找不到可靠的重叠。请重新框选正文，避开浮窗或视频，再从起点开始。"
+	}
+}
+
+func (sc *scrollCapture) move(points int, travel scrollTravel) {
+	if err := sc.step(sc.direction == 1, points, screen.WindowID(sc.outline.NativeHandle())); err != nil {
+		sc.stop()
+		sc.needsPermission = errors.Is(err, screen.ErrScrollPermission)
+		sc.status = err.Error()
+		return
+	}
+	if travel == scrollBack {
+		sc.status = "正在回退一小步，重新寻找重叠。"
+	} else {
+		sc.status = "正在自动滚动；可暂停或提前完成。"
+	}
+	sc.travel, sc.unsettled = travel, 0
+	sc.schedule(scrollSettle)
 }
 
 func (sc *scrollCapture) finish() {
@@ -274,9 +433,11 @@ func (sc *scrollCapture) finish() {
 	win, engine := sc.win, sc.engine
 	go func() {
 		img := engine.Image(0)
+		bitmap := ui.NewBitmap(img)
 		win.Update(func() {
 			if sc.win == win {
-				sc.result, sc.busy, sc.engine = img, false, nil
+				sc.result, sc.preview, sc.busy, sc.engine = img, bitmap, false, nil
+				win.SetResizable(true)
 				sc.status = "长图已生成，选择一种输出方式。"
 			}
 		})
@@ -350,16 +511,24 @@ func (sc *scrollCapture) view(c *ui.Context) {
 	ui.Column(c).Fill().Padding(12).Gap(8).Children(func() {
 		if sc.result == nil {
 			ui.Segmented(c.Key("scroll-axis"), &sc.direction, "纵向 ↓", "横向 →").Disabled(sc.engine != nil)
+			if sc.step != nil {
+				ui.Segmented(c.Key("scroll-mode"), &sc.mode, "自动滚动", "手动滚动").Disabled(sc.running || sc.busy || sc.limited)
+			}
 		}
-		ui.Box(c).Grow(1).FillWidth().Background(c.Theme().Surface).Radius(8).Draw(func(p *ui.Painter, rect ui.Rect) {
-			if sc.preview != nil {
-				p.Image(sc.preview, fitOCRPreview(box{X: rect.X, Y: rect.Y, W: rect.W, H: rect.H}, sc.size.X, sc.size.Y).rect(), ui.FillBox)
+		ui.Box(c).Grow(1).FillWidth().Background(c.Theme().Surface).Radius(8).Children(func() {
+			if sc.result != nil {
+				longImageView(c, sc.preview, sc.scale, &sc.viewMode)
+			} else if sc.preview != nil {
+				ui.Image(c, sc.preview).Fill().Fit(ui.Contain).Label("拼接预览")
 			}
 		})
 		if sc.count > 0 {
 			ui.Text(c, fmt.Sprintf("%d 段 · %d × %d px", sc.count, sc.size.X, sc.size.Y)).Bold()
 		}
 		ui.Text(c, sc.status).FontSize(12).TextColor(c.Theme().TextMuted)
+		if sc.needsPermission && sc.automatic() {
+			ui.Button(c.Key("scroll-permission"), "打开辅助功能设置…").OnClick(askAccessibility)
+		}
 		ui.Row(c).Gap(6).Children(func() {
 			if sc.result != nil {
 				ui.PrimaryButton(c.Key("scroll-copy"), "复制").Disabled(sc.busy).OnClick(func() { sc.output("复制") })
@@ -367,11 +536,14 @@ func (sc *scrollCapture) view(c *ui.Context) {
 				ui.Button(c.Key("scroll-pin"), "贴图").Disabled(sc.busy).OnClick(func() { sc.output("贴图") })
 				ui.Button(c.Key("scroll-understand"), "内容理解").OnClick(func() { sc.app.openUnderstanding(sc.result, nil) })
 			} else {
-				label := "开始滚动"
+				label := "开始采集"
+				if sc.automatic() {
+					label = "开始自动滚动"
+				}
 				if sc.running {
 					label = "暂停"
 				} else if sc.count > 0 {
-					label = "继续滚动"
+					label = "继续采集"
 				}
 				ui.Button(c.Key("scroll-toggle"), label).Disabled(sc.limited || sc.busy && !sc.running).OnClick(sc.toggle)
 				ui.PrimaryButton(c.Key("scroll-finish"), "完成长图").Disabled(sc.count < 2 || sc.busy).OnClick(sc.finish)
@@ -381,5 +553,23 @@ func (sc *scrollCapture) view(c *ui.Context) {
 		})
 		sc.app.keys().onShortcut(c, "dismiss-utility", func() { sc.win.Close() })
 		sc.app.bindWindowMenuShortcuts(c)
+	})
+}
+
+func longImageView(c *ui.Context, bitmap *ui.Bitmap, captureScale float64, mode *int) {
+	ui.Column(c).Absolute().Fill().Gap(4).Children(func() {
+		ui.Segmented(c.Key("long-image-mode"), mode, "原始大小", "全图")
+		if *mode == 1 {
+			ui.Image(c, bitmap).Grow(1).MinHeight(0).FillWidth().Fit(ui.Contain).Label("长截图全图")
+			return
+		}
+		ui.ScrollBoth(c.Key("long-image-scroll")).Grow(1).MinHeight(0).FillWidth().Children(func() {
+			width, height := ui.ImageSize(bitmap)
+			scale := float32(captureScale)
+			if scale <= 0 {
+				scale = 1
+			}
+			ui.Image(c, bitmap).Size(width/scale, height/scale).Shrink(0).Fit(ui.FillBox).Label("长截图原图")
+		})
 	})
 }

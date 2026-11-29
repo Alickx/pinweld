@@ -54,6 +54,7 @@ type historyWindow struct {
 	list          ui.ListState
 	img           *image.RGBA
 	bmp           *ui.Bitmap
+	longImageMode int
 	png           []byte
 	loadedID      string
 
@@ -290,7 +291,9 @@ func (h *historyWindow) view(c *ui.Context) {
 			ui.Column(c).Grow(1).FillHeight().Gap(10).Children(func() {
 				ui.Box(c).Grow(1).FillWidth().Background(t.Surface).Border(1, t.Border).Radius(10).
 					Children(func() {
-						if h.bmp != nil {
+						if e, ok := h.current(); ok && h.bmp != nil && e.Action == "长截图" {
+							longImageView(c, h.bmp, e.Scale, &h.longImageMode)
+						} else if h.bmp != nil {
 							ui.Image(c, h.bmp).Fill().Padding(12).Fit(ui.Contain).Label("截图预览")
 						} else {
 							message := "还没有截图。复制、保存或贴图后会自动记录。"

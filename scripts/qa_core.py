@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Drive both scroll axes and local content results in the native App."""
+import argparse
 import base64
 from io import BytesIO
 import json
@@ -18,7 +19,7 @@ from qa_history import Client, ROOT, wait
 
 def fixtures(folder, horizontal):
     width, height, head, tail = 740, 325, 28, 18
-    offsets = [0, 0, 133, 255, 380]
+    offsets = [0, 133, 255, 380]
     body = Image.new("RGB", (width, height - head - tail + offsets[-1]), "white")
     writer = ImageDraw.Draw(body)
     randomizer = random.Random(34)
@@ -57,7 +58,7 @@ def fixtures(folder, horizontal):
     return os.pathsep.join(paths), viewport(0, height + offsets[-1])
 
 
-def exercise(client, history, folder, horizontal, expected):
+def exercise(client, history, folder, horizontal, expected, scroll_only):
     def key(window, value):
         client.call("input", window=window, events=[{"type": "key", "key": value}])
 
@@ -95,16 +96,18 @@ def exercise(client, history, folder, horizontal, expected):
     key(capture, "CmdOrCtrl+L" if horizontal else "Return")
     panel = window("滚动长截图")
     assert client.window("截图") is None
-    assert client.window("长截图选区") is not None
+    outline = window("长截图选区")
+    outline_png = base64.b64decode(client.call("capture", window=outline)["png"])
+    with Image.open(BytesIO(outline_png)) as image:
+        alpha = image.convert("RGBA").getchannel("A")
+        assert alpha.getpixel((image.width // 2, image.height // 2)) == 0, "outline obscures the selected page"
+        assert alpha.getextrema()[1] == 255, "outline has no visible border"
     if horizontal:
         segment(panel, "横向 →")
     client.press(panel, "scroll-toggle")
     width, height = expected.size
     wait(lambda: visible_text(panel, f"4 段 · {width} × {height} px"), "aligned frames", timeout=25)
-    client.press(panel, "scroll-toggle")
-    wait(lambda: ready(panel, "scroll-finish"), "finish enabled after pause")
-    client.press(panel, "scroll-finish")
-    wait(lambda: ready(panel, "scroll-copy"), "export controls")
+    wait(lambda: ready(panel, "scroll-copy"), "export controls after automatic end detection")
     wait(lambda: client.window("长截图选区") is None, "outline gone")
     client.press(panel, "scroll-copy")
     index = folder / "data" / "history" / "index.json"
@@ -119,7 +122,7 @@ def exercise(client, history, folder, horizontal, expected):
         target.mkdir(parents=True, exist_ok=True)
         suffix = "horizontal" if horizontal else "vertical"
         (target / f"scroll-{suffix}.png").write_bytes(base64.b64decode(client.call("capture", window=panel)["png"]))
-    if horizontal:
+    if horizontal or scroll_only:
         client.press(panel, "scroll-close")
         wait(lambda: client.window("滚动长截图") is None, "scroll closed")
         return
@@ -188,6 +191,9 @@ def exercise(client, history, folder, horizontal, expected):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--scroll-only", action="store_true", help="skip unrelated content-understanding checks")
+    scroll_only = parser.parse_args().scroll_only
     with tempfile.TemporaryDirectory(prefix="snipaste-core-") as temporary:
         temp = Path(temporary)
         binary = temp / "PinweldCoreQA"
@@ -199,7 +205,7 @@ def main():
             env = os.environ | {
                 "PINWELD_DATA_DIR": str(folder / "data"),
                 "PINWELD_HISTORY_ON_START": "1",
-                "PINWELD_QA_FIXTURE": str(ROOT / "docs" / "screenshot.png"),
+                "PINWELD_QA_FIXTURE": paths.split(os.pathsep)[0],
                 "PINWELD_QA_SCROLL_FRAMES": paths,
                 "PINWELD_QA_EXPORT_DIR": str(folder),
                 "MYGO_AUTOMATION": str(folder / "app.sock"),
@@ -213,7 +219,7 @@ def main():
                 try:
                     wait(lambda: (folder / "app.sock").exists(), "automation socket")
                     history = wait(lambda: client.window("截图历史"), "history window")["id"]
-                    exercise(client, history, folder, axis, expected)
+                    exercise(client, history, folder, axis, expected, scroll_only)
                 except Exception:
                     log.seek(0)
                     print(log.read())
@@ -221,7 +227,9 @@ def main():
                 finally:
                     process.terminate()
                     process.wait(timeout=15)
-        print("PASS: native vertical/horizontal scroll output, Vision OCR, Word/Excel readback, LaTeX and local translation availability")
+        print("PASS: native vertical/horizontal automatic stitching and transparent selection")
+        if not scroll_only:
+            print("PASS: Vision OCR, Word/Excel readback, LaTeX and local translation availability")
 
 
 if __name__ == "__main__":

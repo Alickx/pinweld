@@ -216,7 +216,7 @@ func (s *settings) capturePage(c *ui.Context) {
 			settingsNote(c, "辅助功能已授权。控件层级的按键可在「截图操作」修改。")
 		} else {
 			settingsNote(c, "未授予辅助功能权限，目前只能拾取整个窗口。")
-			ui.Button(c.Key("grant-accessibility"), "去授权…").Disabled(s.saving).OnClick(s.askAccessibility)
+			ui.Button(c.Key("grant-accessibility"), "去授权…").Disabled(s.saving).OnClick(askAccessibility)
 		}
 	})
 }
