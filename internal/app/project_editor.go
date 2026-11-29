@@ -47,6 +47,7 @@ func (p *pin) endAnnotations(s *session) {
 	if p.editor == nil || p.editor.sess != s {
 		return
 	}
+	s.clearAllNumeric()
 	p.editor.win = nil
 	p.editor = nil
 	p.app.rememberColors(s.colors)
@@ -121,7 +122,7 @@ func (o *overlay) paintProject(painter *ui.Painter) {
 		}
 		painter.Clip(bounds, radius, func() {
 			painter.Image(o.bmp, bounds, ui.FillBox)
-			paintAnnots(painter, o.annots.list, 0, 0)
+			paintAnnots(painter, o.previewAnnots(), 0, 0)
 			if o.cur != nil {
 				o.cur.paint(painter, 0, 0)
 			}

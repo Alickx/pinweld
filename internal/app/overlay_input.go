@@ -41,6 +41,11 @@ func (s *session) toolHint(kind tool, generic bool) string {
 func (o *overlay) input(ev ui.InputEvent) bool {
 	if o.sess.blurBusy {
 		if ev.Kind == ui.InputKeyDown && o.sess.app.keys().shortcutAction(scopeText, ev) == "cancel" {
+			if o.sess.cancelPendingNumericEffect() {
+				o.sess.flash("已取消高斯模糊更新。")
+				o.sess.refresh(nil)
+				return true
+			}
 			o.sess.ocrSequence++
 			o.sess.blurBusy = false
 			o.sess.flash("已取消本机分析。")
@@ -53,6 +58,56 @@ func (o *overlay) input(ev ui.InputEvent) bool {
 			o.sess.closeDimensions()
 		}
 		return true
+	}
+	if o.sess.numDrag != nil {
+		switch ev.Kind {
+		case ui.InputPointerMove:
+			owner := o.sess.numDrag.owner
+			x := ev.X
+			if owner != nil && owner != o {
+				x = ev.X + o.origin().X - owner.origin().X
+			}
+			o.sess.updateNumericDrag(owner, x, ev.Mods)
+			return true
+		case ui.InputPointerUp:
+			owner := o.sess.numDrag.owner
+			x := ev.X
+			if owner != nil && owner != o {
+				x = ev.X + o.origin().X - owner.origin().X
+			}
+			o.sess.finishNumericDrag(owner, x, ev.Mods, ev.Canceled)
+			return true
+		case ui.InputPointerDown:
+			return true
+		}
+	}
+	if o.sess.numEdit != nil {
+		switch ev.Kind {
+		case ui.InputPointerDown:
+			// Clicking canvas outside the inline numeric TextInput settles the edit
+			// without accidentally starting a stroke or moving the selection.
+			o.sess.numEdit.closeIntent = closeCommit
+			o.sess.numEdit.afterAction = nil
+			o.sess.refresh(o.sess.numEdit.owner)
+			return true
+		case ui.InputPointerUp:
+			return true
+		case ui.InputPointerMove:
+			o.ptr, o.ptrKnown, o.mods = pt{X: ev.X, Y: ev.Y}, true, ev.Mods
+			return true
+		case ui.InputKeyDown:
+			if ev.Key == ui.KeyEscape {
+				o.sess.finishNumericEdit("", false, false)
+				return true
+			}
+			if ev.Key == ui.KeyEnter {
+				o.sess.finishNumericEdit(o.sess.numEdit.draft, true, true)
+				return true
+			}
+			return false
+		case ui.InputCommand:
+			return false
+		}
 	}
 	if o.sess.replay != nil && ev.Kind != ui.InputKeyDown {
 		return true
@@ -206,6 +261,7 @@ func (s *session) updateDrag(o *overlay) bool {
 // annotation, or a text.
 func (s *session) press(o *overlay, ev ui.InputEvent) {
 	s.axPick = nil
+	s.flushPendingNumericScroll()
 	if s.active != nil && s.active != o && s.active.text != nil {
 		s.commitText(s.active)
 		return
@@ -390,6 +446,8 @@ func (s *session) release(o *overlay) {
 func (s *session) cancel(o *overlay) {
 	s.axPick = nil
 	switch {
+	case s.cancelNumericDrag():
+	case s.cancelNumericEdit(true):
 	case s.moreOpen:
 		s.moreOpen = false
 	case o.text != nil:
@@ -492,6 +550,8 @@ func (s *session) key(o *overlay, ev ui.InputEvent) bool {
 	defer s.refresh(o)
 	if action != "" && action != "cancel" {
 		s.moreOpen = false
+		s.cancelNumericDrag()
+		s.flushPendingNumericScroll()
 	}
 	if s.mode == modePolyline {
 		switch action {
@@ -670,6 +730,9 @@ func (s *session) nudge(key ui.Key, move, big bool) {
 }
 
 func (e *editor) useTool(next tool) {
+	e.numDrag = nil
+	e.numScroll = nil
+	e.numEdit = nil
 	if next != e.tool && next.drawable() {
 		e.color = e.colors[next]
 		if e.color.A == 0 {
@@ -677,6 +740,19 @@ func (e *editor) useTool(next tool) {
 			if next == toolWatermark {
 				e.color = ui.RGBA(20, 22, 25, 0.5)
 			}
+		}
+		mem := e.styles[next]
+		if hasStrokeWidth(next) {
+			e.width = mem.widthOrDefault()
+		}
+		if next.textTool() {
+			e.fontSize = mem.fontOrDefault()
+		}
+		if next == toolMosaic {
+			e.block = mem.mosaicOrDefault()
+		}
+		if next == toolBlur {
+			e.blurStrength = mem.blurOrDefault()
 		}
 	}
 	e.tool = next

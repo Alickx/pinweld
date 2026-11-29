@@ -54,6 +54,7 @@ type tbItem struct {
 	size    float32
 	shape   mosaicShape
 	sticker stickerID
+	numeric numericKind
 	// active marks the choice in effect, off one that does nothing now.
 	active  bool
 	enabled bool
@@ -118,6 +119,9 @@ func (it tbItem) label() string {
 		}
 		return "改为虚线"
 	case actOpacity:
+		if it.numeric != numNone {
+			return fmt.Sprintf("不透明度 %s · 拖动/滚轮调节，点击输入", numOpacity.spec().formatValue(it.size))
+		}
 		return fmt.Sprintf("不透明度 %d%%", int(it.size))
 	case actApplyProject:
 		return "完成编辑"
@@ -133,12 +137,24 @@ func (it tbItem) label() string {
 	case actColor:
 		return fmt.Sprintf("颜色 #%02X%02X%02X", it.swatch.R, it.swatch.G, it.swatch.B)
 	case actWidth:
+		if it.numeric != numNone {
+			return fmt.Sprintf("线宽 %s · 拖动/滚轮调节，点击输入", numWidth.spec().formatValue(it.width))
+		}
 		return "线宽"
 	case actFont:
+		if it.numeric != numNone {
+			return fmt.Sprintf("字号 %s · 拖动/滚轮调节，点击输入", numFont.spec().formatValue(it.size))
+		}
 		return "字号"
 	case actMosaic:
-		if it.tool == toolBlur {
+		if it.numeric == numBlur || it.tool == toolBlur {
+			if it.numeric != numNone {
+				return fmt.Sprintf("模糊强度 %s · 拖动/滚轮调节，点击输入", numBlur.spec().formatValue(it.size))
+			}
 			return "模糊强度"
+		}
+		if it.numeric != numNone {
+			return fmt.Sprintf("马赛克粒度 %s · 拖动/滚轮调节，点击输入", numMosaic.spec().formatValue(it.size))
 		}
 		return "马赛克粒度"
 	case actMosaicShape:
@@ -580,53 +596,83 @@ func (o *overlay) layoutToolbar() toolbarLayout {
 }
 
 func (o *overlay) layoutToolOptions(rows *toolbarRows, style markStyle, editing bool) {
+	selected := -1
+	if editing {
+		selected = o.annots.selected()
+	}
+	sliderWidth := func() float32 {
+		avail := rows.maxWidth - tbPad
+		if avail >= numItemDefaultW {
+			return numItemDefaultW
+		}
+		return max(min(avail, numItemDefaultW), min(avail, numItemMinW))
+	}
+
 	if style.tool == toolMosaic && !editing {
 		rows.group(
 			tbItem{b: box{W: 42}, action: actMosaicShape, shape: mosaicBox, active: style.shape == mosaicBox, enabled: true},
 			tbItem{b: box{W: 42}, action: actMosaicShape, shape: mosaicBrush, active: style.shape == mosaicBrush, enabled: true},
 		)
-	} else if style.tool != toolMosaic && style.tool != toolBlur {
+	} else if hasColorOptions(style.tool) {
 		var colors [len(palette)]tbItem
 		for index, swatch := range o.effectivePalette() {
 			colors[index] = tbItem{b: box{W: 24}, action: actColor, swatch: swatch, enabled: true, active: sameColor(style.color, swatch)}
 		}
 		rows.group(colors[:]...)
-		var opacities [4]tbItem
-		for index, percent := range []float32{25, 50, 75, 100} {
-			opacities[index] = tbItem{b: box{W: 36}, action: actOpacity, size: percent, enabled: true,
-				active: style.color.A == uint8(round(percent*255/100))}
-		}
-		rows.group(opacities[:]...)
+		opacityVal := o.numericDisplayValue(numOpacity, style, selected)
+		rows.group(tbItem{
+			b:       box{W: sliderWidth()},
+			action:  actOpacity,
+			numeric: numOpacity,
+			size:    opacityVal,
+			enabled: true,
+		})
 	}
-	switch style.tool {
-	case toolText, toolWatermark:
-		var values [len(fontSizes)]tbItem
-		for index, size := range fontSizes {
-			values[index] = tbItem{b: box{W: tbButton}, action: actFont, size: size, enabled: true, active: style.font == size}
-		}
-		rows.group(values[:]...)
-	case toolSticker:
+	switch {
+	case style.tool.textTool():
+		fontVal := o.numericDisplayValue(numFont, style, selected)
+		rows.group(tbItem{
+			b:       box{W: sliderWidth()},
+			action:  actFont,
+			numeric: numFont,
+			size:    fontVal,
+			enabled: true,
+		})
+	case style.tool == toolSticker:
 		var assets [len(stickers)]tbItem
 		for index := range assets {
 			assets[index] = tbItem{b: box{W: tbButton}, action: actSticker, sticker: stickerID(index), active: int(style.sticker) == index, enabled: true}
 		}
 		rows.group(assets[:]...)
-	case toolMosaic, toolBlur:
-		var values [len(mosaicBlocks)]tbItem
-		steps := mosaicBlocks
-		if style.tool == toolBlur {
-			steps = blurStrengths
-		}
-		for index, size := range steps {
-			values[index] = tbItem{b: box{W: tbButton}, action: actMosaic, tool: style.tool, size: float32(size), enabled: true, active: style.block == size}
-		}
-		rows.group(values[:]...)
-	default:
-		var values [len(strokeWidths)]tbItem
-		for index, width := range strokeWidths {
-			values[index] = tbItem{b: box{W: tbButton}, action: actWidth, width: width, enabled: true, active: style.width == width}
-		}
-		rows.group(values[:]...)
+	case style.tool == toolMosaic:
+		blockVal := o.numericDisplayValue(numMosaic, style, selected)
+		rows.group(tbItem{
+			b:       box{W: sliderWidth()},
+			action:  actMosaic,
+			tool:    toolMosaic,
+			numeric: numMosaic,
+			size:    blockVal,
+			enabled: true,
+		})
+	case style.tool == toolBlur:
+		blurVal := o.numericDisplayValue(numBlur, style, selected)
+		rows.group(tbItem{
+			b:       box{W: sliderWidth()},
+			action:  actMosaic,
+			tool:    toolBlur,
+			numeric: numBlur,
+			size:    blurVal,
+			enabled: true,
+		})
+	case hasStrokeWidth(style.tool):
+		widthVal := o.numericDisplayValue(numWidth, style, selected)
+		rows.group(tbItem{
+			b:       box{W: sliderWidth()},
+			action:  actWidth,
+			numeric: numWidth,
+			width:   widthVal,
+			enabled: true,
+		})
 	}
 	if hasDash(style.tool) {
 		button := toolbarAction(actDash, true)
@@ -673,6 +719,10 @@ func (o *overlay) paintToolbar(p *ui.Painter, r ui.Rect) {
 		p.Fill(sep.rect(), ui.RGBA(255, 255, 255, 0.14), 0)
 	}
 	for index, it := range tb.items {
+		if it.numeric != numNone {
+			o.paintNumericItem(p, it, index)
+			continue
+		}
 		rr := it.b.rect()
 		hot := index == tb.hover && it.enabled
 		var bg ui.Color
@@ -764,26 +814,84 @@ func insetRect(r ui.Rect, d float32) ui.Rect {
 	return ui.Rect{X: r.X + d, Y: r.Y + d, W: max(r.W-2*d, 0), H: max(r.H-2*d, 0)}
 }
 
-// toolbarInput handles clicks on the toolbar.
+// toolbarInput handles clicks, slider drags, and wheel scrolls on the toolbar.
 func (o *overlay) toolbarInput(ev ui.InputEvent) bool {
+	p := pt{X: ev.X + o.tb.panel.X, Y: ev.Y + o.tb.panel.Y}
 	switch ev.Kind {
 	case ui.InputPointerMove:
 		o.sess.activate(o)
 		o.sess.pointing(o)
-		o.ptr, o.ptrKnown = pt{X: ev.X + o.tb.panel.X, Y: ev.Y + o.tb.panel.Y}, true
+		o.ptr, o.ptrKnown, o.mods = p, true, ev.Mods
 		o.precise = false
+		if o.sess.numDrag != nil {
+			o.sess.updateNumericDrag(o, p.X, ev.Mods)
+			return true
+		}
+		if o.sess.numScroll != nil && !o.sess.numScroll.pendingApply {
+			idx := o.tb.hit(p)
+			if idx < 0 || o.tb.items[idx].numericKind() != o.sess.numScroll.target.kind {
+				o.sess.numScroll.remainder = 0
+			}
+		}
 		return true
 	case ui.InputPointerDown:
 		if ev.Button == 0 {
 			o.sess.activate(o)
 			o.sess.pointing(o)
-			o.ptr, o.ptrKnown = pt{X: ev.X + o.tb.panel.X, Y: ev.Y + o.tb.panel.Y}, true
-			if index := o.tb.hit(o.ptr); index >= 0 {
-				o.act(o.tb.items[index])
+			o.ptr, o.ptrKnown, o.mods = p, true, ev.Mods
+			index := o.tb.hit(p)
+			if o.sess.numEdit != nil {
+				// Clicking anywhere on the toolbar outside the active TextInput
+				// finishes the edit after TextInput syncs any pending keystrokes.
+				edit := o.sess.numEdit
+				edit.closeIntent = closeCommit
+				if index >= 0 {
+					it := o.tb.items[index]
+					if it.numeric == numNone {
+						copyItem := it
+						edit.afterAction = &copyItem
+					} else {
+						// Clicking another numeric readout or track while editing:
+						// settle current edit cleanly first.
+						rects := numericItemRects(it.b)
+						if rects.readout.contains(p) && it.numericKind() != edit.target.kind {
+							copyItem := it
+							edit.afterAction = &copyItem
+						}
+					}
+				}
+				o.sess.refresh(o)
+				return true
+			}
+			if index >= 0 {
+				it := o.tb.items[index]
+				if it.numeric != numNone {
+					if !it.enabled {
+						return true
+					}
+					rects := numericItemRects(it.b)
+					if rects.readout.contains(p) {
+						o.sess.openNumericEdit(o, it)
+					} else {
+						o.sess.startNumericDrag(o, it, p, ev.Mods)
+					}
+					return true
+				}
+				o.act(it)
 			}
 		}
 		return true
 	case ui.InputPointerUp:
+		if o.sess.numDrag != nil {
+			o.ptr, o.ptrKnown, o.mods = p, true, ev.Mods
+			o.sess.finishNumericDrag(o, p.X, ev.Mods, ev.Canceled)
+		}
+		return true
+	case ui.InputScroll:
+		o.ptr, o.ptrKnown = p, true
+		if index := o.tb.hit(p); index >= 0 && o.tb.items[index].numeric != numNone && o.tb.items[index].enabled {
+			return o.sess.handleNumericScroll(o, o.tb.items[index], ev)
+		}
 		return true
 	}
 	return false
@@ -792,6 +900,11 @@ func (o *overlay) toolbarInput(ev ui.InputEvent) bool {
 // act runs a toolbar button.
 func (o *overlay) act(it tbItem) {
 	if !it.enabled {
+		return
+	}
+	o.sess.flushPendingNumericScroll()
+	if it.numeric != numNone {
+		o.sess.openNumericEdit(o, it)
 		return
 	}
 	o.sess.axPick = nil

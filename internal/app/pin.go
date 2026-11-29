@@ -110,6 +110,9 @@ func (p *pin) openWindow(scale float64, restore bool) {
 	})
 	win.OnClosed(func() {
 		if p.editor != nil {
+			s := p.editor.sess
+			s.clearAllNumeric()
+			p.app.rememberColors(s.colors)
 			p.editor.win = nil
 			p.editor = nil
 		}

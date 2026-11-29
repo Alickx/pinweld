@@ -9,10 +9,14 @@ import (
 
 var blurStrengths = [...]int{3, 6, 10}
 
+// blurBaker is the Gaussian blur pixel generator, replaceable in tests to
+// count invocations or control asynchronous completion.
+var blurBaker = bakeBlur
+
 func startBlur(s *session, mark *annot) {
 	strength := s.blurStrength
 	if strength == 0 {
-		strength = blurStrengths[1]
+		strength = defaultBlurStrength
 	}
 	mark.data = mosaicMark{block: strength}
 }
@@ -94,7 +98,7 @@ func (s *session) bakeBlurAsync(mark annot, apply func(annot)) {
 	shots := s.shots()
 	work := func() annot {
 		payload := mark.mosaic()
-		mark.data = payload.withPixels(bakeBlur(mark, shots), false)
+		mark.data = payload.withPixels(blurBaker(mark, shots), false)
 		return mark
 	}
 	if s.active == nil || s.active.win == nil {
@@ -115,6 +119,61 @@ func (s *session) bakeBlurAsync(mark annot, apply func(annot)) {
 			apply(result)
 			s.flash("高斯模糊已更新")
 			s.refresh(nil)
+		})
+	}()
+}
+
+// startPendingNumericBlur asynchronously rebakes a selected Gaussian blur
+// annotation after a numeric commit and atomically applies block + bitmap
+// together with a single undo step, guarded by a monotonic token so canceled
+// or stale completions cannot mutate the session.
+func (s *session) startPendingNumericBlur(target numericTarget, candidate annot, nextVal float32, afterAction *tbItem) {
+	s.numEffectSeq++
+	token := s.numEffectSeq
+	pending := &pendingNumericEffect{
+		token:       token,
+		target:      target,
+		mark:        candidate,
+		afterAction: afterAction,
+	}
+	s.numEffect = pending
+	shots := s.shots()
+	finish := func(pixels *image.RGBA) {
+		if s.numEffect == nil || s.numEffect.token != token {
+			return
+		}
+		s.numEffect = nil
+		s.blurBusy = false
+		idx := target.selectedIndex
+		if pixels != nil && idx >= 0 && idx < len(s.annots.list) && s.annots.list[idx].tool == toolBlur {
+			payload := candidate.mosaic()
+			candidate.data = payload.withPixels(pixels, false)
+			s.recordToolNumericMemory(target.tool, target.kind, nextVal)
+			s.annots.begin()
+			s.annots.list[idx] = candidate
+			s.flash("高斯模糊已更新")
+		}
+		if afterAction != nil && s.active != nil {
+			s.active.act(*afterAction)
+			return
+		}
+		s.refresh(nil)
+	}
+	if s.active == nil || s.active.win == nil {
+		finish(blurBaker(candidate, shots))
+		return
+	}
+	host, win := s.active, s.active.win
+	s.blurBusy = true
+	s.flash("正在生成高斯模糊…")
+	s.refresh(nil)
+	go func() {
+		pixels := blurBaker(candidate, shots)
+		win.Update(func() {
+			if host.win != win {
+				return
+			}
+			finish(pixels)
 		})
 	}()
 }

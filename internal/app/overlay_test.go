@@ -241,6 +241,12 @@ func TestToolbarNarrowAndEdgeLayout(t *testing.T) {
 				if item.b.intersected(withOptions.panel) != item.b || withOptions.hit(item.b.center()) != index {
 					t.Errorf("button %d out of reach at width %d: %+v", index, width, item.b)
 				}
+				if item.numeric != numNone {
+					rects := numericItemRects(item.b)
+					if rects.trackHit.intersected(item.b) != rects.trackHit || rects.readout.intersected(item.b) != rects.readout {
+						t.Errorf("numeric sub-rects escaped item at width %d: item=%+v track=%+v readout=%+v", width, item.b, rects.trackHit, rects.readout)
+					}
+				}
 			}
 			o.moreOpen = true
 			withDrawer := o.layoutToolbar()

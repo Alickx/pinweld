@@ -119,9 +119,9 @@ func docsSelection(shot *screen.Shot) *overlay {
 	o.bmp = ui.NewBitmap(shot.Image)
 	o.ready = true
 	o.color = palette[0]
-	o.width = strokeWidths[0]
-	o.fontSize = fontSizes[1]
-	o.block = mosaicBlocks[1]
+	o.width = defaultStrokeWidth
+	o.fontSize = defaultFontSize
+	o.block = defaultMosaicBlock
 	o.corner = 14
 	return o
 }

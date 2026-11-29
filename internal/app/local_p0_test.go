@@ -185,9 +185,15 @@ func TestLinePolylineStyleReshapeAndDuplicate(t *testing.T) {
 	if overlay.color == mark.color {
 		t.Fatal("color memory leaked to a different tool")
 	}
+	if overlay.width == mark.width {
+		t.Fatal("width memory leaked to a different tool")
+	}
 	overlay.useTool(toolLine)
 	if overlay.color != mark.color {
 		t.Fatalf("line lost its color and opacity: %+v", overlay.color)
+	}
+	if overlay.width != mark.width {
+		t.Fatalf("line lost its stroke width: got %v, want %v", overlay.width, mark.width)
 	}
 }
 

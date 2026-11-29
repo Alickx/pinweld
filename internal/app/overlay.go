@@ -84,12 +84,19 @@ type editor struct {
 	dashed       bool
 	blurStrength int
 	colors       [toolCount]ui.Color
+	styles       [toolCount]toolStyleMemory
 	swatches     [8]ui.Color
 	// corner is the radius a new rectangle is drawn with.
 	corner float32
 	// snap aligns annotations and the selection with what is around them.
 	snap     bool
 	moreOpen bool
+
+	numDrag      *numericDrag
+	numScroll    *numericScroll
+	numEdit      *numericEdit
+	numEffect    *pendingNumericEffect
+	numEffectSeq uint64
 
 	annots
 	// cur is the annotation being drawn, and moving the one being dragged.

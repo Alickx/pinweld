@@ -44,7 +44,10 @@ type app struct {
 	lastRegionPath string
 	regionWrite    localWrite
 	colorWrite     localWrite
+	styleWrite     localWrite
+	styleMu        sync.Mutex
 	annotColors    [toolCount]ui.Color
+	annotStyles    [toolCount]toolStyleMemory
 	copiedAnnot    *annot
 	workbench      *imageWorkbench
 	board          *whiteboardForm
@@ -100,7 +103,7 @@ func (s *session) activate(o *overlay) {
 	if s == nil || o == nil {
 		return
 	}
-	if s.active != nil && s.active != o && s.active.text != nil {
+	if s.active != nil && s.active != o && (s.active.text != nil || (s.numEdit != nil && s.numEdit.owner == s.active)) {
 		return
 	}
 	if s.active == o {
@@ -225,6 +228,7 @@ func (s *session) close() {
 		s.app.sess = nil
 		s.app.rememberColors(s.colors)
 	}
+	s.clearAllNumeric()
 	for _, o := range s.overlays {
 		o.bmp, o.loupe = nil, nil
 		o.shot = nil
@@ -273,6 +277,7 @@ func Run() error {
 			a.historyStore = history.New(filepath.Join(dir, "history"))
 			a.loadRegion(filepath.Join(dir, "last-region.json"))
 			loadJSON(filepath.Join(dir, "annot-colors.json"), &a.annotColors)
+			a.annotStyles = loadAnnotStyles(filepath.Join(dir, annotStylesFile))
 			loadJSON(filepath.Join(dir, colorHistoryFile), &a.colorsPicked)
 			a.colorsPicked = a.colorsPicked[:min(len(a.colorsPicked), colorHistoryLimit)]
 			a.loadPinWorkspace(dir)
@@ -682,15 +687,18 @@ func (a *app) showCaptureIntent(shots []screen.Shot, wins []screen.Window, err, 
 }
 
 func (a *app) newEditor() editor {
+	styles := a.snapshotAnnotStyles()
 	return editor{
-		color:    palette[0],
-		width:    strokeWidths[0],
-		fontSize: fontSizes[1],
-		block:    mosaicBlocks[1],
-		moving:   -1,
-		snap:     true,
-		colors:   a.annotColors,
-		swatches: a.prefs.swatches(),
+		color:        palette[0],
+		width:        defaultStrokeWidth,
+		fontSize:     defaultFontSize,
+		block:        styles[toolMosaic].mosaicOrDefault(),
+		blurStrength: styles[toolBlur].blurOrDefault(),
+		moving:       -1,
+		snap:         true,
+		colors:       a.annotColors,
+		styles:       styles,
+		swatches:     a.prefs.swatches(),
 	}
 }
 

@@ -14,6 +14,14 @@ func (o *overlay) view(c *ui.Context) {
 	if !o.ready {
 		o.measure()
 	}
+	if sc := o.sess.numScroll; sc != nil && sc.pendingApply && sc.owner == o {
+		now := c.Now()
+		if !now.Before(sc.applyAt) {
+			o.sess.flushPendingNumericScroll()
+		} else {
+			c.After(sc.applyAt.Sub(now))
+		}
+	}
 	o.tb = toolbarLayout{}
 	if o.sess.replay == nil && o.sess.dimensions == nil && !o.sess.blurBusy && o.hasSel &&
 		o.mode == modeIdle && o.sess.toolbarHost() == o {
@@ -48,6 +56,11 @@ func (o *overlay) view(c *ui.Context) {
 			KeepFocus().
 			HandleInput(o.toolbarInput).
 			Draw(o.paintToolbar)
+		if o.sess.numEdit != nil && o.sess.numEdit.owner == o {
+			o.buildNumericEdit(c)
+		}
+	} else if o.sess.numEdit != nil && o.sess.numEdit.owner == o {
+		o.sess.cancelNumericEdit(true)
 	}
 }
 
@@ -214,7 +227,7 @@ func (o *overlay) paintSelection(p *ui.Painter, area, sel box, origin pt) {
 	// Annotations belong to the selection: what leaves it stays out of the
 	// export too.
 	p.Clip(sel.rect(), 0, func() {
-		paintAnnots(p, o.annots.list, origin.X, origin.Y)
+		paintAnnots(p, o.previewAnnots(), origin.X, origin.Y)
 		if o.cur != nil {
 			o.cur.paint(p, origin.X, origin.Y)
 			if (o.cur.tool == toolMosaic || o.cur.tool == toolBlur) && len(o.cur.mosaic().points) == 0 {
@@ -470,6 +483,9 @@ func (o *overlay) paintTooltip(p *ui.Painter, area box) {
 		return
 	}
 	it := o.tb.items[o.tb.hover]
+	if o.sess.numEdit != nil && o.sess.numEdit.owner == o && it.numeric != numNone && it.numeric == o.sess.numEdit.target.kind {
+		return
+	}
 	text := it.tooltip(o.sess.app.keys())
 	if text == "" {
 		return
