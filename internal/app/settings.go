@@ -211,6 +211,10 @@ type settings struct {
 	ocrCancel        context.CancelFunc
 	autoCheckUpdates bool
 	updateNotice     string
+
+	// The system stores the login item; only its pending edit lives here.
+	initialOpenAtLogin bool
+	openAtLogin        bool
 }
 
 // openSettings shows the window of the settings, or brings it in front.
@@ -221,6 +225,8 @@ func (a *app) openSettings() {
 		return
 	}
 	s := newSettings(a)
+	s.initialOpenAtLogin = mygo.App.OpenAtLogin()
+	s.openAtLogin = s.initialOpenAtLogin
 	a.settings = s
 	s.win = mygo.NewWindow(mygo.WindowOptions{
 		Title:     "Pinweld 设置",
@@ -444,10 +450,19 @@ func (s *settings) save() {
 		s.err = "历史保留张数必须在 0 到 500 之间。"
 		return
 	}
-	undo, err := s.app.applyPrefs(next)
+	undoShortcuts, err := s.app.applyPrefs(next)
 	if err != nil {
 		s.page, s.err = pageAppKeys, err.Error()
 		return
+	}
+	openAtLogin := s.openAtLogin
+	changeLogin := openAtLogin != s.initialOpenAtLogin && openAtLogin != mygo.App.OpenAtLogin()
+	if changeLogin {
+		if err := mygo.App.SetOpenAtLogin(openAtLogin); err != nil {
+			s.page, s.err = pageGeneral, "无法更改开机自启动："+err.Error()
+			s.restoreShortcuts(undoShortcuts)
+			return
+		}
 	}
 	s.err, s.recording = "", ""
 	s.saving = true
@@ -458,9 +473,12 @@ func (s *settings) save() {
 			s.saving = false
 			if err != nil {
 				s.err = "设置没有保存：" + err.Error()
-				if restoreErr := undo(); restoreErr != nil {
-					s.err += "；快捷键恢复失败：" + restoreErr.Error()
+				if changeLogin {
+					if restoreErr := mygo.App.SetOpenAtLogin(!openAtLogin); restoreErr != nil {
+						s.err += "；开机自启动恢复失败：" + restoreErr.Error()
+					}
 				}
+				s.restoreShortcuts(undoShortcuts)
 				return
 			}
 			s.app.prefs = next
@@ -479,6 +497,12 @@ func (s *settings) save() {
 			}
 		})
 	}()
+}
+
+func (s *settings) restoreShortcuts(undo func() error) {
+	if err := undo(); err != nil {
+		s.err += "；快捷键恢复失败：" + err.Error()
+	}
 }
 
 // applyPrefs registers the shortcuts of the settings, and keeps the ones in

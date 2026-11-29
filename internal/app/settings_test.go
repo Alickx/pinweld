@@ -144,6 +144,15 @@ func TestSettingsPagesAndShortcutRecording(t *testing.T) {
 		t.Fatalf("unexpected capture page: %q", tester.Texts())
 	}
 	click("截图包含鼠标指针")
+	click("通用")
+	click("开机自启动")
+	if !s.openAtLogin {
+		t.Fatal("startup checkbox did not enable the draft")
+	}
+	click("恢复本页默认")
+	if s.openAtLogin || !s.draft.IncludeCursor {
+		t.Fatal("general page reset did not turn off startup without affecting other drafts")
+	}
 	click("全局与应用内")
 	if s.page != pageAppKeys || tester.HasText("截图包含鼠标指针") {
 		t.Fatalf("did not navigate to shortcuts: %q", tester.Texts())

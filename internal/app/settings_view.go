@@ -13,6 +13,7 @@ import (
 )
 
 const (
+	pageGeneral = "general"
 	pageCapture = "capture"
 	pageToolbar = "toolbar"
 	pageOutput  = "output"
@@ -28,6 +29,7 @@ const (
 )
 
 var settingsPages = [...]struct{ id, section, title, description string }{
+	{pageGeneral, sectionFeature, "通用", ""},
 	{pageCapture, sectionFeature, "截图与拾取", "选择截图中包含的内容，以及悬停时的拾取方式。"},
 	{pageToolbar, sectionFeature, "截图工具栏", "勾选主栏工具并拖拽或点上下键调整顺序；未勾选的项自动收入「更多」。"},
 	{pageOutput, sectionFeature, "保存与导出", "设置保存位置、图像格式和文件名。"},
@@ -130,7 +132,9 @@ func (s *settings) view(c *ui.Context) {
 				if page.id == s.page {
 					ui.Column(c.Key("settings-heading")).Gap(5).Children(func() {
 						ui.Text(c, page.title).FontSize(23).Bold()
-						settingsNote(c, settingsPageDescription(page.id, page.description))
+						if description := settingsPageDescription(page.id, page.description); description != "" {
+							settingsNote(c, description)
+						}
 					})
 					break
 				}
@@ -141,6 +145,8 @@ func (s *settings) view(c *ui.Context) {
 			ui.Scroll(c.Key("settings-scroll-" + s.page)).Grow(1).MinHeight(0).Children(func() {
 				ui.Column(c.Key("settings-page")).Gap(12).Children(func() {
 					switch s.page {
+					case pageGeneral:
+						s.generalPage(c)
 					case pageCapture:
 						s.capturePage(c)
 					case pageToolbar:
@@ -187,6 +193,12 @@ func settingsCard(c *ui.Context, id, title string, content func()) {
 	ui.Column(c.Key(id)).Padding(12).Gap(8).Radius(8).Background(c.Theme().Surface).Children(func() {
 		ui.Text(c, title).Bold()
 		content()
+	})
+}
+
+func (s *settings) generalPage(c *ui.Context) {
+	settingsCard(c, "startup", "启动", func() {
+		ui.Checkbox(c.Key("open-at-login"), &s.openAtLogin, "开机自启动").Disabled(s.saving)
 	})
 }
 
@@ -647,6 +659,8 @@ func (s *settings) recordShortcut(value string) {
 func (s *settings) resetPage() {
 	defaults := defaultPrefs()
 	switch s.page {
+	case pageGeneral:
+		s.openAtLogin = false
 	case pageCapture:
 		s.draft.IncludeCursor, s.draft.ControlPick = defaults.IncludeCursor, defaults.ControlPick
 	case pageToolbar:
