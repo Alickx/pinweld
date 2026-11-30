@@ -15,6 +15,7 @@ const (
 	actColor
 	actWidth
 	actFont
+	actFontFamily
 	actMosaic
 	actMosaicShape
 	actCorner
@@ -146,6 +147,8 @@ func (it tbItem) label() string {
 			return fmt.Sprintf("字号 %s · 拖动/滚轮调节，点击输入", numFont.spec().formatValue(it.size))
 		}
 		return "字号"
+	case actFontFamily:
+		return "文字字体"
 	case actMosaic:
 		if it.numeric == numBlur || it.tool == toolBlur {
 			if it.numeric != numNone {
@@ -313,9 +316,9 @@ func (o *overlay) toolbarEntryItem(entry toolbarEntry, redacted bool) tbItem {
 	active := false
 	switch entry.action {
 	case actUndo:
-		enabled = o.annots.canUndo()
+		enabled = o.sess.editingText() == nil && o.annots.canUndo()
 	case actRedo:
-		enabled = o.annots.canRedo()
+		enabled = o.sess.editingText() == nil && o.annots.canRedo()
 	case actSnap:
 		active = o.snap
 	case actDimensions, actScroll:
@@ -349,6 +352,79 @@ func (shape mosaicShape) label() string {
 	return "选框"
 }
 
+func (o *overlay) showToolbar() bool {
+	s := o.sess
+	if s.replay != nil || s.dimensions != nil || s.blurBusy || !s.hasSel {
+		return false
+	}
+	if s.textBoxGesture() || s.editingText() != nil {
+		return s.active == o
+	}
+	if s.mode != modeIdle {
+		return false
+	}
+	host := s.toolbarHost()
+	if mark, _, index := s.textBoxForEditing(); index >= 0 && s.project == nil {
+		bounds := geometryBounds(mark)
+		most := float32(0)
+		for _, candidate := range s.overlays {
+			if candidate.shot == nil || candidate.win == nil {
+				continue
+			}
+			visible := candidate.viewArea().intersected(bounds)
+			size := visible.W * visible.H
+			if size > most || size > 0 && size == most && candidate == s.active {
+				host, most = candidate, size
+			}
+		}
+	}
+	return host == o
+}
+
+func (s *session) textBoxGesture() bool {
+	return s.textResize != nil || s.mode == modeDraw && s.cur != nil && s.cur.tool == toolText
+}
+
+func (o *overlay) toolbarTextBounds() box {
+	if edit := o.sess.editingText(); edit != nil {
+		return o.textEditorBounds(edit).grow(textGripHitSize / 2)
+	}
+	if o.mode == modeDraw && o.cur != nil && o.cur.tool == toolText {
+		return o.toViewBox(geometryBounds(*o.cur)).grow(textGripHitSize / 2)
+	}
+	if mark, _, index := o.sess.textBoxForEditing(); index >= 0 {
+		return o.toViewBox(geometryBounds(mark).union(mark.bounds())).grow(textGripHitSize / 2)
+	}
+	return box{}
+}
+
+func avoidToolbarOverlap(panel, area, text box) box {
+	if !panel.covers(text) {
+		return panel
+	}
+	// Try each side of the text while keeping the panel in the window.
+	// If there is no clear side, cover the smallest part of the text.
+	candidates := [...]box{
+		panel.shifted(0, text.Y-panel.maxY()),
+		panel.shifted(0, text.maxY()-panel.Y),
+		panel.shifted(text.X-panel.maxX(), 0),
+		panel.shifted(text.maxX()-panel.X, 0),
+	}
+	best := panel
+	overlap := panel.intersected(text)
+	leastOverlap, shortestMove := overlap.W*overlap.H, float32(0)
+	for _, candidate := range candidates {
+		candidate = candidate.clamp(area)
+		clipped := candidate.intersected(text)
+		coverage := clipped.W * clipped.H
+		move := abs(candidate.X-panel.X) + abs(candidate.Y-panel.Y)
+		if coverage < leastOverlap || coverage == leastOverlap && move < shortestMove {
+			best, leastOverlap, shortestMove = candidate, coverage, move
+		}
+	}
+	return best
+}
+
 // layoutToolbar computes the toolbar of an overlay: which buttons it has,
 // and where, from the part of the selection its window shows and the tool
 // in effect.
@@ -377,7 +453,7 @@ func (o *overlay) layoutToolbar() toolbarLayout {
 	for _, id := range ordered {
 		chosen[id] = true
 	}
-	style, selected := o.currentStyle()
+	style, selected := o.sess.currentStyle()
 	forced := make(map[toolbarID]bool, 4)
 	if redacted {
 		forced[tbiSelect] = true
@@ -470,7 +546,7 @@ func (o *overlay) layoutToolbar() toolbarLayout {
 	wantOptions := style.tool.drawable() && style.tool != toolRepair
 	wantDrawer := o.moreOpen && len(drawerList) > 0
 
-	build := func(includeOptions, includeDrawer bool) (toolbarLayout, float32, float32, float32, int, int, int, int) {
+	build := func(includeOptions, includeDrawer, fontOnly bool) (toolbarLayout, float32, float32, float32, int, int, int, int) {
 		out := toolbarLayout{items: make([]tbItem, 0, len(mainList)+len(drawerList)+16), seps: make([]box, 0, 10), hover: -1}
 		rows := toolbarRows{layout: &out, x: tbPad, y: tbPad, maxWidth: area.W - 2*tbMargin - tbPad}
 		appendGroupedItems(&rows, mainList, mainGroups)
@@ -483,7 +559,7 @@ func (o *overlay) layoutToolbar() toolbarLayout {
 			out.row2 = true
 			rows.maxWidth = min(rows.maxWidth, mainWidth-tbPad)
 			rows.x, rows.y = tbPad, mainHeight+tbPad
-			o.layoutToolOptions(&rows, style, selected >= 0)
+			o.layoutToolOptions(&rows, style, selected, fontOnly)
 			optionsHeight = rows.y + tbButton + tbPad - mainHeight
 		}
 		drawerStartItems, drawerStartSeps := len(out.items), len(out.seps)
@@ -499,13 +575,16 @@ func (o *overlay) layoutToolbar() toolbarLayout {
 		return out, mainWidth, mainHeight, optionsHeight + drawerHeight, mainItems, mainSeps, drawerStartItems, drawerStartSeps
 	}
 
-	out, width, mainHeight, extraHeight, mainItems, mainSeps, drawerStartItems, drawerStartSeps := build(wantOptions, wantDrawer)
+	out, width, mainHeight, extraHeight, mainItems, mainSeps, drawerStartItems, drawerStartSeps := build(wantOptions, wantDrawer, false)
 	maxHeight := area.H - 2*tbMargin
-	if mainHeight+extraHeight > maxHeight && wantDrawer && wantOptions {
-		out, width, mainHeight, extraHeight, mainItems, mainSeps, drawerStartItems, drawerStartSeps = build(false, true)
+	if mainHeight+extraHeight > maxHeight && wantDrawer && wantOptions && style.tool != toolText {
+		out, width, mainHeight, extraHeight, mainItems, mainSeps, drawerStartItems, drawerStartSeps = build(false, true, false)
 	}
 	if mainHeight+extraHeight > maxHeight && wantDrawer {
-		out, width, mainHeight, extraHeight, mainItems, mainSeps, drawerStartItems, drawerStartSeps = build(wantOptions, false)
+		out, width, mainHeight, extraHeight, mainItems, mainSeps, drawerStartItems, drawerStartSeps = build(wantOptions, false, false)
+	}
+	if mainHeight+extraHeight > maxHeight && style.tool == toolText {
+		out, width, mainHeight, extraHeight, mainItems, mainSeps, drawerStartItems, drawerStartSeps = build(true, false, true)
 	}
 	height := mainHeight + extraHeight
 	if height > maxHeight {
@@ -576,7 +655,24 @@ func (o *overlay) layoutToolbar() toolbarLayout {
 		}
 	}
 	py = min(max(py, tbMargin), area.H-height-tbMargin)
-	out.panel = box{X: px, Y: py, W: width, H: height}
+	panel := box{X: px, Y: py, W: width, H: height}
+	allowed := area.inset(tbMargin)
+	textBounds := o.toolbarTextBounds()
+	panel = avoidToolbarOverlap(panel, allowed, textBounds)
+	if drag := o.sess.numDrag; !textBounds.empty() && drag != nil && drag.owner == o {
+		// Live previews can change the text bounds while the pointer is
+		// down. Keep the slider where the drag started until release.
+		for _, item := range out.items {
+			if item.numeric == drag.target.kind {
+				panel.X = drag.rects.trackHit.X - item.b.X
+				panel.Y = drag.rects.trackHit.Y - item.b.Y
+				panel = panel.clamp(allowed)
+				break
+			}
+		}
+	}
+	out.panel = panel
+	px, py = panel.X, panel.Y
 	if out.row2 {
 		out.options = out.options.shifted(px, py)
 	}
@@ -595,11 +691,7 @@ func (o *overlay) layoutToolbar() toolbarLayout {
 	return out
 }
 
-func (o *overlay) layoutToolOptions(rows *toolbarRows, style markStyle, editing bool) {
-	selected := -1
-	if editing {
-		selected = o.annots.selected()
-	}
+func (o *overlay) layoutToolOptions(rows *toolbarRows, style markStyle, selected int, fontOnly bool) {
 	sliderWidth := func() float32 {
 		avail := rows.maxWidth - tbPad
 		if avail >= numItemDefaultW {
@@ -608,18 +700,18 @@ func (o *overlay) layoutToolOptions(rows *toolbarRows, style markStyle, editing 
 		return max(min(avail, numItemDefaultW), min(avail, numItemMinW))
 	}
 
-	if style.tool == toolMosaic && !editing {
+	if style.tool == toolMosaic && selected < 0 {
 		rows.group(
 			tbItem{b: box{W: 42}, action: actMosaicShape, shape: mosaicBox, active: style.shape == mosaicBox, enabled: true},
 			tbItem{b: box{W: 42}, action: actMosaicShape, shape: mosaicBrush, active: style.shape == mosaicBrush, enabled: true},
 		)
-	} else if hasColorOptions(style.tool) {
+	} else if hasColorOptions(style.tool) && !fontOnly {
 		var colors [len(palette)]tbItem
 		for index, swatch := range o.effectivePalette() {
 			colors[index] = tbItem{b: box{W: 24}, action: actColor, swatch: swatch, enabled: true, active: sameColor(style.color, swatch)}
 		}
 		rows.group(colors[:]...)
-		opacityVal := o.numericDisplayValue(numOpacity, style, selected)
+		opacityVal := o.sess.numericDisplayValue(numOpacity, style, selected)
 		rows.group(tbItem{
 			b:       box{W: sliderWidth()},
 			action:  actOpacity,
@@ -630,14 +722,23 @@ func (o *overlay) layoutToolOptions(rows *toolbarRows, style markStyle, editing 
 	}
 	switch {
 	case style.tool.textTool():
-		fontVal := o.numericDisplayValue(numFont, style, selected)
-		rows.group(tbItem{
+		fontVal := o.sess.numericDisplayValue(numFont, style, selected)
+		fontSize := tbItem{
 			b:       box{W: sliderWidth()},
 			action:  actFont,
 			numeric: numFont,
 			size:    fontVal,
 			enabled: true,
-		})
+		}
+		if style.tool == toolText {
+			const minFamilyWidth = 106
+			available := rows.maxWidth - tbPad - tbGap
+			fontSize.b.W = min(fontSize.b.W, max(numItemMinW, available-minFamilyWidth))
+			familyWidth := min(float32(136), max(minFamilyWidth, available-fontSize.b.W))
+			rows.group(fontSize, tbItem{b: box{W: familyWidth}, action: actFontFamily, enabled: true})
+		} else {
+			rows.group(fontSize)
+		}
 	case style.tool == toolSticker:
 		var assets [len(stickers)]tbItem
 		for index := range assets {
@@ -645,7 +746,7 @@ func (o *overlay) layoutToolOptions(rows *toolbarRows, style markStyle, editing 
 		}
 		rows.group(assets[:]...)
 	case style.tool == toolMosaic:
-		blockVal := o.numericDisplayValue(numMosaic, style, selected)
+		blockVal := o.sess.numericDisplayValue(numMosaic, style, selected)
 		rows.group(tbItem{
 			b:       box{W: sliderWidth()},
 			action:  actMosaic,
@@ -655,7 +756,7 @@ func (o *overlay) layoutToolOptions(rows *toolbarRows, style markStyle, editing 
 			enabled: true,
 		})
 	case style.tool == toolBlur:
-		blurVal := o.numericDisplayValue(numBlur, style, selected)
+		blurVal := o.sess.numericDisplayValue(numBlur, style, selected)
 		rows.group(tbItem{
 			b:       box{W: sliderWidth()},
 			action:  actMosaic,
@@ -665,7 +766,7 @@ func (o *overlay) layoutToolOptions(rows *toolbarRows, style markStyle, editing 
 			enabled: true,
 		})
 	case hasStrokeWidth(style.tool):
-		widthVal := o.numericDisplayValue(numWidth, style, selected)
+		widthVal := o.sess.numericDisplayValue(numWidth, style, selected)
 		rows.group(tbItem{
 			b:       box{W: sliderWidth()},
 			action:  actWidth,
@@ -817,6 +918,14 @@ func insetRect(r ui.Rect, d float32) ui.Rect {
 // toolbarInput handles clicks, slider drags, and wheel scrolls on the toolbar.
 func (o *overlay) toolbarInput(ev ui.InputEvent) bool {
 	p := pt{X: ev.X + o.tb.panel.X, Y: ev.Y + o.tb.panel.Y}
+	if o.sess.textBoxGesture() {
+		switch ev.Kind {
+		case ui.InputPointerMove, ui.InputPointerUp:
+			ev.X, ev.Y = p.X, p.Y
+			return o.input(ev)
+		}
+		return true
+	}
 	switch ev.Kind {
 	case ui.InputPointerMove:
 		o.sess.activate(o)
@@ -899,10 +1008,22 @@ func (o *overlay) toolbarInput(ev ui.InputEvent) bool {
 
 // act runs a toolbar button.
 func (o *overlay) act(it tbItem) {
-	if !it.enabled {
+	if !it.enabled || o.sess.textBoxGesture() {
 		return
 	}
 	o.sess.flushPendingNumericScroll()
+	if o.sess.editingText() != nil {
+		switch it.action {
+		case actColor, actOpacity, actFont, actFontFamily, actMore, actSnap, actClose:
+		case actUndo, actRedo:
+			return
+		default:
+			if it.action != actTool || it.tool != toolText || o.tool != toolText {
+				o.queueTextToolbarAction(it)
+			}
+			return
+		}
+	}
 	if it.numeric != numNone {
 		o.sess.openNumericEdit(o, it)
 		return
@@ -952,7 +1073,7 @@ func (o *overlay) act(it tbItem) {
 	case actScroll:
 		o.sess.beginScroll()
 	case actClose:
-		if o.sess.project != nil {
+		if o.sess.project != nil && o.sess.editingText() == nil {
 			o.sess.close()
 		} else {
 			o.sess.cancel(o)

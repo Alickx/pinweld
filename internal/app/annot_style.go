@@ -64,22 +64,42 @@ type markStyle struct {
 	tool                tool
 	color               ui.Color
 	width, font, corner float32
+	family              string
 	block               int
 	shape               mosaicShape
 	dashed              bool
 	sticker             stickerID
 }
 
+func (e *editor) selectedForTool() int {
+	index := e.annots.selected()
+	if index >= 0 && (e.tool == toolSelect || e.tool == toolText && e.annots.list[index].tool == toolText) {
+		return index
+	}
+	return -1
+}
+
+func styleOfMark(mark annot) markStyle {
+	payload := mark.mosaic()
+	shape := mosaicBox
+	if len(payload.points) != 0 {
+		shape = mosaicBrush
+	}
+	text := mark.text()
+	return markStyle{tool: mark.tool, color: mark.color, width: mark.width, font: text.size, family: text.family,
+		corner: mark.radius(), block: payload.block, shape: shape, dashed: mark.dashed, sticker: mark.sticker()}
+}
+
+func (s *session) currentStyle() (markStyle, int) {
+	if draft := s.editingText(); draft != nil {
+		return styleOfMark(draft.mark), -1
+	}
+	return s.editor.currentStyle()
+}
+
 func (e *editor) currentStyle() (markStyle, int) {
-	if index := e.annots.selected(); index >= 0 && e.tool == toolSelect {
-		mark := e.annots.list[index]
-		payload := mark.mosaic()
-		shape := mosaicBox
-		if len(payload.points) != 0 {
-			shape = mosaicBrush
-		}
-		return markStyle{tool: mark.tool, color: mark.color, width: mark.width, font: mark.text().size,
-			corner: mark.radius(), block: payload.block, shape: shape, dashed: mark.dashed, sticker: mark.sticker()}, index
+	if index := e.selectedForTool(); index >= 0 {
+		return styleOfMark(e.annots.list[index]), index
 	}
 	block := e.block
 	if e.tool == toolBlur {
@@ -88,7 +108,7 @@ func (e *editor) currentStyle() (markStyle, int) {
 			block = defaultBlurStrength
 		}
 	}
-	return markStyle{tool: e.tool, color: e.color, width: e.width, font: e.fontSize, corner: e.corner,
+	return markStyle{tool: e.tool, color: e.color, width: e.width, font: e.fontSize, family: e.textFamily, corner: e.corner,
 		block: block, shape: e.mosaic, dashed: e.dashed, sticker: e.sticker}, -1
 }
 
@@ -97,8 +117,10 @@ func applyStyleToMark(mark annot, next markStyle) annot {
 	switch mark.tool {
 	case toolText, toolWatermark:
 		text := mark.text()
-		text.size = next.font
-		mark.data = text
+		if text.size != next.font || text.family != next.family {
+			text.size, text.family = next.font, next.family
+			mark.data = text.laidOut(boxBetween(mark.from, mark.to))
+		}
 	case toolRect:
 		mark.data = cornerRadius(next.corner)
 	case toolSticker:
@@ -109,6 +131,24 @@ func applyStyleToMark(mark annot, next markStyle) annot {
 		mark.data = payload
 	}
 	return mark
+}
+
+func (s *session) setTextFont(family string) {
+	style, index := s.currentStyle()
+	if style.tool != toolText || style.family == family {
+		return
+	}
+	style.family = family
+	if draft := s.editingText(); draft != nil {
+		draft.mark = applyStyleToMark(draft.mark, style)
+		return
+	}
+	if index < 0 {
+		s.textFamily = family
+		return
+	}
+	s.annots.begin()
+	s.annots.list[index] = applyStyleToMark(s.annots.list[index], style)
 }
 
 // recordToolNumericMemory updates editor.styles and app.annotStyles for the single
@@ -148,7 +188,7 @@ func (s *session) recordToolNumericMemory(kind tool, field numericKind, value fl
 // and will run afterAction upon completion.
 func (s *session) commitNumeric(target numericTarget, base markStyle, startVal, nextVal float32, afterAction *tbItem) bool {
 	spec := target.kind.spec()
-	if spec.kind == numNone {
+	if spec.kind == numNone || target.draft != s.editingText() {
 		return false
 	}
 	nextVal = spec.clampQuantize(nextVal)
@@ -159,6 +199,13 @@ func (s *session) commitNumeric(target numericTarget, base markStyle, startVal, 
 	if base == next {
 		return false
 	}
+	if draft := target.draft; draft != nil {
+		draft.mark = applyStyleToMark(draft.mark, next)
+		if target.kind == numFont {
+			draft.manualSize = true
+		}
+		return false
+	}
 
 	// Updating creation default style (no selected annotation).
 	if target.selectedIndex < 0 {
@@ -167,6 +214,9 @@ func (s *session) commitNumeric(target numericTarget, base markStyle, startVal, 
 		}
 		if target.kind != numOpacity {
 			s.recordToolNumericMemory(target.tool, target.kind, nextVal)
+		}
+		if target.kind == numFont && target.tool == toolText {
+			s.manualTextSize = true
 		}
 		s.color, s.width, s.fontSize, s.corner, s.mosaic, s.dashed = next.color, next.width, next.font, next.corner, next.shape, next.dashed
 		if s.tool == toolBlur {
@@ -223,7 +273,7 @@ func (s *session) applyStyle(item tbItem) {
 		default:
 			val = item.size
 		}
-		target := numericTarget{kind: kind, tool: style.tool, selectedIndex: index}
+		target := s.targetForNumeric(kind, style.tool, index)
 		startVal := kind.spec().valueFromStyle(style)
 		s.commitNumeric(target, style, startVal, val, nil)
 		return
@@ -245,6 +295,10 @@ func (s *session) applyStyle(item tbItem) {
 		next.sticker = item.sticker
 	}
 	if style == next {
+		return
+	}
+	if draft := s.editingText(); draft != nil {
+		draft.mark = applyStyleToMark(draft.mark, next)
 		return
 	}
 	if style.color != next.color && style.tool.drawable() {

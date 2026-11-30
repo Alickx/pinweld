@@ -17,28 +17,180 @@ import (
 	"pinweld/internal/ocr"
 )
 
-var privateText = regexp.MustCompile(`(?i)[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}|(?:^|[^0-9a-z])(?:1[3-9]\d[ -]?\d{4}[ -]?\d{4}|(?:0\d{2,3}[ -]|\+\d{1,3}[ .-])\d[\d .-]{5,}\d|\d{3}[ .-]\d{3}[ .-]\d{4}|\d{17}[0-9x])(?:[^0-9a-z]|$)`)
+type privacyPrefs struct {
+	Email   bool `json:"email"`
+	Phone   bool `json:"phone"`
+	ID      bool `json:"id"`
+	Card    bool `json:"card"`
+	Face    bool `json:"face"`
+	QR      bool `json:"qr"`
+	Barcode bool `json:"barcode"`
+}
+
+func defaultPrivacyPrefs() privacyPrefs {
+	return privacyPrefs{Email: true, Phone: true, ID: true, Card: true, Face: true, QR: true, Barcode: true}
+}
+
+func (p privacyPrefs) supported() privacyPrefs {
+	p.Face = p.Face && ocr.FaceSupported()
+	p.QR = p.QR && ocr.BarcodeSupported()
+	p.Barcode = p.Barcode && ocr.BarcodeSupported()
+	return p
+}
+
+func (p privacyPrefs) textEnabled() bool { return p.Email || p.Phone || p.ID || p.Card }
+
+var emailPattern = regexp.MustCompile(`(?i)[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}`)
 
 // numberRun finds a number written in groups: digits with spaces, hyphens,
 // dots or brackets between them, an optional leading + for a country code, and
 // an optional trailing X/x for Chinese resident ID numbers. Slashes are
 // excluded so dates like 05/12/2026 are not merged into phone numbers.
-var numberRun = regexp.MustCompile(`\+?\(?\d[\d \-.()]{4,}[\dXx]`)
+var numberRun = regexp.MustCompile(`\+?\(?\d(?:[ .()\-]{0,3}\d){4,}[Xx]?`)
+var digitGroup = regexp.MustCompile(`\d+[Xx]?`)
+var internationalPhonePattern = regexp.MustCompile(`^\+\d{1,3}[ .-]\d[\d .-]{5,}\d$`)
+var phonePattern = regexp.MustCompile(`^(?:\d{3}[ .-]\d{3}[ .-]\d{4}|\(\d{3}\)[ .-]?\d{3}[ .-]\d{4})$`)
+var nonNumberPattern = regexp.MustCompile(`\b(?:(?:19|20)\d{2}[-./]\d{1,2}[-./]\d{1,2}|\d{1,2}/\d{1,2}/(?:19|20)\d{2}|(?:\d{1,3}\.){3}\d{1,3})\b`)
 
-func sensitiveText(text string) bool {
-	text = norm.NFKC.String(text)
-	if privateText.MatchString(text) {
-		return true
-	}
-	for _, match := range numberRun.FindAllStringIndex(text, -1) {
-		if !validNumberBoundary(text, match[0], match[1]) {
-			continue
+type privateNumber uint8
+
+const (
+	ordinaryNumber privateNumber = iota
+	cardNumber
+	phoneNumber
+	internationalPhoneNumber
+	idNumber
+)
+
+type numberMatch struct {
+	ocr.TextRange
+	kind            privateNumber
+	groups          int
+	shortCardPrefix bool
+}
+
+func (p privacyPrefs) sensitiveRanges(original string) []ocr.TextRange {
+	text, offsets := normalizedPrivacyText(original)
+	var ranges []ocr.TextRange
+	emails := emailPattern.FindAllStringIndex(text, -1)
+	add := func(start, end int) {
+		if offsets != nil {
+			start, end = offsets[start].Start, offsets[end-1].End
 		}
-		if numberSensitive(text[match[0]:match[1]]) {
-			return true
+		ranges = append(ranges, ocr.TextRange{Start: start, End: end})
+	}
+	if p.Email {
+		for _, match := range emails {
+			add(match[0], match[1])
 		}
 	}
-	return false
+	if p.Phone || p.ID || p.Card {
+		for _, match := range privateNumbers(text, emails) {
+			switch match.kind {
+			case phoneNumber, internationalPhoneNumber:
+				if p.Phone {
+					add(match.Start, match.End)
+				}
+			case idNumber:
+				if p.ID {
+					add(match.Start, match.End)
+				}
+			case cardNumber:
+				if p.Card {
+					add(match.Start, match.End)
+				}
+			}
+		}
+	}
+	slices.SortFunc(ranges, func(a, b ocr.TextRange) int { return a.Start - b.Start })
+	return ranges
+}
+
+func privateNumbers(text string, emails [][]int) []numberMatch {
+	nonNumbers := nonNumberPattern.FindAllStringIndex(text, -1)
+	overlaps := func(start, end int, spans [][]int) bool {
+		return slices.ContainsFunc(spans, func(span []int) bool { return start < span[1] && end > span[0] })
+	}
+	var candidates []numberMatch
+	for _, run := range numberRun.FindAllStringIndex(text, -1) {
+		base := run[0]
+		groups := digitGroup.FindAllStringIndex(text[base:run[1]], -1)
+		for first, group := range groups {
+			start := base + group[0]
+			if first == 0 && text[base] == '+' {
+				start = base
+			} else if start > base && text[start-1] == '(' && base+group[1] < len(text) && text[base+group[1]] == ')' {
+				start--
+			}
+			count := 0
+			for index, last := range groups[first:] {
+				count += last[1] - last[0]
+				if count > 19 {
+					break
+				}
+				end := base + last[1]
+				if count < 10 || !validNumberBoundary(text, start, end) || overlaps(start, end, emails) {
+					continue
+				}
+				kind := classifyNumber(text[start:end])
+				if kind == ordinaryNumber || kind != idNumber && overlaps(start, end, nonNumbers) {
+					continue
+				}
+				candidates = append(candidates, numberMatch{
+					TextRange:       ocr.TextRange{Start: start, End: end},
+					kind:            kind,
+					groups:          index + 1,
+					shortCardPrefix: kind == cardNumber && group[1]-group[0] < 4,
+				})
+			}
+		}
+	}
+	// Prefer a validated ID or phone format over a coincidental card checksum.
+	// For cards, a short leading group is more likely an unrelated number.
+	// Otherwise prefer a match with fewer digit groups within its format.
+	slices.SortStableFunc(candidates, func(a, b numberMatch) int {
+		if a.kind != b.kind {
+			return int(b.kind) - int(a.kind)
+		}
+		if a.shortCardPrefix != b.shortCardPrefix {
+			if a.shortCardPrefix {
+				return 1
+			}
+			return -1
+		}
+		return a.groups - b.groups
+	})
+	var found []numberMatch
+	for _, match := range candidates {
+		if !slices.ContainsFunc(found, func(previous numberMatch) bool {
+			return match.Start < previous.End && match.End > previous.Start
+		}) {
+			found = append(found, match)
+		}
+	}
+	return found
+}
+
+// Vision reports locations in the unmodified string, even when a full-width
+// character or a compatibility ligature expands during matching.
+func normalizedPrivacyText(text string) (string, []ocr.TextRange) {
+	if norm.NFKC.IsNormalString(text) {
+		return text, nil
+	}
+	var iter norm.Iter
+	iter.InitString(norm.NFKC, text)
+	var canonical strings.Builder
+	var offsets []ocr.TextRange
+	for !iter.Done() {
+		start := iter.Pos()
+		segment := iter.Next()
+		span := ocr.TextRange{Start: start, End: iter.Pos()}
+		canonical.Write(segment)
+		for range segment {
+			offsets = append(offsets, span)
+		}
+	}
+	return canonical.String(), offsets
 }
 
 // validNumberBoundary rejects matches embedded inside longer alphanumeric
@@ -57,15 +209,7 @@ func isASCIIAlphaNum(value byte) bool {
 	return isASCIIDigit(value) || value >= 'a' && value <= 'z' || value >= 'A' && value <= 'Z'
 }
 
-// numberSensitive reports whether a joined run of digits is a phone, landline,
-// bank card or Chinese resident ID number, however it was grouped.
-func numberSensitive(raw string) bool {
-	// Reject runs that bridge wide gaps (e.g. two table columns separated by
-	// multiple spaces or unrelated punctuation), while still allowing double
-	// spaces that OCR occasionally emits inside a single number.
-	if hasWideGap(raw) {
-		return false
-	}
+func classifyNumber(raw string) privateNumber {
 	digits := make([]byte, 0, len(raw))
 	hasTrailX := false
 	for index := range len(raw) {
@@ -78,72 +222,30 @@ func numberSensitive(raw string) bool {
 	}
 	number := string(digits)
 	if hasTrailX {
-		// Only a Chinese 18-digit resident ID ends with X/x.
-		return len(number) == 17 && chinaIDValid(number+"X")
+		if len(number) == 17 && chinaIDValid(number+"X") {
+			return idNumber
+		}
+		return ordinaryNumber
 	}
 	if len(number) == 18 && chinaIDValid(number) {
-		return true
-	}
-	// Reject date+time or version-like dot/hyphen runs unless they are clearly
-	// phone/card structured.
-	if looksLikeDateOrVersion(raw) {
-		return false
+		return idNumber
 	}
 	if len(number) == 11 && number[0] == '1' && number[1] >= '3' && number[1] <= '9' {
-		return true
+		return phoneNumber
 	}
 	if len(number) == 13 && strings.HasPrefix(number, "86") && number[2] == '1' && number[3] >= '3' && number[3] <= '9' {
-		return true
+		return internationalPhoneNumber
 	}
-	if len(number) >= 10 && len(number) <= 12 && landlineShape(raw, number) {
-		// A landline with an explicit 3-4 digit area code: 010-1234 5678,
-		// (010) 8888 8888, 0755 12345678.
-		return true
+	if len(number) <= 15 && internationalPhonePattern.MatchString(raw) {
+		return internationalPhoneNumber
+	}
+	if landlineShape(raw, number) || phonePattern.MatchString(raw) {
+		return phoneNumber
 	}
 	if len(number) >= 13 && len(number) <= 19 && luhnValid(number) {
-		return true
+		return cardNumber
 	}
-	return false
-}
-
-func hasWideGap(raw string) bool {
-	seps := 0
-	for index := range len(raw) {
-		if isASCIIDigit(raw[index]) || raw[index] == 'X' || raw[index] == 'x' {
-			seps = 0
-			continue
-		}
-		seps++
-		if seps > 3 {
-			return true
-		}
-	}
-	return false
-}
-
-var datePrefixPattern = regexp.MustCompile(`^(?:19|20)\d{2}[-.]\d{1,2}[-.]\d{1,2}\b`)
-
-func looksLikeDateOrVersion(raw string) bool {
-	if datePrefixPattern.MatchString(raw) {
-		return true
-	}
-	// Dotted version-like tuples with >= 3 dots and short parts (e.g. IPv4).
-	if strings.Count(raw, ".") == 3 && !strings.ContainsAny(raw, " -()") {
-		parts := strings.Split(raw, ".")
-		if len(parts) == 4 {
-			ipv4 := true
-			for _, part := range parts {
-				if len(part) == 0 || len(part) > 3 {
-					ipv4 = false
-					break
-				}
-			}
-			if ipv4 {
-				return true
-			}
-		}
-	}
-	return false
+	return ordinaryNumber
 }
 
 // landlineShape checks whether raw starts with an explicit Chinese 3-4 digit
@@ -165,7 +267,7 @@ func landlineShape(raw, digits string) bool {
 	if areaLen != 3 && areaLen != 4 {
 		return false
 	}
-	if areaLen >= len(trimmed) {
+	if areaLen >= len(trimmed) || len(digits)-areaLen < 7 || len(digits)-areaLen > 8 {
 		return false
 	}
 	sep := trimmed[areaLen]
@@ -233,7 +335,7 @@ func regionBox(region ocr.Region, selection box) box {
 		W: selection.W * region.Width, H: selection.H * region.Height}.intersected(selection)
 }
 
-func redactRegions(result ocr.Result, selection box) []box {
+func (p privacyPrefs) redactRegions(result ocr.Result, selection box) []box {
 	var regions []box
 	add := func(region ocr.Region, padding float32) {
 		if bounds := regionBox(region, selection); !bounds.empty() {
@@ -241,15 +343,22 @@ func redactRegions(result ocr.Result, selection box) []box {
 		}
 	}
 	for _, region := range result.Regions {
-		if sensitiveText(region.Text) {
-			add(region, 0.2)
+		if bounds := regionBox(region, selection); !bounds.empty() {
+			xPad, yPad := min(1, bounds.H*0.06), min(3, bounds.H*0.2)
+			bounds = box{X: bounds.X - xPad, Y: bounds.Y - yPad, W: bounds.W + 2*xPad, H: bounds.H + 2*yPad}
+			regions = append(regions, bounds.intersected(selection))
 		}
 	}
 	for _, region := range result.CodeRegions {
-		add(region, 0.08)
+		qr := strings.HasSuffix(region.Kind, "QR")
+		if qr && p.QR || !qr && p.Barcode {
+			add(region, 0.08)
+		}
 	}
-	for _, region := range result.Faces {
-		add(region, 0.15)
+	if p.Face {
+		for _, region := range result.Faces {
+			add(region, 0.15)
+		}
 	}
 	return regions
 }
@@ -412,13 +521,21 @@ func (s *session) assistImage(target *annot) {
 		return
 	}
 	win, language, privacy := view.win, s.app.ocrLanguage, target == nil
+	options := s.app.prefs.Privacy.supported()
+	keys := s.app.keys()
+	cancelKey, redactKey, undoKey := keys.keyHint("cancel"), keys.keyHint("redact"), keys.keyHint("undo")
 	if privacy {
+		if options == (privacyPrefs{}) {
+			s.flash("请在设置 → 隐私打码中勾选要遮挡的内容。")
+			s.refresh(nil)
+			return
+		}
 		job.rounded = false
 	}
 	s.ocrSequence++
 	sequence := s.ocrSequence
 	s.blurBusy = true
-	s.flash("正在本机分析图片…（" + s.app.keys().keyHint("cancel") + " 取消）")
+	s.flash("正在本机分析图片…（" + cancelKey + " 取消）")
 	s.refresh(nil)
 	// The system builds its reading models the first time a picture is
 	// analyzed, which can take longer than the wait a person is willing to
@@ -428,7 +545,7 @@ func (s *session) assistImage(target *annot) {
 			if view.win != win || s.ocrSequence != sequence || !s.blurBusy {
 				return
 			}
-			s.flash("本机识别仍在进行 · 第一次使用要初始化系统模型（" + s.app.keys().keyHint("cancel") + " 取消）")
+			s.flash("本机识别仍在进行 · 第一次使用要初始化系统模型（" + cancelKey + " 取消）")
 			s.refresh(nil)
 		})
 	})
@@ -452,10 +569,20 @@ func (s *session) assistImage(target *annot) {
 		var marks []annot
 		message := noEraseContentMessage()
 		if privacy {
-			message = noPrivacyContentMessage()
+			message = "未检测到已勾选的隐私内容。"
 		}
 		if img := job.render(); img != nil {
-			result, err := ocr.AnalyzeContent(img, language, privacy)
+			var result ocr.Result
+			var err error
+			if privacy {
+				var ranges func(string) []ocr.TextRange
+				if options.textEnabled() {
+					ranges = options.sensitiveRanges
+				}
+				result, err = ocr.AnalyzePrivacy(img, language, ranges, options.QR || options.Barcode, options.Face)
+			} else {
+				result, err = ocr.AnalyzeContent(img, language, false)
+			}
 			switch {
 			case err != nil:
 				if errors.Is(err, ocr.ErrUnavailable) && !ocr.SystemSupported() {
@@ -464,11 +591,11 @@ func (s *session) assistImage(target *annot) {
 					message = "本机识别失败：" + err.Error()
 				}
 			case privacy:
-				for _, bounds := range redactRegions(result, job.sel) {
+				for _, bounds := range options.redactRegions(result, job.sel) {
 					marks = append(marks, annot{tool: toolRedact, from: pt{X: bounds.X, Y: bounds.Y}, to: pt{X: bounds.maxX(), Y: bounds.maxY()}})
 				}
 				if len(marks) > 0 {
-					message = fmt.Sprintf("已遮挡 %d 处 · 请检查遗漏，%s 补画 · 仅输出合成图", len(marks), s.app.keys().keyHint("redact"))
+					message = fmt.Sprintf("已遮挡 %d 处 · 点击遮挡可单独移除 · %s 补画", len(marks), redactKey)
 				}
 			default:
 				regions := repairRegions(result, job.sel, *target)
@@ -482,7 +609,7 @@ func (s *session) assistImage(target *annot) {
 					marks = repairMarks(img, job.sel, regions)
 				}
 				if len(marks) > 0 {
-					message = fmt.Sprintf("已修复 %d 处 · %s 撤销", len(marks), s.app.keys().keyHint("undo"))
+					message = fmt.Sprintf("已修复 %d 处 · %s 撤销", len(marks), undoKey)
 				} else if len(regions) > 128 {
 					message = "识别区域过多，请缩小擦除范围。"
 				}
@@ -497,7 +624,7 @@ func (s *session) assistImage(target *annot) {
 			if len(marks) > 0 {
 				s.annots.change(append(slices.Clone(s.annots.list), marks...))
 				if privacy {
-					s.useTool(toolRedact)
+					s.useTool(toolSelect)
 				}
 			}
 			s.flash(message)
@@ -516,17 +643,6 @@ func noEraseContentMessage() string {
 		targets = append(targets, "物体")
 	}
 	return "没有检测到可擦除的内容：请框选要去除的" + joinChineseOr(targets) + "，或改用马赛克、模糊。"
-}
-
-func noPrivacyContentMessage() string {
-	targets := []string{"号码", "邮箱"}
-	if ocr.FaceSupported() {
-		targets = append(targets, "人脸")
-	}
-	if ocr.BarcodeSupported() {
-		targets = append(targets, "条码")
-	}
-	return "未检测到受支持的隐私内容（" + strings.Join(targets, "、") + "），请人工检查后再分享。"
 }
 
 func joinChineseOr(items []string) string {

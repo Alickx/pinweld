@@ -46,13 +46,32 @@ def exercise(client, history, data):
         canvas = next(node for node in client.nodes(window) if node.get("label", "").startswith("白板画布"))
         client.call("act", window=window, id=canvas["id"], action="focus")
 
-    def text(window, position, tool, value):
+    def drag_text_box(window, start, end):
+        client.call("input", window=window, events=[
+            {"type": "pointerDown", "x": start[0], "y": start[1]},
+            {"type": "pointerMove", "x": end[0], "y": end[1]},
+        ])
+        client.call("idle", window=window, timeout=3000)
+        assert toolbar(window), "text drag hid the toolbar"
+        client.call("input", window=window, events=[
+            {"type": "pointerUp", "x": end[0], "y": end[1]},
+        ])
+
+    def text(window, position, tool, value, end=None, resize_end=None):
         wait(lambda: toolbar(window), "canvas is ready for text")
         focus_canvas(window)
         key(window, tool)
         click(window, position)
+        if end is not None:
+            assert not any(node.get("key") == "text" for node in client.nodes(window)), "text opened on click"
+            drag_text_box(window, position, end)
         wait(lambda: any(node.get("key") == "text" for node in client.nodes(window)), "text editor opens")
         client.call("act", window=window, key="text", action="setValue", text=value)
+        if end is not None:
+            assert toolbar(window), "text input hid the toolbar"
+        if resize_end is not None:
+            drag_text_box(window, end, resize_end)
+            assert any(node.get("key") == "text" for node in client.nodes(window)), "resizing committed the draft"
         key(window, "CmdOrCtrl+Enter")
         wait(lambda: not any(node.get("key") == "text" for node in client.nodes(window)), "text confirmed")
 
@@ -65,7 +84,7 @@ def exercise(client, history, data):
         path = data / "history" / (entry["id"] + ".project.json")
         return entry, path
 
-    def status(window, message):
+    def status(window, message, timeout=25):
         last = []
 
         def found():
@@ -73,7 +92,7 @@ def exercise(client, history, data):
             return any(message in label for label in last)
 
         try:
-            wait(found, message, timeout=25)
+            wait(found, message, timeout=timeout)
         except AssertionError:
             raise AssertionError(f"{message} not observed: {last!r}") from None
 
@@ -83,13 +102,18 @@ def exercise(client, history, data):
     key(editor, "B")
     click(editor, on_canvas(90, 70))
     text(editor, on_canvas(125, 170), "Y", "QA watermark")
+    text(editor, on_canvas(80, 225), "T", "Resized text draft", end=on_canvas(240, 265), resize_end=on_canvas(296, 280))
     first, path = save(editor, 1)
-    assert first["project"] and len(json.loads(path.read_text())["Marks"]) == 2
+    marks = json.loads(path.read_text())["Marks"]
+    assert first["project"] and len(marks) == 3
+    assert marks[-1]["TextBox"] and marks[-1]["Text"] == "Resized text draft", marks[-1]
+    corner = marks[-1]["To"]
+    assert abs(corner["X"] - 296) < 1 and abs(corner["Y"] - 280) < 1, corner
     png = (data / "history" / (first["id"] + ".png")).read_bytes()
     assert png[:8] == b"\x89PNG\r\n\x1a\n" and png[25] == 6, "alpha channel was lost"
 
     editor, on_canvas = board()
-    text(editor, on_canvas(68, 82), "T", "REMOVE SAMPLE")
+    text(editor, on_canvas(68, 82), "T", "REMOVE SAMPLE", end=on_canvas(300, 120))
     focus_canvas(editor)
     key(editor, "I")
     start, end = on_canvas(45, 60), on_canvas(320, 145)
@@ -98,13 +122,14 @@ def exercise(client, history, data):
         {"type": "pointerMove", "x": end[0], "y": end[1]},
         {"type": "pointerUp", "x": end[0], "y": end[1]},
     ])
-    status(editor, "已修复 1 处")
+    # The first local Vision request may load the system model cold.
+    status(editor, "已修复 1 处", timeout=90)
     second, path = save(editor, 2)
     marks = json.loads(path.read_text())["Marks"]
     assert second["project"] and len(marks) == 2 and marks[-1]["Effect"], "Vision repair did not add a background patch"
 
     editor, on_canvas = board()
-    text(editor, on_canvas(68, 82), "T", "qa-private@example.invalid")
+    text(editor, on_canvas(68, 82), "T", "qa-private@example.invalid", end=on_canvas(370, 114))
     focus_canvas(editor)
     key(editor, "CmdOrCtrl+Shift+R")
     status(editor, "已遮挡 1 处")
@@ -138,7 +163,7 @@ def main():
                 wait(lambda: (temp / "app.sock").exists(), "automation socket")
                 history = wait(lambda: client.window("截图历史"), "history window")["id"]
                 exercise(client, history, data)
-                print("PASS: native whiteboard, sticker, watermark, PDF export, Vision repair and flattened privacy history")
+                print("PASS: native whiteboard, text draft resize, sticker, watermark, PDF export, Vision repair and flattened privacy history")
             except Exception:
                 log.seek(0)
                 print(log.read())

@@ -14,6 +14,11 @@ func (o *overlay) view(c *ui.Context) {
 	if !o.ready {
 		o.measure()
 	}
+	win := o.win
+	o.finishQueuedText()
+	if win != nil && o.win != win {
+		return
+	}
 	if sc := o.sess.numScroll; sc != nil && sc.pendingApply && sc.owner == o {
 		now := c.Now()
 		if !now.Before(sc.applyAt) {
@@ -23,8 +28,7 @@ func (o *overlay) view(c *ui.Context) {
 		}
 	}
 	o.tb = toolbarLayout{}
-	if o.sess.replay == nil && o.sess.dimensions == nil && !o.sess.blurBusy && o.hasSel &&
-		o.mode == modeIdle && o.sess.toolbarHost() == o {
+	if o.showToolbar() {
 		o.tb = o.layoutToolbar()
 	}
 
@@ -47,7 +51,8 @@ func (o *overlay) view(c *ui.Context) {
 	if form := o.sess.dimensions; form != nil {
 		o.buildDimensions(c, form)
 	}
-	if o.hasSel && o.tb.panel.W > 0 {
+	hasToolbar := o.hasSel && o.tb.panel.W > 0
+	if hasToolbar {
 		ui.Box(c).Key("toolbar").
 			Role(ui.RoleGroup).Label("截图工具栏").
 			Absolute().Left(o.tb.panel.X).Top(o.tb.panel.Y).
@@ -56,12 +61,44 @@ func (o *overlay) view(c *ui.Context) {
 			KeepFocus().
 			HandleInput(o.toolbarInput).
 			Draw(o.paintToolbar)
+	}
+	o.buildTextGrips(c)
+	if hasToolbar {
+		o.buildTextFont(c)
 		if o.sess.numEdit != nil && o.sess.numEdit.owner == o {
 			o.buildNumericEdit(c)
 		}
 	} else if o.sess.numEdit != nil && o.sess.numEdit.owner == o {
 		o.sess.cancelNumericEdit(true)
 	}
+	o.buildRedactionRemoval(c)
+}
+
+func (o *overlay) buildRedactionRemoval(c *ui.Context) {
+	if o.mode != modeIdle || o.tool != toolSelect || o.sess.blurBusy || o.sess.replay != nil {
+		return
+	}
+	index := o.annots.selected()
+	if index < 0 || o.annots.list[index].tool != toolRedact {
+		return
+	}
+	mark := o.annots.list[index]
+	area := o.area().inset(4)
+	bounds := o.toViewBox(boxBetween(mark.from, mark.to)).intersected(area)
+	if bounds.empty() {
+		return
+	}
+	button := box{X: bounds.center().X - 55, Y: bounds.Y - 34, W: 110, H: 28}
+	if button.Y < area.Y || !button.intersected(o.tb.panel).empty() {
+		button.Y = bounds.maxY() + 6
+	}
+	button = button.clamp(area)
+	ui.Button(c.Key("remove-redaction"), "移除此处遮挡").
+		Absolute().Left(button.X).Top(button.Y).Size(button.W, button.H).
+		KeepFocus().OnClick(func() {
+		o.annots.removeAt(index)
+		o.sess.refresh(nil)
+	})
 }
 
 func (o *overlay) cursor() ui.Cursor {
@@ -84,6 +121,9 @@ func (o *overlay) cursor() ui.Cursor {
 	if !o.sel.contains(pointer) {
 		return ui.CursorCrosshair
 	}
+	if o.tool == toolSelect && hasRedaction(o.annots.list) {
+		return ui.CursorDefault
+	}
 	if index, _ := o.editGripAt(pointer); index >= 0 {
 		return ui.CursorCrosshair
 	}
@@ -93,7 +133,7 @@ func (o *overlay) cursor() ui.Cursor {
 	switch o.tool {
 	case toolSelect:
 		return ui.CursorMove
-	case toolText, toolWatermark:
+	case toolWatermark:
 		return ui.CursorText
 	default:
 		return ui.CursorCrosshair
@@ -113,57 +153,6 @@ func resizeCursor(grip handle) ui.Cursor {
 	default:
 		return ui.CursorDefault
 	}
-}
-
-// buildText builds the editor of a text annotation where it is typed.
-func (o *overlay) buildText(c *ui.Context) {
-	fontSize := o.fontSize
-	color := o.color
-	background := ui.RGBA(0, 0, 0, 0.28)
-	if index := o.text.editing; index >= 0 && index < len(o.annots.list) {
-		mark := o.annots.list[index]
-		fontSize, color = mark.text().size, mark.color
-	}
-	if o.text.tool == toolWatermark {
-		color, background = c.Theme().Text, c.Theme().Surface
-	}
-	lines := 1 + countLines(o.text.value)
-	w := float32(260)
-	h := float32(lines)*fontSize*1.4 + 16
-	b := box{X: o.text.pos.X, Y: o.text.pos.Y, W: w, H: h}.clamp(o.area().inset(4))
-	edit := o.text
-	ui.TextArea(c.Key("text"), &edit.value).
-		Absolute().Left(b.X).Top(b.Y).Size(b.W, b.H).
-		FontSize(fontSize).
-		TextColor(color).
-		Background(background).Radius(4).Padding(4).
-		OnTextKey(func(key ui.TextKey) bool {
-			if o.text != edit {
-				return false
-			}
-			switch o.sess.app.keys().shortcutAction(scopeText, ui.InputEvent{Key: key.Key, Mods: key.Mods}) {
-			case "confirm-text":
-				edit.value = key.Text()
-				o.sess.commitText(o)
-				return true
-			case "cancel":
-				o.sess.cancel(o)
-				o.sess.refresh(nil)
-				return true
-			}
-			return false
-		}).Focus()
-}
-
-// countLines returns the number of line breaks in s.
-func countLines(s string) int {
-	n := 0
-	for _, r := range s {
-		if r == '\n' {
-			n++
-		}
-	}
-	return n
 }
 
 // accent is the color the selection and its grips are drawn in.
@@ -227,7 +216,7 @@ func (o *overlay) paintSelection(p *ui.Painter, area, sel box, origin pt) {
 	// Annotations belong to the selection: what leaves it stays out of the
 	// export too.
 	p.Clip(sel.rect(), 0, func() {
-		paintAnnots(p, o.previewAnnots(), origin.X, origin.Y)
+		o.paintEditorMarks(p, origin.X, origin.Y)
 		if o.cur != nil {
 			o.cur.paint(p, origin.X, origin.Y)
 			if (o.cur.tool == toolMosaic || o.cur.tool == toolBlur) && len(o.cur.mosaic().points) == 0 {
@@ -237,9 +226,11 @@ func (o *overlay) paintSelection(p *ui.Painter, area, sel box, origin pt) {
 			}
 		}
 		if i := o.annots.selected(); i >= 0 && o.tool == toolSelect && o.mode != modeText {
-			bounds := o.toViewBox(o.annots.list[i].bounds())
-			p.Stroke(bounds.rect(), accent, 0, 1)
-			o.paintEditGrips(p)
+			mark := o.annots.list[i]
+			if mark.tool != toolText || !mark.text().boxed {
+				p.Stroke(o.toViewBox(mark.bounds()).rect(), accent, 0, 1)
+				o.paintEditGrips(p)
+			}
 		}
 	})
 	// The frame itself.
@@ -249,13 +240,14 @@ func (o *overlay) paintSelection(p *ui.Painter, area, sel box, origin pt) {
 			p.Stroke(sel.rect(), ui.RGBA(255, 255, 255, 0.9), 16, 1)
 		}
 	})
-	if !o.sess.region.fixed() {
+	redacted := hasRedaction(o.annots.list)
+	if !redacted && !o.sess.region.fixed() {
 		o.paintHandles(p, sel, area)
 	}
 	if (o.hasSel || o.mode == modeDragSel) && o.sess.labelHost() == o {
 		o.paintSizeLabel(p, sel)
 	}
-	if o.tool == toolSelect && o.mode == modeIdle && o.hasSel {
+	if !redacted && o.tool == toolSelect && o.mode == modeIdle && o.hasSel {
 		o.paintRotationGrip(p)
 	}
 	// The lines a drag snapped to show over everything, outside the frame

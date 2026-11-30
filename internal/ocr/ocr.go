@@ -45,6 +45,12 @@ type Result struct {
 type Region struct {
 	Text                string
 	X, Y, Width, Height float32
+	Kind                string // Barcode symbology for code regions.
+}
+
+type recognitionRequest struct {
+	text, codes, faces, objects bool
+	textRanges                  func(string) []TextRange
 }
 
 func (r Result) PlainText() string {
@@ -134,8 +140,9 @@ func analyzeOne(img image.Image, language string, codes, faces, objects bool) (R
 		if err != nil {
 			return Result{}, err
 		}
-		return recognizePNG(raw, language, codes, faces, objects)
+		return recognizePNG(raw, language, recognitionRequest{objects: true})
 	}
+	request := recognitionRequest{text: true, codes: codes, faces: faces}
 
 	// Optional Plan B: offline high-accuracy ONNX engine (PP-OCRv4 + SLANet_plus).
 	if hook := currentEngineHook(); hook != nil {
@@ -144,7 +151,7 @@ func analyzeOne(img image.Image, language string, codes, faces, objects bool) (R
 			// the system framework without discarding the high-accuracy OCR/table.
 			if codes || faces {
 				if raw, encErr := encodePNG(img); encErr == nil {
-					if sysRes, sysErr := recognizePNG(raw, language, codes, faces, false); sysErr == nil {
+					if sysRes, sysErr := recognizePNG(raw, language, recognitionRequest{codes: codes, faces: faces}); sysErr == nil {
 						hooked.Codes = sysRes.Codes
 						hooked.CodeRegions = sysRes.CodeRegions
 						hooked.Faces = sysRes.Faces
@@ -176,7 +183,7 @@ func analyzeOne(img image.Image, language string, codes, faces, objects bool) (R
 	if err != nil {
 		return Result{}, err
 	}
-	result, err := recognizePNG(raw, language, codes, faces, false)
+	result, err := recognizePNG(raw, language, request)
 	if err != nil {
 		return result, err
 	}
@@ -187,7 +194,7 @@ func analyzeOne(img image.Image, language string, codes, faces, objects bool) (R
 		// Defensive fallback: retry on the untouched source image if preprocessing
 		// produced zero regions.
 		if origRaw, encErr := encodePNG(img); encErr == nil {
-			if origRes, origErr := recognizePNG(origRaw, language, codes, faces, false); origErr == nil {
+			if origRes, origErr := recognizePNG(origRaw, language, request); origErr == nil {
 				result = origRes
 			}
 		}
@@ -209,7 +216,7 @@ func analyzeOne(img image.Image, language string, codes, faces, objects bool) (R
 				if encErr != nil {
 					return nil, encErr
 				}
-				stripRes, recErr := recognizePNG(stripRaw, language, false, false, false)
+				stripRes, recErr := recognizePNG(stripRaw, language, recognitionRequest{text: true})
 				return stripRes.Regions, recErr
 			})
 			result.Text, result.Table, result.StructuredTable = st.TSV(), st.Grid(), &st
@@ -292,8 +299,9 @@ func appendTileRegions(out, regions []Region, bounds, tile, owned image.Rectangl
 		width, height := region.Width*float32(tile.Dx()), region.Height*float32(tile.Dy())
 		center := image.Pt(int(left+width/2), int(top+height/2))
 		if center.In(owned) {
-			out = append(out, Region{Text: region.Text, X: (left - float32(bounds.Min.X)) / float32(size.X),
-				Y: (top - float32(bounds.Min.Y)) / float32(size.Y), Width: width / float32(size.X), Height: height / float32(size.Y)})
+			region.X, region.Y = (left-float32(bounds.Min.X))/float32(size.X), (top-float32(bounds.Min.Y))/float32(size.Y)
+			region.Width, region.Height = width/float32(size.X), height/float32(size.Y)
+			out = append(out, region)
 		}
 	}
 	return out

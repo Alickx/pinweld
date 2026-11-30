@@ -96,8 +96,11 @@ type annot struct {
 }
 
 type textMark struct {
-	value string
-	size  float32
+	value  string
+	size   float32
+	family string
+	boxed  bool
+	layout *boxTextLayout
 }
 
 type mosaicShape uint8
@@ -167,7 +170,7 @@ var annotKinds = [toolCount]annotKind{
 	toolArrow:     {localBounds: boxBounds, hit: hitArrow, paint: paintArrow, drag: dragExtent, snapEnd: true, finish: finishArrow},
 	toolPen:       {localBounds: pointsBounds, hit: hitStroke, paint: paintPen, start: startFreehand, drag: dragFreehand, finish: finishFreehand},
 	toolMarker:    {localBounds: pointsBounds, hit: hitStroke, paint: paintMarker, start: startFreehand, drag: dragFreehand, finish: finishFreehand},
-	toolText:      {localBounds: textBounds, hit: hitText, paint: paintText},
+	toolText:      {localBounds: textBounds, hit: hitText, paint: paintText, drag: dragTextBox},
 	toolMosaic:    {localBounds: mosaicBounds, hit: hitMosaic, paint: paintMosaic, start: startMosaic, drag: dragMosaic, snapEnd: true, finish: finishMosaic},
 	toolNumber:    {localBounds: badgeBounds, hit: hitBadge, paint: paintNumber, start: startBadge},
 	toolLine:      {localBounds: boxBounds, hit: hitArrow, paint: paintLine, drag: dragExtent, snapEnd: true, finish: finishArrow},
@@ -284,10 +287,22 @@ func badgeBounds(a annot, pad float32) box {
 // textBounds is the room a text takes, its lines and its stroke's pad.
 func textBounds(a annot, pad float32) box {
 	text := a.text()
+	if text.boxed {
+		bounds := boxBetween(a.from, a.to)
+		if layout := text.layout; layout != nil {
+			bounds.W = max(bounds.W, layout.width+2*textBoxInset)
+			bounds.H = max(bounds.H, layout.height+2*textBoxInset)
+		}
+		return bounds
+	}
 	lines := strings.Split(text.value, "\n")
 	w := float32(0)
 	for _, l := range lines {
-		w = max(w, textWidth(l, text.size))
+		width := textWidth(l, text.size)
+		if text.family != "" {
+			width, _ = ui.ShapeText(l, ui.Font{Family: text.family, Size: text.size}, 0).Size()
+		}
+		w = max(w, width)
 	}
 	return box{X: a.from.X - pad, Y: a.from.Y - pad, W: w + 2*pad, H: float32(len(lines))*text.size*1.35 + 2*pad}
 }
@@ -421,13 +436,25 @@ func paintMarker(a annot, p *ui.Painter, ox, oy float32) {
 }
 
 func paintText(a annot, p *ui.Painter, ox, oy float32) {
-	x1, y1 := a.from.X-ox, a.from.Y-oy
-	thin := ui.RGBA(0, 0, 0, 0.35).Alpha(float32(a.color.A) / 255)
 	text := a.text()
+	if a.color.A == 0 {
+		return
+	}
+	thin := ui.RGBA(0, 0, 0, 0.35).Alpha(float32(a.color.A) / 255)
+	if text.boxed {
+		text.layout.paint(p, boxBetween(a.from, a.to).shifted(-ox, -oy), a.color, thin)
+		return
+	}
+	x1, y1 := a.from.X-ox, a.from.Y-oy
 	for i, line := range strings.Split(text.value, "\n") {
 		y := y1 + float32(i)*text.size*1.35
-		p.Text(x1+1, y+1, line, text.size, thin)
-		p.Text(x1, y, line, text.size, a.color)
+		if text.family == "" {
+			p.Text(x1+1, y+1, line, text.size, thin)
+			p.Text(x1, y, line, text.size, a.color)
+		} else {
+			p.RichText(x1+1, y+1, 0, ui.Span{Text: line, Font: text.family, Size: text.size, Color: thin})
+			p.RichText(x1, y, 0, ui.Span{Text: line, Font: text.family, Size: text.size, Color: a.color})
+		}
 	}
 }
 

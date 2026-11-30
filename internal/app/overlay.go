@@ -74,18 +74,20 @@ type editor struct {
 		precise   bool
 	}
 
-	tool         tool
-	color        ui.Color
-	width        float32
-	fontSize     float32
-	sticker      stickerID
-	block        int
-	mosaic       mosaicShape
-	dashed       bool
-	blurStrength int
-	colors       [toolCount]ui.Color
-	styles       [toolCount]toolStyleMemory
-	swatches     [8]ui.Color
+	tool           tool
+	color          ui.Color
+	width          float32
+	fontSize       float32
+	textFamily     string
+	manualTextSize bool
+	sticker        stickerID
+	block          int
+	mosaic         mosaicShape
+	dashed         bool
+	blurStrength   int
+	colors         [toolCount]ui.Color
+	styles         [toolCount]toolStyleMemory
+	swatches       [8]ui.Color
 	// corner is the radius a new rectangle is drawn with.
 	corner float32
 	// snap aligns annotations and the selection with what is around them.
@@ -149,7 +151,9 @@ type overlay struct {
 	control   *controlQuery
 
 	// text is the text being typed, if any, in this window.
-	text *textEdit
+	text                          *textEdit
+	textFontChoice, shownTextFont string
+	textGrips                     [4]ui.Handle
 
 	// focus is the keyboard of the overlay's view, which the text being
 	// typed takes for itself and gives back.
@@ -160,12 +164,15 @@ type overlay struct {
 
 // textEdit is a text annotation being typed.
 type textEdit struct {
-	// pos is where it is typed, in the view's points.
-	pos   pt
-	value string
+	mark       annot
+	value      string
+	focus      ui.Handle
+	manualSize bool
 	// editing is the text annotation being changed, -1 for a new one.
 	editing int
-	tool    tool
+	// Finish on a fresh frame after the field has synchronized pending input.
+	finishPending, finishReady bool
+	afterAction                *tbItem
 }
 
 // newOverlay makes the overlay of a display, showing its frozen picture. The

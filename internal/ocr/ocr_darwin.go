@@ -35,7 +35,7 @@ func ObjectSupported() bool { return true }
 var errUnavailable = ErrUnavailable
 
 // recognizePNG reads the text of PNG data with Vision.
-func recognizePNG(data []byte, language string, codes, faces, objects bool) (Result, error) {
+func recognizePNG(data []byte, language string, options recognitionRequest) (Result, error) {
 	loadOnce.Do(func() {
 		if err := bridge.Load("Vision"); err != nil {
 			loadErr = fmt.Errorf("ocr: %w", err)
@@ -57,43 +57,43 @@ func recognizePNG(data []byte, language string, codes, faces, objects bool) (Res
 
 	image := bridge.Data(data)
 	defer bridge.Release(image)
-	options := bridge.Send(bridge.Send(bridge.Class("NSDictionary"), bridge.Sel("alloc")), bridge.Sel("init"))
-	defer bridge.Release(options)
+	handlerOptions := bridge.Send(bridge.Send(bridge.Class("NSDictionary"), bridge.Sel("alloc")), bridge.Sel("init"))
+	defer bridge.Release(handlerOptions)
 
 	handler := bridge.Send(bridge.Class("VNImageRequestHandler"), bridge.Sel("alloc"))
-	handler = bridge.Send2(handler, bridge.Sel("initWithData:options:"), image, options)
+	handler = bridge.Send2(handler, bridge.Sel("initWithData:options:"), image, handlerOptions)
 	if handler == 0 {
 		return Result{}, errors.New("ocr: the picture could not be read")
 	}
 	defer bridge.Release(handler)
-	if objects {
+	if options.objects {
 		return detectObjects(handler)
 	}
 
-	request := bridge.Send(bridge.Send(bridge.Class("VNRecognizeTextRequest"), bridge.Sel("alloc")), bridge.Sel("init"))
-	if request == 0 {
-		return Result{}, errUnavailable
-	}
-	defer bridge.Release(request)
-	// 0 is the accurate level, 1 the fast one.
-	bridge.Send1(request, bridge.Sel("setRecognitionLevel:"), 0)
-	// The languages the user is likeliest to photograph, in the order the
-	// framework tries them; it reads what it knows and says nothing of the
-	// rest.
-	if language != "" {
-		lang := bridge.NewString(language)
-		array := bridge.NewArray(lang)
-		bridge.Send1(request, bridge.Sel("setRecognitionLanguages:"), array)
-		bridge.Release(array)
-		bridge.Release(lang)
-	} else {
-		if objc.Send[bool](objc.ID(request), objc.RegisterName("respondsToSelector:"), objc.RegisterName("setAutomaticallyDetectsLanguage:")) {
+	var requestsIDs []uintptr
+	var request uintptr
+	if options.text {
+		request = bridge.Send(bridge.Class("VNRecognizeTextRequest"), bridge.Sel("new"))
+		if request == 0 {
+			return Result{}, errUnavailable
+		}
+		defer bridge.Release(request)
+		// 0 is the accurate level, 1 the fast one.
+		bridge.Send1(request, bridge.Sel("setRecognitionLevel:"), 0)
+		switch {
+		case language != "":
+			setVisionLanguages(request, language)
+		case options.textRanges != nil:
+			// An explicit bilingual model reads labels and addresses in the same
+			// observation, even when other lines are entirely in English.
+			setVisionLanguages(request, "zh-Hans", "en-US")
+		case supportsVisionLanguageDetection(request):
 			bridge.Send1(request, bridge.Sel("setAutomaticallyDetectsLanguage:"), 1)
 		}
+		requestsIDs = append(requestsIDs, request)
 	}
-	requestsIDs := []uintptr{request}
 	var barcode uintptr
-	if codes {
+	if options.codes {
 		barcode = bridge.Send(bridge.Class("VNDetectBarcodesRequest"), bridge.Sel("new"))
 		if barcode != 0 {
 			defer bridge.Release(barcode)
@@ -101,7 +101,7 @@ func recognizePNG(data []byte, language string, codes, faces, objects bool) (Res
 		}
 	}
 	var face uintptr
-	if faces {
+	if options.faces {
 		face = bridge.Send(bridge.Class("VNDetectFaceRectanglesRequest"), bridge.Sel("new"))
 		if face == 0 {
 			return Result{}, ErrUnavailable
@@ -109,44 +109,58 @@ func recognizePNG(data []byte, language string, codes, faces, objects bool) (Res
 		defer bridge.Release(face)
 		requestsIDs = append(requestsIDs, face)
 	}
-	requests := bridge.NewArray(requestsIDs...)
-	defer bridge.Release(requests)
-	var errPtr uintptr
-	if !bridge.SendBool2(handler, bridge.Sel("performRequests:error:"), requests, uintptr(unsafe.Pointer(&errPtr))) {
-		if errPtr != 0 {
-			// An NSError, whose description is the string to show.
-			return Result{}, fmt.Errorf("ocr: %s", bridge.String(bridge.Send(errPtr, bridge.Sel("localizedDescription"))))
-		}
-		return Result{}, errors.New("ocr: the picture could not be read")
+	if len(requestsIDs) == 0 {
+		return Result{}, nil
+	}
+	if err := performVisionRequests(handler, requestsIDs...); err != nil {
+		return Result{}, err
 	}
 
-	var lines []line
-	for _, obs := range bridge.Items(bridge.Send(request, bridge.Sel("results"))) {
-		if obs == 0 {
-			continue
-		}
-		cands := bridge.Items(bridge.Send1(obs, bridge.Sel("topCandidates:"), 1))
-		if len(cands) == 0 {
-			continue
-		}
-		text := bridge.String(bridge.Send(cands[0], bridge.Sel("string")))
-		if text == "" {
-			continue
-		}
-		box := bridge.SendRect(obs, bridge.Sel("boundingBox"))
-		lines = append(lines, line{text: text, x: box.X, y: box.Y, w: box.Width, h: box.Height})
-	}
 	result := Result{}
-	for _, line := range lines {
-		result.Regions = append(result.Regions, Region{Text: strings.TrimSpace(line.text), X: float32(line.x),
-			Y: float32(1 - line.top()), Width: float32(line.w), Height: float32(line.h)})
+	if request != 0 {
+		observations := bridge.Items(bridge.Send(request, bridge.Sel("results")))
+		if len(observations) == 0 && options.textRanges != nil && language == "" && supportsVisionLanguageDetection(request) {
+			setVisionLanguages(request, "en-US")
+			bridge.Send1(request, bridge.Sel("setAutomaticallyDetectsLanguage:"), 1)
+			if performVisionRequests(handler, request) == nil {
+				observations = bridge.Items(bridge.Send(request, bridge.Sel("results")))
+			}
+		}
+		var lines []line
+		for _, observation := range observations {
+			candidates := bridge.Items(bridge.Send1(observation, bridge.Sel("topCandidates:"), 1))
+			if len(candidates) == 0 {
+				continue
+			}
+			candidate := candidates[0]
+			text := bridge.String(bridge.Send(candidate, bridge.Sel("string")))
+			if text == "" {
+				continue
+			}
+			region := observationRegion(observation)
+			if options.textRanges != nil {
+				region.Text = text
+				for _, match := range options.textRanges(text) {
+					if match.valid(text) {
+						result.Regions = append(result.Regions, visionTextRegion(candidate, region, match))
+					}
+				}
+				continue
+			}
+			region.Text = strings.TrimSpace(text)
+			result.Regions = append(result.Regions, region)
+			lines = append(lines, line{text: text, x: float64(region.X), y: 1 - float64(region.Y+region.Height),
+				w: float64(region.Width), h: float64(region.Height)})
+		}
+		result.Text, result.Table = arrangeLines(lines)
 	}
-	result.Text, result.Table = arrangeLines(lines)
 	if barcode != 0 {
 		seen := make(map[Code]bool)
 		for _, observation := range bridge.Items(bridge.Send(barcode, bridge.Sel("results"))) {
-			result.CodeRegions = append(result.CodeRegions, observationRegion(observation))
 			kind := strings.TrimPrefix(bridge.String(bridge.Send(observation, bridge.Sel("symbology"))), "VNBarcodeSymbology")
+			region := observationRegion(observation)
+			region.Kind = kind
+			result.CodeRegions = append(result.CodeRegions, region)
 			value := bridge.String(bridge.Send(observation, bridge.Sel("payloadStringValue")))
 			code := Code{Kind: kind, Value: value}
 			if !seen[code] {
@@ -161,6 +175,36 @@ func recognizePNG(data []byte, language string, codes, faces, objects bool) (Res
 		}
 	}
 	return result, nil
+}
+
+func supportsVisionLanguageDetection(request uintptr) bool {
+	return objc.Send[bool](objc.ID(request), objc.RegisterName("respondsToSelector:"), objc.RegisterName("setAutomaticallyDetectsLanguage:"))
+}
+
+func setVisionLanguages(request uintptr, languages ...string) {
+	tags := make([]uintptr, 0, len(languages))
+	for _, language := range languages {
+		tags = append(tags, bridge.NewString(language))
+	}
+	array := bridge.NewArray(tags...)
+	bridge.Send1(request, bridge.Sel("setRecognitionLanguages:"), array)
+	bridge.Release(array)
+	for _, tag := range tags {
+		bridge.Release(tag)
+	}
+}
+
+func performVisionRequests(handler uintptr, ids ...uintptr) error {
+	requests := bridge.NewArray(ids...)
+	defer bridge.Release(requests)
+	var errPtr uintptr
+	if bridge.SendBool2(handler, bridge.Sel("performRequests:error:"), requests, uintptr(unsafe.Pointer(&errPtr))) {
+		return nil
+	}
+	if errPtr != 0 {
+		return fmt.Errorf("ocr: %s", bridge.String(bridge.Send(errPtr, bridge.Sel("localizedDescription"))))
+	}
+	return errors.New("ocr: the picture could not be read")
 }
 
 func detectObjects(handler uintptr) (Result, error) {
@@ -185,6 +229,23 @@ func detectObjects(handler uintptr) (Result, error) {
 }
 
 func observationRegion(observation uintptr) Region {
-	bounds := bridge.SendRect(observation, bridge.Sel("boundingBox"))
+	bounds := objc.Send[bridge.Rect](objc.ID(observation), objc.RegisterName("boundingBox"))
 	return Region{X: float32(bounds.X), Y: float32(1 - bounds.Y - bounds.Height), Width: float32(bounds.Width), Height: float32(bounds.Height)}
+}
+
+func visionTextRegion(candidate uintptr, line Region, match TextRange) Region {
+	type nsRange struct{ Location, Length uintptr }
+	text := line.Text[match.Start:match.End]
+	rangeInUTF16 := nsRange{uintptr(utf16Length(line.Text[:match.Start])), uintptr(utf16Length(text))}
+	observation := objc.Send[objc.ID](objc.ID(candidate), objc.RegisterName("boundingBoxForRange:error:"), rangeInUTF16, uintptr(0))
+	if observation != 0 {
+		region := observationRegion(uintptr(observation))
+		otherText := strings.TrimSpace(line.Text[:match.Start]+line.Text[match.End:]) != ""
+		spanHasOwnBounds := region.Width < line.Width*0.985 || region.Height < line.Height*0.985
+		if region.Width > 0 && region.Height > 0 && (!otherText || spanHasOwnBounds) {
+			region.Text = text
+			return region
+		}
+	}
+	return estimatedTextRegion(line, match)
 }

@@ -485,6 +485,15 @@ func TestCaptureEditCommands(t *testing.T) {
 	tester.Key(0, ui.KeyT)
 	tester.Press(150, 150)
 	tester.Release(150, 150)
+	if o.text != nil || o.mode != modeIdle {
+		t.Fatal("a click opened the text editor without drawing a box")
+	}
+	tester.Press(150, 150)
+	tester.Move(320, 210)
+	if o.text != nil || o.mode != modeDraw {
+		t.Fatal("the text editor opened before completing the box")
+	}
+	tester.Release(320, 210)
 	if o.text == nil {
 		t.Fatal("text tool did not open the editor")
 	}
@@ -542,7 +551,7 @@ func TestOverlayToolCursor(t *testing.T) {
 	tester.Key(0, ui.KeyE)
 	check("eraser", ui.CursorCrosshair)
 	tester.Key(0, ui.KeyT)
-	check("text tool", ui.CursorText)
+	check("text tool", ui.CursorCrosshair)
 	tester.Move(550-1, 250)
 	check("selection side handle", ui.CursorResizeEW)
 }

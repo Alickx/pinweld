@@ -68,6 +68,7 @@ function Await($WinRtTask, $ResultType) {
 
 $imgPath = $env:PINWELD_OCR_IMAGE
 $langTag = $env:PINWELD_OCR_LANG
+$includeWords = $env:PINWELD_OCR_WORDS -eq '1'
 
 $engine = $null
 if ($langTag -and $langTag.Trim().Length -gt 0) {
@@ -111,6 +112,7 @@ try {
         # Split a WinRT OcrLine into sub-segments when horizontal gap between
         # consecutive words exceeds 1.1x the word height (typical table cell gap).
         $segText = ""
+        $segWords = @()
         $minX = [double]::PositiveInfinity
         $minY = [double]::PositiveInfinity
         $maxX = 0.0
@@ -122,14 +124,16 @@ try {
             if ($prevRight -ge 0 -and ($r.X - $prevRight) -gt ([Math]::Max($prevH, $r.Height) * 1.1)) {
                 if ($segText.Trim().Length -gt 0) {
                     $items.Add([PSCustomObject]@{
-                        t = $segText.Trim()
+                        t = $segText
                         x = $minX / $w
                         y = $minY / $h
                         w = ($maxX - $minX) / $w
                         h = ($maxY - $minY) / $h
+                        words = $segWords
                     })
                 }
                 $segText = ""
+                $segWords = @()
                 $minX = [double]::PositiveInfinity
                 $minY = [double]::PositiveInfinity
                 $maxX = 0.0
@@ -143,6 +147,16 @@ try {
                     $segText += " "
                 }
             }
+            if ($includeWords) {
+                $segWords += [PSCustomObject]@{
+                    start = $segText.Length
+                    end = $segText.Length + $word.Text.Length
+                    x = $r.X / $w
+                    y = $r.Y / $h
+                    w = $r.Width / $w
+                    h = $r.Height / $h
+                }
+            }
             $segText += $word.Text
             if ($r.X -lt $minX) { $minX = $r.X }
             if ($r.Y -lt $minY) { $minY = $r.Y }
@@ -153,11 +167,12 @@ try {
         }
         if ($segText.Trim().Length -gt 0) {
             $items.Add([PSCustomObject]@{
-                t = $segText.Trim()
+                t = $segText
                 x = $minX / $w
                 y = $minY / $h
                 w = ($maxX - $minX) / $w
                 h = ($maxY - $minY) / $h
+                words = $segWords
             })
         }
     }
@@ -172,11 +187,20 @@ try {
 `
 
 type winOCRRegion struct {
-	Text   string  `json:"t"`
-	X      float32 `json:"x"`
-	Y      float32 `json:"y"`
-	Width  float32 `json:"w"`
-	Height float32 `json:"h"`
+	Text   string       `json:"t"`
+	X      float32      `json:"x"`
+	Y      float32      `json:"y"`
+	Width  float32      `json:"w"`
+	Height float32      `json:"h"`
+	Words  []winOCRWord `json:"words"`
+}
+
+type winOCRWord struct {
+	Start, End int     // UTF-16 offsets in the corresponding line.
+	X          float32 `json:"x"`
+	Y          float32 `json:"y"`
+	Width      float32 `json:"w"`
+	Height     float32 `json:"h"`
 }
 
 // recognizePNG runs Windows.Media.Ocr on Windows 10/11 via built-in PowerShell
@@ -185,8 +209,8 @@ type winOCRRegion struct {
 // Note: Windows.Media.Ocr provides text OCR (and table reconstruction via our
 // cross-platform visual grid engine). Native barcode/face/saliency detection is
 // currently macOS Vision only and returns empty slices without failing text OCR.
-func recognizePNG(data []byte, language string, codes, faces, objects bool) (Result, error) {
-	if objects {
+func recognizePNG(data []byte, language string, options recognitionRequest) (Result, error) {
+	if !options.text {
 		return Result{}, nil
 	}
 	if len(data) == 0 {
@@ -231,9 +255,14 @@ func recognizePNG(data []byte, language string, codes, faces, objects bool) (Res
 		"-EncodedCommand", encodeUTF16LEBase64(winOCRScript),
 	)
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	words := "0"
+	if options.textRanges != nil {
+		words = "1"
+	}
 	cmd.Env = append(os.Environ(),
 		"PINWELD_OCR_IMAGE="+absPath,
 		"PINWELD_OCR_LANG="+mapWindowsOCRLanguage(language),
+		"PINWELD_OCR_WORDS="+words,
 	)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
@@ -269,6 +298,14 @@ func recognizePNG(data []byte, language string, codes, faces, objects bool) (Res
 	result := Result{Regions: make([]Region, 0, len(items))}
 	lines := make([]line, 0, len(items))
 	for _, it := range items {
+		if options.textRanges != nil {
+			for _, match := range options.textRanges(it.Text) {
+				if match.valid(it.Text) {
+					result.Regions = append(result.Regions, windowsTextRegion(it, match))
+				}
+			}
+			continue
+		}
 		text := strings.TrimSpace(it.Text)
 		if text == "" {
 			continue
@@ -290,6 +327,33 @@ func recognizePNG(data []byte, language string, codes, faces, objects bool) (Res
 	}
 	result.Text, result.Table = arrangeLines(lines)
 	return result, nil
+}
+
+func windowsTextRegion(line winOCRRegion, match TextRange) Region {
+	start, end := utf16Length(line.Text[:match.Start]), utf16Length(line.Text[:match.End])
+	text := line.Text[match.Start:match.End]
+	var matched Region
+	for _, word := range line.Words {
+		lo, hi := max(start, word.Start), min(end, word.End)
+		if lo >= hi || word.Width <= 0 || word.Height <= 0 {
+			continue
+		}
+		step := word.Width / float32(word.End-word.Start)
+		x0 := word.X + float32(lo-word.Start)*step
+		x1 := word.X + float32(hi-word.Start)*step
+		if matched.Width == 0 {
+			matched = Region{Text: text, X: x0, Y: word.Y, Width: x1 - x0, Height: word.Height}
+			continue
+		}
+		left, top := min(matched.X, x0), min(matched.Y, word.Y)
+		matched.Width = max(matched.X+matched.Width, x1) - left
+		matched.Height = max(matched.Y+matched.Height, word.Y+word.Height) - top
+		matched.X, matched.Y = left, top
+	}
+	if matched.Width > 0 {
+		return matched
+	}
+	return estimatedTextRegion(Region{Text: line.Text, X: line.X, Y: line.Y, Width: line.Width, Height: line.Height}, match)
 }
 
 // mapWindowsOCRLanguage normalizes app BCP-47 tags (e.g. zh-Hans, zh-Hant) to

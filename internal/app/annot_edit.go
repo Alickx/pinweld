@@ -12,6 +12,11 @@ func shapeGrips(mark annot) []pt {
 		return []pt{mark.from, mark.to}
 	case toolPolyline:
 		return mark.points()
+	case toolText:
+		if !mark.text().boxed {
+			return nil
+		}
+		fallthrough
 	case toolRect, toolEllipse, toolBlur, toolMosaic, toolPen, toolMarker, toolSticker:
 		corners := geometryBounds(mark).corners()
 		return corners[:]
@@ -36,6 +41,9 @@ func (e *editor) editGripAt(at pt) (int, int) {
 		return -1, -1
 	}
 	mark := e.annots.list[index]
+	if mark.tool == toolText && mark.text().boxed {
+		return -1, -1 // Boxed text has its own captured input controls.
+	}
 	local := rotated(at, mark.center(), -mark.rot)
 	for grip, vertex := range shapeGrips(mark) {
 		if dist(local, vertex) <= 6 {
@@ -67,7 +75,11 @@ func reshape(mark annot, grip int, at pt) annot {
 		old := geometryBounds(mark)
 		fixed := grips[(grip+2)%4]
 		next := boxBetween(fixed, local)
-		if next.W < 1 || next.H < 1 {
+		minSide := float32(1)
+		if mark.text().boxed {
+			minSide = textBoxMinSide
+		}
+		if next.W < minSide || next.H < minSide {
 			return mark
 		}
 		mapPoint := func(point pt) pt {
@@ -88,6 +100,9 @@ func reshape(mark annot, grip int, at pt) annot {
 		}
 		mark.from = pt{X: next.X, Y: next.Y}
 		mark.to = pt{X: next.maxX(), Y: next.maxY()}
+		if text := mark.text(); text.boxed {
+			mark.data = text.laidOut(next)
+		}
 	}
 	newCenter := mark.center()
 	visible := rotated(newCenter, center, mark.rot)

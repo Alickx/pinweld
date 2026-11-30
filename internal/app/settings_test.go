@@ -54,10 +54,11 @@ func TestPrefsBackwardCompatibleAndAtomic(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := loadPrefs()
-	if p.CaptureShortcut != "F4" || p.ControlPick || p.HistoryLimit != history.DefaultLimit {
+	if p.CaptureShortcut != "F4" || p.ControlPick || p.HistoryLimit != history.DefaultLimit || p.Privacy != defaultPrivacyPrefs() {
 		t.Fatalf("legacy prefs = %+v", p)
 	}
 	p.HistoryLimit = 0
+	p.Privacy = privacyPrefs{}
 	p.CustomColors[2] = "#127BEE"
 	if err := p.save(); err != nil {
 		t.Fatal(err)
@@ -176,6 +177,15 @@ func TestSettingsPagesAndShortcutRecording(t *testing.T) {
 	if s.shortcutDraft["capture-ui"].value != formatShortcutDisplay(defaultCaptureShortcut) || !s.draft.IncludeCursor {
 		t.Fatal("reset did not apply only to current shortcut page")
 	}
+	click("隐私打码")
+	click("邮箱地址")
+	if s.draft.Privacy.Email || !s.draft.Privacy.Phone || !s.app.prefs.Privacy.Email {
+		t.Fatal("privacy checkbox did not update only the selected draft category")
+	}
+	click("恢复本页默认")
+	if s.draft.Privacy != defaultPrivacyPrefs() || !s.draft.IncludeCursor {
+		t.Fatal("privacy reset did not restore only the privacy draft")
+	}
 	tester.SetSize(640, 430)
 	click("截图操作")
 	if footer, ok := tester.AccessByRole(ui.RoleButton, "保存全部"); !ok || footer.Offscreen || footer.Bounds.Y+footer.Bounds.H > 430 {
@@ -204,8 +214,8 @@ func TestRemappedCaptureAndPinKeys(t *testing.T) {
 	if o.sel != o.viewArea() {
 		t.Fatalf("remapped display key returned %v", o.sel)
 	}
-	o.text = &textEdit{value: "备注", editing: -1, tool: toolText}
-	o.mode = modeText
+	o.sess.openTextEditor(o, annot{tool: toolText, from: pt{X: 150, Y: 150}, to: pt{X: 300, Y: 200}, data: textMark{boxed: true}}, -1)
+	o.text.value = "备注"
 	tester.Frame()
 	tester.Key(ui.Cmd, ui.KeyEnter)
 	if o.text == nil {
@@ -427,4 +437,3 @@ func TestUnderstandingTabsFollowCapabilities(t *testing.T) {
 		t.Fatalf("code tab = %v, want %v", hasCode, ocr.BarcodeSupported())
 	}
 }
-

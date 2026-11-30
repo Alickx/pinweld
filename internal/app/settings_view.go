@@ -18,6 +18,7 @@ const (
 	pageToolbar = "toolbar"
 	pageOutput  = "output"
 	pageOCR     = "ocr"
+	pagePrivacy = "privacy"
 	pageHistory = "history"
 	pagePalette = "palette"
 	pageUpdate  = "update"
@@ -34,6 +35,7 @@ var settingsPages = [...]struct{ id, section, title, description string }{
 	{pageToolbar, sectionFeature, "截图工具栏", "勾选主栏工具并拖拽或点上下键调整顺序；未勾选的项自动收入「更多」。"},
 	{pageOutput, sectionFeature, "保存与导出", "设置保存位置、图像格式和文件名。"},
 	{pageOCR, sectionFeature, "文字与表格识别", "选择本地识别方式，管理高精度离线识别文件。"},
+	{pagePrivacy, sectionFeature, "隐私打码", "选择一键隐私打码需要识别和遮挡的内容。"},
 	{pageHistory, sectionFeature, "截图历史", "管理本机截图记录的容量与保存内容。"},
 	{pagePalette, sectionFeature, "标注配色", "定制截图和贴图编辑器的 8 个工具栏色块。"},
 	{pageUpdate, sectionFeature, "检查更新", "自动检测 GitHub 发布的新版本，支持应用内更新或手动前往发布页下载。"},
@@ -155,6 +157,8 @@ func (s *settings) view(c *ui.Context) {
 						s.outputPage(c)
 					case pageOCR:
 						s.ocrPage(c)
+					case pagePrivacy:
+						s.privacyPage(c)
 					case pageHistory:
 						s.historyPage(c)
 					case pagePalette:
@@ -320,7 +324,7 @@ func (s *settings) toolbarPage(c *ui.Context) {
 				})
 				if !entry.mandatory {
 					ui.Button(c.Key("toolbar-hide-"+string(id)), "移至更多").
-						Label("移至更多："+entry.label()).
+						Label("移至更多：" + entry.label()).
 						Disabled(s.saving).
 						OnClick(func() {
 							s.toolbarOrder = removeToolbarItem(s.toolbarOrder, id)
@@ -349,7 +353,7 @@ func (s *settings) toolbarPage(c *ui.Context) {
 					}
 					entry := hiddenEntries[idx]
 					checked := false
-					ui.Row(c.Key("toolbar-cell-"+string(entry.id))).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(6).Children(func() {
+					ui.Row(c.Key("toolbar-cell-" + string(entry.id))).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(6).Children(func() {
 						iconColor := theme.TextMuted
 						ui.Box(c.Key("toolbar-hidden-icon-"+string(entry.id))).Size(16, 16).Draw(func(p *ui.Painter, r ui.Rect) {
 							paintToolbarIcon(p, r, entry.icon(), iconColor)
@@ -465,6 +469,22 @@ func (s *settings) historyPage(c *ui.Context) {
 	settingsCard(c, "history-privacy", "保存内容", func() {
 		ui.Checkbox(c.Key("flat-history"), &s.draft.FlatHistory, "仅保留合成图（不保留可编辑原图）").Disabled(s.saving)
 		settingsNote(c, "可编辑原图会保留模糊与遮挡下的内容。此选项不清理已有记录。")
+	})
+}
+
+func (s *settings) privacyPage(c *ui.Context) {
+	settingsCard(c, "privacy-categories", "自动遮挡内容", func() {
+		p := &s.draft.Privacy
+		ui.Checkbox(c.Key("privacy-email"), &p.Email, "邮箱地址").Disabled(s.saving)
+		ui.Checkbox(c.Key("privacy-phone"), &p.Phone, "电话号码（含手机号）").Disabled(s.saving)
+		ui.Checkbox(c.Key("privacy-id"), &p.ID, "身份证号码").Disabled(s.saving)
+		ui.Checkbox(c.Key("privacy-card"), &p.Card, "银行卡号").Disabled(s.saving)
+		ui.Checkbox(c.Key("privacy-face"), &p.Face, "人脸").Disabled(s.saving || !ocr.FaceSupported())
+		ui.Checkbox(c.Key("privacy-qr"), &p.QR, "二维码").Disabled(s.saving || !ocr.BarcodeSupported())
+		ui.Checkbox(c.Key("privacy-barcode"), &p.Barcode, "其他条码").Disabled(s.saving || !ocr.BarcodeSupported())
+		if !ocr.FaceSupported() || !ocr.BarcodeSupported() {
+			settingsNote(c, "灰色选项在当前系统上不可用。")
+		}
 	})
 }
 
@@ -671,6 +691,8 @@ func (s *settings) resetPage() {
 	case pageOCR:
 		s.draft.OCREngine, s.draft.ModelMirror = defaults.OCREngine, defaults.ModelMirror
 		s.ocrChoice = ocrEngineChoiceLabel(defaults.OCREngine)
+	case pagePrivacy:
+		s.draft.Privacy = defaults.Privacy
 	case pageHistory:
 		s.draft.HistoryLimit, s.draft.FlatHistory = defaults.HistoryLimit, defaults.FlatHistory
 		s.historyChoice = strconv.Itoa(defaults.HistoryLimit)

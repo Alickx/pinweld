@@ -24,7 +24,10 @@ func PrintPDF(data []byte) error {
 		return errors.New("打印预览无法读取图片")
 	}
 	defer bridge.Release(document)
-	operation := objc.ID(document).Send(objc.RegisterName("printOperationForPrintInfo:scalingMode:autoRotate:"), uintptr(0), 1, true)
+	// PDFKit can create an operation with nil print info that crashes when run.
+	printInfo := objc.ID(bridge.Class("NSPrintInfo")).Send(objc.RegisterName("sharedPrintInfo"))
+	const scaleToFit = 1
+	operation := objc.ID(document).Send(objc.RegisterName("printOperationForPrintInfo:scalingMode:autoRotate:"), printInfo, scaleToFit, true)
 	if operation == 0 {
 		return errors.New("无法创建打印任务")
 	}

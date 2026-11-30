@@ -87,7 +87,6 @@ func (p *pin) edit(operation pinOperation, crop image.Rectangle) {
 		return
 	}
 	p.editing = true
-	p.endRecognition()
 	source, gray, inverted, win := p.source, p.gray, p.inverted, p.win
 	go func() {
 		switch operation {
@@ -172,7 +171,6 @@ func (p *pin) beginCrop() {
 	if p.win == nil || p.editing {
 		return
 	}
-	p.endRecognition()
 	p.crop = &pinCrop{}
 	p.win.Invalidate()
 }

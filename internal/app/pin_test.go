@@ -3,10 +3,46 @@ package app
 import (
 	"image"
 	"image/color"
+	"os"
+	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 )
+
+func TestPinContextMenuUsesContentUnderstanding(t *testing.T) {
+	photo := image.NewRGBA(image.Rect(0, 0, 100, 70))
+	pinned := &pin{img: photo, bmp: ui.NewBitmap(photo)}
+	tester := ui.NewTester(pinned.view, 100, 70)
+	tester.RightClickAt(50, 35)
+	menu := tester.Menu()
+	if !slices.Contains(menu, "图片内容理解…") || slices.Contains(menu, "识别文字") || slices.Contains(menu, "识别文字与条码") {
+		t.Fatalf("pin recognition entries = %v", menu)
+	}
+}
+
+func TestLegacyPinRecognitionShortcutIsRemoved(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("MYGO_ENV", "development")
+	t.Setenv("PINWELD_DATA_DIR", dir)
+	data := []byte(`{"shortcuts":{"pin-recognize":"Alt+R","pin-save":"F8"}}`)
+	if err := os.WriteFile(filepath.Join(dir, "prefs.json"), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	keys := loadPrefs()
+	if _, present := keys.Shortcuts["pin-recognize"]; present || keys.Shortcuts["pin-save"] != "F8" {
+		t.Fatalf("loaded bindings = %v", keys.Shortcuts)
+	}
+	for _, mods := range []ui.Modifiers{ui.Cmd, ui.Alt} {
+		if action := keys.shortcutAction(scopePin, ui.InputEvent{Key: ui.KeyR, Mods: mods}); action != "" {
+			t.Errorf("removed pin binding still triggers %q with modifiers %v", action, mods)
+		}
+	}
+	if action := keys.shortcutAction(scopeCapture, ui.InputEvent{Key: ui.KeyR, Mods: ui.Cmd}); action != "recognize" {
+		t.Errorf("screenshot OCR shortcut triggers %q", action)
+	}
+}
 
 func TestPinHoverOutline(t *testing.T) {
 	const width, height, radius = 100, 70, 16

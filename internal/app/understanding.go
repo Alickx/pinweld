@@ -365,8 +365,7 @@ func (w *understandingWindow) view(c *ui.Context) {
 		ui.Row(c).Grow(1).FillWidth().Gap(14).Children(func() {
 			ui.Box(c).Basis(0).Grow(2).FillHeight().Background(c.Theme().Surface).Radius(8).Draw(func(p *ui.Painter, rect ui.Rect) {
 				if w.preview != nil && w.img != nil {
-					size := w.img.Bounds().Size()
-					p.Image(w.preview, fitOCRPreview(box{X: rect.X, Y: rect.Y, W: rect.W, H: rect.H}, size.X, size.Y).rect(), ui.FillBox)
+					p.Image(w.preview, rect, ui.Contain)
 				}
 			})
 			ui.Column(c).Basis(0).Grow(3).FillHeight().Gap(8).Children(func() {

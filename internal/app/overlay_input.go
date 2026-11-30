@@ -23,6 +23,8 @@ func (s *session) toolHint(kind tool, generic bool) string {
 		return "拖动补画不透明遮挡 · " + keys.keyHint("privacy") + " 自动识别 · " + keys.keyHint("undo") + " 撤销"
 	case toolSticker:
 		return "选择贴纸图标后点按放置，或拖动设定大小"
+	case toolText:
+		return "拖框确定初始字号和方向 · " + keys.keyHint("confirm-text") + " 确认文字"
 	case toolWatermark:
 		return "点击放置文字水印 · " + keys.keyHint("confirm-text") + " 确认"
 	case toolRepair:
@@ -57,6 +59,9 @@ func (o *overlay) input(ev ui.InputEvent) bool {
 		if ev.Kind == ui.InputKeyDown && o.sess.app.keys().shortcutAction(scopeText, ev) == "cancel" {
 			o.sess.closeDimensions()
 		}
+		return true
+	}
+	if o.sess.textResize != nil && o.sess.handleTextResize(ev, o.toScreen(pt{X: ev.X, Y: ev.Y}), o) {
 		return true
 	}
 	if o.sess.numDrag != nil {
@@ -130,6 +135,11 @@ func (o *overlay) input(ev ui.InputEvent) bool {
 		return true
 	case ui.InputPointerUp:
 		o.ptr, o.ptrKnown, o.mods = pt{X: ev.X, Y: ev.Y}, true, ev.Mods
+		if ev.Canceled && o.mode == modeDraw && o.cur != nil && o.cur.tool == toolText {
+			o.sess.cancel(o)
+			o.sess.refresh(o)
+			return true
+		}
 		o.sess.release(o)
 		return true
 	case ui.InputKeyDown:
@@ -262,6 +272,10 @@ func (s *session) updateDrag(o *overlay) bool {
 func (s *session) press(o *overlay, ev ui.InputEvent) {
 	s.axPick = nil
 	s.flushPendingNumericScroll()
+	if s.editingText() != nil {
+		s.active.queueTextFinish(nil)
+		return
+	}
 	if s.active != nil && s.active != o && s.active.text != nil {
 		s.commitText(s.active)
 		return
@@ -305,7 +319,19 @@ func (s *session) press(o *overlay, ev ui.InputEvent) {
 		return
 	}
 	if hasRedaction(s.annots.list) {
-		s.flash("打码后可输出或补画遮挡（" + s.app.keys().keyHint("redact") + "）；撤销打码可继续编辑。")
+		if s.tool == toolSelect {
+			s.annots.selectAt(-1)
+			if inside {
+				for i := len(s.annots.list) - 1; i >= 0; i-- {
+					mark := s.annots.list[i]
+					if mark.tool == toolRedact && boxBetween(mark.from, mark.to).contains(sp) {
+						s.annots.selectAt(i)
+						break
+					}
+				}
+			}
+			s.refresh(o)
+		}
 		return
 	}
 	if s.project != nil && s.tool == toolSelect && s.gripAt(sp) >= 0 {
@@ -390,12 +416,37 @@ func (s *session) press(o *overlay, ev ui.InputEvent) {
 	if !s.tool.drawable() {
 		return
 	}
-	if s.tool.textTool() {
-		o.text = &textEdit{pos: o.ptr, editing: -1, tool: s.tool}
-		s.mode = modeText
+	if s.tool == toolWatermark {
+		s.openTextEditor(o, annot{tool: s.tool, color: s.color, width: s.width, from: sp, to: sp, data: textMark{size: s.fontSize}}, -1)
+		return
+	}
+	if s.tool == toolText {
+		if s.selectTextAt(o, sp, ev.Clicks >= 2) {
+			return
+		}
+		s.annots.selectAt(-1)
+		s.startStroke(sp)
+		s.refresh(o)
 		return
 	}
 	s.startStroke(sp)
+}
+
+func (s *session) selectTextAt(o *overlay, at pt, open bool) bool {
+	for index := len(s.annots.list) - 1; index >= 0; index-- {
+		mark := s.annots.list[index]
+		if mark.tool != toolText || !mark.hit(at) {
+			continue
+		}
+		if open {
+			s.editText(o, index)
+		} else {
+			s.annots.selectAt(index)
+		}
+		s.refresh(nil)
+		return true
+	}
+	return false
 }
 
 // release finishes what the press began.
@@ -435,8 +486,13 @@ func (s *session) release(o *overlay) {
 		s.guides = nil
 	case modeDraw:
 		s.updateDrag(o)
-		s.finishStroke()
-		s.mode = modeIdle
+		if s.cur != nil && s.cur.tool == toolText {
+			s.mode = modeIdle
+			s.finishTextBox(o)
+		} else {
+			s.finishStroke()
+			s.mode = modeIdle
+		}
 		s.guides = nil
 	}
 }
@@ -446,11 +502,13 @@ func (s *session) release(o *overlay) {
 func (s *session) cancel(o *overlay) {
 	s.axPick = nil
 	switch {
+	case s.cancelTextResize():
 	case s.cancelNumericDrag():
 	case s.cancelNumericEdit(true):
 	case s.moreOpen:
 		s.moreOpen = false
 	case o.text != nil:
+		s.clearNumericScroll()
 		o.text = nil
 		s.mode = modeIdle
 		o.focus.Focus()
@@ -479,61 +537,83 @@ func (s *session) editText(o *overlay, i int) {
 		return
 	}
 	a := s.annots.list[i]
-	text := a.text()
 	s.annots.selectAt(i)
-	o.text = &textEdit{pos: o.toView(a.from), value: text.value, editing: i, tool: a.tool}
-	s.mode = modeText
-	o.focus.Focus()
+	s.openTextEditor(o, a, i)
 }
 
 // commitText ends the text being typed, adding it as an annotation when it
 // has anything to say.
 func (s *session) commitText(o *overlay) {
 	t := o.text
-	o.text = nil
-	s.mode = modeIdle
-	o.focus.Focus()
 	if t == nil {
 		return
 	}
-	defer s.refresh(o)
-	if t.editing >= 0 && t.editing < len(s.annots.list) {
+	s.flushPendingNumericScroll()
+	s.cancelTextResize()
+	s.cancelNumericDrag()
+	s.numEdit = nil
+	s.clearNumericScroll()
+	o.text = nil
+	s.mode = modeIdle
+	o.focus.Focus()
+	defer s.refresh(nil)
+	mark := t.updatedMark()
+	if t.editing >= 0 {
+		if t.editing >= len(s.annots.list) || s.annots.list[t.editing].tool != mark.tool {
+			return
+		}
 		// The text that was there: changed in place, or gone when the user
 		// emptied it.
 		if t.value == "" {
 			s.annots.removeAt(t.editing)
 			return
 		}
-		mark := &s.annots.list[t.editing]
-		if text := mark.text(); text.value != t.value {
+		if !sameTextAnnotation(s.annots.list[t.editing], mark) {
+			if t.manualSize {
+				s.recordToolNumericMemory(toolText, numFont, mark.text().size)
+			}
 			s.annots.begin()
-			text.value = t.value
-			mark.data = text
+			s.annots.list[t.editing] = mark
+		}
+		if mark.tool == toolText {
+			s.annots.selectAt(t.editing)
 		}
 		return
 	}
-	if t.value == "" {
-		return
+	if t.value != "" {
+		s.annots.add(mark)
+		if mark.tool == toolText {
+			s.annots.selectAt(len(s.annots.list) - 1)
+			if t.manualSize {
+				s.recordToolNumericMemory(toolText, numFont, mark.text().size)
+			}
+		}
+		if text := mark.text(); text.boxed {
+			s.fontSize = text.size
+			s.manualTextSize = false
+		}
 	}
-	kind := t.tool
-	if !kind.textTool() {
-		kind = toolText
-	}
-	at := o.toScreen(t.pos)
-	s.annots.add(annot{
-		tool:  kind,
-		color: s.color,
-		width: s.width,
-		from:  at,
-		to:    at,
-		data:  textMark{value: t.value, size: s.fontSize},
-	})
+}
+
+func sameTextAnnotation(a, b annot) bool {
+	x, y := a.text(), b.text()
+	x.layout, y.layout = nil, nil
+	a.data, b.data = x, y
+	return a == b
 }
 
 // key handles a key of the capture.
 func (s *session) key(o *overlay, ev ui.InputEvent) bool {
 	s.axPick = nil
 	keys := s.app.keys()
+	if s.textResize != nil && keys.shortcutAction(scopeText, ev) == "cancel" {
+		s.cancelTextResize()
+		s.refresh(nil)
+		return true
+	}
+	if s.active != nil && s.active.text != nil {
+		o = s.active
+	}
 	if o.text != nil {
 		switch keys.shortcutAction(scopeText, ev) {
 		case "cancel":
@@ -546,12 +626,21 @@ func (s *session) key(o *overlay, ev ui.InputEvent) bool {
 		}
 		return false // let the text area have it
 	}
+	if s.textResize != nil {
+		return true
+	}
 	action := keys.shortcutAction(scopeCapture, ev)
 	defer s.refresh(o)
 	if action != "" && action != "cancel" {
 		s.moreOpen = false
 		s.cancelNumericDrag()
 		s.flushPendingNumericScroll()
+	}
+	if s.mode == modeDraw && s.cur != nil && s.cur.tool == toolText {
+		if action == "cancel" {
+			s.cancel(o)
+		}
+		return true
 	}
 	if s.mode == modePolyline {
 		switch action {
@@ -607,7 +696,7 @@ func (s *session) key(o *overlay, ev ui.InputEvent) bool {
 			s.copyAndClose()
 		}
 	case "delete-mark", "backspace-mark":
-		if i := s.annots.selected(); s.hasSel && s.mode == modeIdle && s.tool == toolSelect && i >= 0 {
+		if i := s.selectedForTool(); s.hasSel && s.mode == modeIdle && i >= 0 {
 			s.annots.removeAt(i)
 		}
 	case "control-parent", "control-child":
@@ -621,7 +710,9 @@ func (s *session) key(o *overlay, ev ui.InputEvent) bool {
 	case "understand":
 		s.understand()
 	case "copy-mark":
-		s.copyMark()
+		if !redacted {
+			s.copyMark()
+		}
 	case "copy":
 		s.copyAndClose()
 	case "paste-mark":
@@ -733,6 +824,9 @@ func (e *editor) useTool(next tool) {
 	e.numDrag = nil
 	e.numScroll = nil
 	e.numEdit = nil
+	if next != e.tool {
+		e.manualTextSize = false
+	}
 	if next != e.tool && next.drawable() {
 		e.color = e.colors[next]
 		if e.color.A == 0 {

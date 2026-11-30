@@ -84,6 +84,8 @@ type projectMark struct {
 	Points          strokePoints `json:",omitempty"`
 	Radius, Font    float32      `json:",omitempty"`
 	Text            string       `json:",omitempty"`
+	FontFamily      string       `json:",omitempty"`
+	TextBox         bool         `json:",omitempty"`
 	Number, Block   int          `json:",omitempty"`
 	Sticker         stickerID    `json:",omitempty"`
 	Effect          []byte       `json:",omitempty"`
@@ -102,9 +104,10 @@ func (p *captureProject) encode() ([]byte, error) {
 	}
 	file := projectFile{Version: 1, Width: p.size.W, Height: p.size.H, Scale: p.scale, Radius: p.radius, Base: base}
 	for _, mark := range p.marks {
+		text := mark.text()
 		item := projectMark{Tool: mark.tool, Color: mark.color, Width: mark.width, Rotation: mark.rot,
 			From: mark.from, To: mark.to, Dashed: mark.dashed, Points: mark.points(), Radius: mark.radius(),
-			Text: mark.text().value, Font: mark.text().size, Number: mark.number(), Sticker: mark.sticker()}
+			Text: text.value, Font: text.size, FontFamily: text.family, TextBox: text.boxed, Number: mark.number(), Sticker: mark.sticker()}
 		if effect, ok := mark.data.(mosaicMark); ok {
 			item.Block, item.Points = effect.block, effect.points
 			if effect.pixels != nil {
@@ -140,7 +143,7 @@ func decodeProject(data []byte) (*captureProject, error) {
 	effectPixels := 0
 	for _, item := range file.Marks {
 		if item.Tool <= toolSelect || item.Tool >= toolCount || item.Tool == toolEraser || item.Tool == toolRedact || item.Width < 0 || item.Width > 128 ||
-			abs(item.Rotation) > 360 || len(item.Text) > 1<<20 || len(item.Points) > 500000 ||
+			abs(item.Rotation) > 360 || len(item.Text) > 1<<20 || len(item.FontFamily) > 1024 || len(item.Points) > 500000 ||
 			item.Font < 0 || item.Font > 200 || item.Radius < 0 || item.Radius > 512 || !validMarkPoint(item.From) || !validMarkPoint(item.To) {
 			return nil, invalid
 		}
@@ -154,7 +157,11 @@ func decodeProject(data []byte) (*captureProject, error) {
 		case toolRect:
 			mark.data = cornerRadius(item.Radius)
 		case toolText, toolWatermark:
-			mark.data = textMark{value: item.Text, size: item.Font}
+			bounds := boxBetween(item.From, item.To)
+			if item.TextBox && (item.Tool != toolText || bounds.W < textBoxMinSide || bounds.H < textBoxMinSide) {
+				return nil, invalid
+			}
+			mark.data = (textMark{value: item.Text, size: item.Font, family: item.FontFamily, boxed: item.TextBox}).laidOut(bounds)
 		case toolNumber:
 			mark.data = badgeNumber(item.Number)
 		case toolPen, toolMarker, toolPolyline:

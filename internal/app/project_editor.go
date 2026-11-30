@@ -23,7 +23,6 @@ func (p *pin) beginAnnotations() {
 	if project == nil {
 		project = flatProject(p.img, p.scale())
 	}
-	p.endRecognition()
 	p.savedBounds = p.win.Bounds()
 	area := mygo.Screen.DisplayNearestPoint(mygo.Point{X: p.savedBounds.X, Y: p.savedBounds.Y}).WorkArea
 	width, height := min(area.Width-20, 940), min(area.Height-20, 690)
@@ -48,6 +47,7 @@ func (p *pin) endAnnotations(s *session) {
 		return
 	}
 	s.clearAllNumeric()
+	p.editor.text = nil
 	p.editor.win = nil
 	p.editor = nil
 	p.app.rememberColors(s.colors)
@@ -122,16 +122,21 @@ func (o *overlay) paintProject(painter *ui.Painter) {
 		}
 		painter.Clip(bounds, radius, func() {
 			painter.Image(o.bmp, bounds, ui.FillBox)
-			paintAnnots(painter, o.previewAnnots(), 0, 0)
+			o.paintEditorMarks(painter, 0, 0)
 			if o.cur != nil {
 				o.cur.paint(painter, 0, 0)
 			}
 		})
 	})
-	if index := o.annots.selected(); index >= 0 && o.tool == toolSelect {
-		painter.Stroke(o.toViewBox(o.annots.list[index].bounds()).rect(), accent, 0, 1)
-		o.paintEditGrips(painter)
-		o.paintRotationGrip(painter)
+	if index := o.annots.selected(); index >= 0 && o.tool == toolSelect && o.mode != modeText {
+		mark := o.annots.list[index]
+		if mark.tool != toolText || !mark.text().boxed {
+			painter.Stroke(o.toViewBox(mark.bounds()).rect(), accent, 0, 1)
+			o.paintEditGrips(painter)
+		}
+		if mark.tool != toolRedact {
+			o.paintRotationGrip(painter)
+		}
 	}
 	if o.sess.blurBusy {
 		o.paintPill(painter, o.area(), "正在处理图片…")

@@ -46,18 +46,19 @@ type prefs struct {
 	SaveDir string `json:"saveDir"`
 	// ControlPick picks the control under the pointer inside a window,
 	// through the accessibility API, rather than the whole window.
-	ControlPick   bool              `json:"controlPick"`
-	HistoryLimit  int               `json:"historyLimit"`
-	FlatHistory   bool              `json:"flatHistory,omitempty"`
-	IncludeCursor bool              `json:"includeCursor"`
-	AutoSave      bool              `json:"autoSave"`
-	OutputFormat  string            `json:"outputFormat"`
-	Filename      string            `json:"filenameTemplate"`
-	CustomColors  [8]string         `json:"customColors"`
-	Shortcuts     map[string]string `json:"shortcuts,omitempty"`
-	ToolbarItems  []string          `json:"toolbarItems,omitempty"`
+	ControlPick     bool              `json:"controlPick"`
+	HistoryLimit    int               `json:"historyLimit"`
+	FlatHistory     bool              `json:"flatHistory,omitempty"`
+	IncludeCursor   bool              `json:"includeCursor"`
+	AutoSave        bool              `json:"autoSave"`
+	OutputFormat    string            `json:"outputFormat"`
+	Filename        string            `json:"filenameTemplate"`
+	CustomColors    [8]string         `json:"customColors"`
+	Shortcuts       map[string]string `json:"shortcuts,omitempty"`
+	ToolbarItems    []string          `json:"toolbarItems,omitempty"`
 	OCREngine       string            `json:"ocrEngine,omitempty"`
 	ModelMirror     string            `json:"modelMirror,omitempty"`
+	Privacy         privacyPrefs      `json:"privacy"`
 	AutoCheckUpdate *bool             `json:"autoCheckUpdate,omitempty"`
 }
 
@@ -80,7 +81,7 @@ func defaultOCREngine() string {
 func defaultPrefs() prefs {
 	return prefs{CaptureShortcut: defaultCaptureShortcut, PinShortcut: defaultPinShortcut, RepeatShortcut: defaultRepeatShortcut,
 		WindowShortcut: defaultWindowShortcut, ControlPick: true, HistoryLimit: history.DefaultLimit, OutputFormat: "PNG", Filename: defaultFilename,
-		OCREngine: defaultOCREngine(), AutoCheckUpdate: boolPtr(true)}
+		OCREngine: defaultOCREngine(), Privacy: defaultPrivacyPrefs(), AutoCheckUpdate: boolPtr(true)}
 }
 
 func ocrModelsDir() string {
@@ -143,6 +144,7 @@ func loadPrefs() prefs {
 		log.Println("prefs:", err)
 		return defaultPrefs()
 	}
+	delete(p.Shortcuts, "pin-recognize")
 	if p.CaptureShortcut == "" {
 		p.CaptureShortcut = defaultCaptureShortcut
 	}

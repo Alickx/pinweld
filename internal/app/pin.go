@@ -11,7 +11,6 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"pinweld/internal/ocr"
 	"pinweld/internal/platform"
 )
 
@@ -38,7 +37,6 @@ type pin struct {
 	project                 *captureProject
 	editor                  *overlay
 	savedBounds             mygo.Rectangle
-	recognition             *pinRecognition
 }
 
 // pinImage shows img on the screen at the point at, in screen coordinates,
@@ -116,7 +114,6 @@ func (p *pin) openWindow(scale float64, restore bool) {
 			p.editor.win = nil
 			p.editor = nil
 		}
-		p.recognition = nil
 		p.win = nil
 		p.bmp = nil
 		if !p.app.pinSpace.quitting {
@@ -140,10 +137,6 @@ func (p *pin) view(c *ui.Context) {
 	if p.editor != nil {
 		p.editor.projectSize()
 		p.editor.view(c)
-		return
-	}
-	if p.recognition != nil && p.recognition.ready {
-		p.recognitionView(c)
 		return
 	}
 	radius := float32(0)
@@ -184,10 +177,6 @@ func (p *pin) paint(paint *ui.Painter, rect ui.Rect, radius float32) {
 		keys := p.app.keys()
 		paintPinCrop(paint, rect, p.crop, "拖选 · "+keys.keyHint("apply-crop")+" 裁剪 · "+keys.keyHint("pin-close")+" 取消")
 	}
-	if p.recognition != nil {
-		paint.Fill(ui.Rect{W: min(rect.W, 152), H: 23}, ui.RGBA(0, 0, 0, .75), 3)
-		paint.Text(6, 3, "正在识别…", 12, ui.RGB(255, 255, 255))
-	}
 }
 
 // input handles the wheel, the keys and the presses of a pin.
@@ -200,17 +189,10 @@ func (p *pin) input(ev ui.InputEvent) bool {
 		action := p.app.keys().shortcutAction(scopePin, ev)
 		switch action {
 		case "pin-close":
-			if p.recognition != nil {
-				p.endRecognition()
-				return true
-			}
 			p.close()
 			return true
 		case "pin-edit":
 			p.beginAnnotations()
-			return true
-		case "pin-recognize":
-			p.recognize()
 			return true
 		case "pin-copy":
 			p.copy()
@@ -318,13 +300,6 @@ func (p *pin) menu(m *ui.Menu) {
 	}
 	if keys.menuShortcut(m.Item("再编辑"), "pin-edit").Chosen() {
 		p.beginAnnotations()
-	}
-	recognizeLabel := "识别文字"
-	if ocr.BarcodeSupported() {
-		recognizeLabel = "识别文字与条码"
-	}
-	if keys.menuShortcut(m.Item(recognizeLabel), "pin-recognize").Chosen() {
-		p.recognize()
 	}
 	if m.Item("图片内容理解…").Chosen() {
 		p.app.openUnderstanding(p.img, nil)

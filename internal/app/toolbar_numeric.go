@@ -368,16 +368,26 @@ func (s numericSpec) applyToStyle(style markStyle, v float32) markStyle {
 	return style
 }
 
-// numericTarget stably identifies which numeric property of which tool/annotation
-// is being dragged, scrolled, or edited.
+// numericTarget identifies the draft, committed mark, or tool defaults a
+// numeric gesture applies to.
 type numericTarget struct {
 	kind          numericKind
 	tool          tool
-	selectedIndex int // -1 for creation default style
+	selectedIndex int // -1 if no committed mark is the target
+	draft         *textEdit
 }
 
 func (t numericTarget) isEffectOnAnnot() bool {
 	return t.selectedIndex >= 0 && (t.kind == numMosaic || t.kind == numBlur)
+}
+
+func (s *session) targetForNumeric(kind numericKind, toolID tool, selected int) numericTarget {
+	return numericTarget{kind: kind, tool: toolID, selectedIndex: selected, draft: s.editingText()}
+}
+
+func (s *session) numericStyle(kind numericKind) (markStyle, numericTarget) {
+	style, selected := s.currentStyle()
+	return style, s.targetForNumeric(kind, style.tool, selected)
 }
 
 // numericDrag holds an active slider pointer-drag transaction.
@@ -444,15 +454,29 @@ const (
 )
 
 // numericDisplayValue returns the value to render on the toolbar slider for kind,
-// preferring an active drag or pending scroll preview over committed style.
-func (e *editor) numericDisplayValue(kind numericKind, style markStyle, selected int) float32 {
-	if e.numDrag != nil && e.numDrag.target.kind == kind && e.numDrag.target.tool == style.tool && e.numDrag.target.selectedIndex == selected {
-		return e.numDrag.value
+// preferring an active drag or pending scroll preview on the same target.
+func (s *session) numericDisplayValue(kind numericKind, style markStyle, selected int) float32 {
+	return s.numericValue(s.targetForNumeric(kind, style.tool, selected), style)
+}
+
+func (s *session) numericValue(target numericTarget, style markStyle) float32 {
+	if s.numDrag != nil && s.numDrag.target == target {
+		return s.numDrag.value
 	}
-	if e.numScroll != nil && e.numScroll.pendingApply && e.numScroll.target.kind == kind && e.numScroll.target.tool == style.tool && e.numScroll.target.selectedIndex == selected {
-		return e.numScroll.value
+	if s.numScroll != nil && s.numScroll.pendingApply && s.numScroll.target == target {
+		return s.numScroll.value
 	}
-	return kind.spec().valueFromStyle(style)
+	return target.kind.spec().valueFromStyle(style)
+}
+
+// previewTextMark supplies the live typography for the inline text field.
+func (s *session) previewTextMark(edit *textEdit) annot {
+	drag := s.numDrag
+	if drag == nil || !drag.changed || drag.target.draft != edit || !s.targetStillValid(drag.target, drag.baseStyle) {
+		return edit.mark
+	}
+	next := drag.target.kind.spec().applyToStyle(drag.baseStyle, drag.value)
+	return applyStyleToMark(edit.mark, next)
 }
 
 // previewAnnot returns the annotation at index with any live numeric drag
@@ -500,7 +524,7 @@ func (s *session) cancelNumericEdit(restoreFocus bool) bool {
 	}
 	s.numEdit = nil
 	if restoreFocus && edit.owner != nil {
-		edit.owner.focus.Focus()
+		edit.owner.focusTextOrCanvas()
 	}
 	return true
 }
@@ -536,29 +560,21 @@ func (s *session) clearAllNumeric() {
 
 // targetStillValid verifies that target still refers to the same selection/tool state.
 func (s *session) targetStillValid(target numericTarget, base markStyle) bool {
-	cur, selected := s.currentStyle()
-	if target.selectedIndex != selected || target.tool != cur.tool {
-		return false
-	}
-	if target.selectedIndex >= 0 {
-		if target.selectedIndex >= len(s.annots.list) || s.annots.list[target.selectedIndex].tool != target.tool {
-			return false
-		}
-	}
-	return cur == base
+	cur, currentTarget := s.numericStyle(target.kind)
+	return target == currentTarget && cur == base
 }
 
 func (s *session) startNumericDrag(o *overlay, it tbItem, ptr pt, mods ui.Modifiers) {
 	s.flushPendingNumericScroll()
 	kind := it.numericKind()
 	spec := kind.spec()
-	style, selected := s.currentStyle()
+	style, target := s.numericStyle(kind)
 	startVal := spec.valueFromStyle(style)
 	rects := numericItemRects(it.b)
 	val := spec.valueAtX(rects, ptr.X, mods&ui.Shift == 0)
 	s.numDrag = &numericDrag{
 		owner:      o,
-		target:     numericTarget{kind: kind, tool: style.tool, selectedIndex: selected},
+		target:     target,
 		baseStyle:  style,
 		startValue: startVal,
 		value:      val,
@@ -622,8 +638,7 @@ func (s *session) handleNumericScroll(o *overlay, it tbItem, ev ui.InputEvent) b
 	}
 	kind := it.numericKind()
 	spec := kind.spec()
-	style, selected := s.currentStyle()
-	target := numericTarget{kind: kind, tool: style.tool, selectedIndex: selected}
+	style, target := s.numericStyle(kind)
 
 	now := ev.Time
 	if now.IsZero() {
@@ -634,8 +649,7 @@ func (s *session) handleNumericScroll(o *overlay, it tbItem, ev ui.InputEvent) b
 	if sc != nil && (sc.target != target || sc.owner != o || (!sc.pendingApply && now.Sub(sc.lastAt) > scrollIdleReset)) {
 		if sc.pendingApply {
 			s.flushPendingNumericScroll()
-			style, selected = s.currentStyle()
-			target = numericTarget{kind: kind, tool: style.tool, selectedIndex: selected}
+			style, target = s.numericStyle(kind)
 		}
 		sc = nil
 		s.numScroll = nil
@@ -736,11 +750,11 @@ func (s *session) openNumericEdit(o *overlay, it tbItem) {
 	s.cancelNumericDrag()
 	kind := it.numericKind()
 	spec := kind.spec()
-	style, selected := s.currentStyle()
+	style, target := s.numericStyle(kind)
 	startVal := spec.valueFromStyle(style)
 	edit := &numericEdit{
 		owner:      o,
-		target:     numericTarget{kind: kind, tool: style.tool, selectedIndex: selected},
+		target:     target,
 		baseStyle:  style,
 		startValue: startVal,
 		draft:      spec.formatNumber(startVal),
@@ -753,54 +767,35 @@ func (s *session) openNumericEdit(o *overlay, it tbItem) {
 // finishNumericEdit commits or cancels the active inline numeric edit.
 // explicitEnter indicates the user pressed Enter (invalid input stays open with a hint).
 func (s *session) finishNumericEdit(raw string, commit, explicitEnter bool) bool {
+	return s.finishNumericEditWithFocus(raw, commit, explicitEnter, true)
+}
+
+func (s *session) finishNumericEditWithFocus(raw string, commit, explicitEnter, restoreFocus bool) bool {
 	edit := s.numEdit
 	if edit == nil {
 		return false
 	}
 	spec := edit.target.kind.spec()
-	after := edit.afterAction
+	var value float32
 	if commit {
-		val, ok := spec.parseInput(raw)
-		if !ok {
-			if explicitEnter {
-				s.flash("请输入有效数字，" + spec.rangeHint())
-				s.refresh(edit.owner)
-				return false
-			}
-			// Blur / outside click with invalid input reverts quietly.
-			s.numEdit = nil
-			if edit.owner != nil {
-				edit.owner.focus.Focus()
-			}
-			if after != nil && edit.owner != nil {
-				edit.owner.act(*after)
-			} else {
-				s.refresh(edit.owner)
-			}
-			return true
+		value, commit = spec.parseInput(raw)
+		if !commit && explicitEnter {
+			s.flash("请输入有效数字，" + spec.rangeHint())
+			s.refresh(edit.owner)
+			return false
 		}
-		s.numEdit = nil
-		if edit.owner != nil {
-			edit.owner.focus.Focus()
-		}
-		if val != edit.startValue && s.targetStillValid(edit.target, edit.baseStyle) {
-			deferred := s.commitNumeric(edit.target, edit.baseStyle, edit.startValue, val, after)
-			if deferred {
-				s.refresh(edit.owner)
-				return true
-			}
-		}
-		if after != nil && edit.owner != nil {
-			edit.owner.act(*after)
-			return true
-		}
-		s.refresh(edit.owner)
-		return true
 	}
 
 	s.numEdit = nil
-	if edit.owner != nil {
-		edit.owner.focus.Focus()
+	if restoreFocus && edit.owner != nil {
+		edit.owner.focusTextOrCanvas()
+	}
+	after := edit.afterAction
+	if commit && value != edit.startValue && s.targetStillValid(edit.target, edit.baseStyle) {
+		if s.commitNumeric(edit.target, edit.baseStyle, edit.startValue, value, after) {
+			s.refresh(edit.owner)
+			return true
+		}
 	}
 	if after != nil && edit.owner != nil {
 		edit.owner.act(*after)
@@ -817,7 +812,7 @@ func (o *overlay) buildNumericEdit(c *ui.Context) {
 		return
 	}
 	if !o.sess.targetStillValid(edit.target, edit.baseStyle) {
-		o.sess.cancelNumericEdit(true)
+		o.sess.cancelNumericEdit(!edit.focused || edit.handle.Focused(c))
 		return
 	}
 	var targetItem *tbItem
@@ -829,7 +824,7 @@ func (o *overlay) buildNumericEdit(c *ui.Context) {
 		}
 	}
 	if targetItem == nil {
-		o.sess.cancelNumericEdit(true)
+		o.sess.cancelNumericEdit(!edit.focused || edit.handle.Focused(c))
 		return
 	}
 	rects := numericItemRects(targetItem.b)
@@ -886,7 +881,9 @@ func (o *overlay) buildNumericEdit(c *ui.Context) {
 	if field.Focused() {
 		edit.focused = true
 	} else if field.FocusLeft() && edit.focused {
-		o.sess.finishNumericEdit(edit.draft, true, false)
+		// The pointer can have moved focus to another control, including a
+		// font chooser that needs to keep it while its options are open.
+		o.sess.finishNumericEditWithFocus(edit.draft, true, false, false)
 		c.After(0)
 	}
 }
@@ -896,14 +893,12 @@ func (o *overlay) paintNumericItem(p *ui.Painter, it tbItem, itemIndex int) {
 	kind := it.numericKind()
 	spec := kind.spec()
 	rects := numericItemRects(it.b)
-	style, selected := o.currentStyle()
-	val := o.numericDisplayValue(kind, style, selected)
+	style, target := o.sess.numericStyle(kind)
+	val := o.sess.numericValue(target, style)
 
 	editingThis := o.sess.numEdit != nil && o.sess.numEdit.owner == o &&
-		o.sess.numEdit.target.kind == kind && o.sess.numEdit.target.tool == style.tool &&
-		o.sess.numEdit.target.selectedIndex == selected
-	draggingThis := o.sess.numDrag != nil && o.sess.numDrag.target.kind == kind &&
-		o.sess.numDrag.target.tool == style.tool && o.sess.numDrag.target.selectedIndex == selected
+		o.sess.numEdit.target == target
+	draggingThis := o.sess.numDrag != nil && o.sess.numDrag.target == target
 
 	hotItem := itemIndex == o.tb.hover && it.enabled
 	hotTrack := draggingThis || (hotItem && o.ptrKnown && rects.trackHit.contains(o.ptr))

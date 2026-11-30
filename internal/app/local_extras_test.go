@@ -173,7 +173,8 @@ func TestSmartRepairRebuildsBackgroundAndRedactionFlattens(t *testing.T) {
 	if repaired := job.render(); repaired.RGBAAt(center.X, center.Y) != bg || base.RGBAAt(center.X, center.Y) == bg {
 		t.Fatal("repaired render should replace, not mutate, source pixels")
 	}
-	redactions := redactRegions(found, selection)
+	found.Regions = []ocr.Region{detection}
+	redactions := defaultPrivacyPrefs().redactRegions(found, selection)
 	if len(redactions) != 3 {
 		t.Fatalf("expected private text, face and barcode bounds, got %v", redactions)
 	}
@@ -188,12 +189,12 @@ func TestSmartRepairRebuildsBackgroundAndRedactionFlattens(t *testing.T) {
 
 func TestSensitiveTextRecognitionRules(t *testing.T) {
 	for _, line := range []string{"联系 138 0013 8000", "mail: Ａ＠ｅｘａｍｐｌｅ．ｏｒｇ", "电话 +44 7700 900012", "证件 11010519491231002X", "4111-1111-1111-1111"} {
-		if !sensitiveText(line) {
+		if len(defaultPrivacyPrefs().sensitiveRanges(line)) == 0 {
 			t.Errorf("not classified: %q", line)
 		}
 	}
 	for _, line := range []string{"版本 1.18.0", "日期 2026-11-27", "尺寸 1280 × 720"} {
-		if sensitiveText(line) {
+		if len(defaultPrivacyPrefs().sensitiveRanges(line)) > 0 {
 			t.Errorf("unlikely private: %q", line)
 		}
 	}
@@ -233,7 +234,7 @@ func TestSensitiveTextGrouping(t *testing.T) {
 		"证件：110105-19491231-002x",
 		"证件：110101 19900307 0011",
 	} {
-		if !sensitiveText(line) {
+		if len(defaultPrivacyPrefs().sensitiveRanges(line)) == 0 {
 			t.Errorf("not classified: %q", line)
 		}
 	}
@@ -250,7 +251,7 @@ func TestSensitiveTextGrouping(t *testing.T) {
 		"010    2026    1127",
 		"编号 110105 19491231 001X",
 	} {
-		if sensitiveText(line) {
+		if len(defaultPrivacyPrefs().sensitiveRanges(line)) > 0 {
 			t.Errorf("unlikely private: %q", line)
 		}
 	}

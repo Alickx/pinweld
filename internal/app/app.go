@@ -95,15 +95,17 @@ type session struct {
 	ocrSequence   uint64
 	pickColor     bool
 	scrollIntent  bool
+	textResize    *textBoxResize
 }
 
-// activate makes o the overlay that takes the pointer and the keys, unless
-// another one is typing: the text area of that window holds the keyboard.
+// activate makes o the overlay that takes the pointer and the keys. A text
+// box drag or edit keeps focus in the window that owns it.
 func (s *session) activate(o *overlay) {
 	if s == nil || o == nil {
 		return
 	}
-	if s.active != nil && s.active != o && (s.active.text != nil || (s.numEdit != nil && s.numEdit.owner == s.active)) {
+	if s.active != nil && s.active != o && (s.active.text != nil || s.textResize != nil || (s.mode == modeDraw && s.cur != nil && s.cur.tool == toolText) ||
+		(s.numEdit != nil && s.numEdit.owner == s.active)) {
 		return
 	}
 	if s.active == o {
@@ -220,6 +222,7 @@ func (s *session) close() {
 	if s == nil {
 		return
 	}
+	s.textResize = nil
 	if s.pinned != nil {
 		s.pinned.endAnnotations(s)
 		return
@@ -230,6 +233,7 @@ func (s *session) close() {
 	}
 	s.clearAllNumeric()
 	for _, o := range s.overlays {
+		o.text = nil
 		o.bmp, o.loupe = nil, nil
 		o.shot = nil
 		if o.win != nil {
@@ -273,6 +277,7 @@ func Run() error {
 		a.historyJobs.Wait()
 	})
 	mygo.App.WhenReady(func() {
+		go textFontChoices()
 		if dir, err := dataDir(); err == nil {
 			a.historyStore = history.New(filepath.Join(dir, "history"))
 			a.loadRegion(filepath.Join(dir, "last-region.json"))
