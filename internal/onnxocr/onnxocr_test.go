@@ -6,6 +6,7 @@ import (
 	"image/color"
 	"image/draw"
 	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -166,6 +167,51 @@ func TestCheckStatusMissingDir(t *testing.T) {
 	}
 }
 
+// TestAssetsPreferDomesticMirrors pins the production download order: ModelScope
+// for the OCR models, hf-mirror.com for the table model, and Aliyun PyPI for the
+// ONNX Runtime wheel, so mainland users avoid huggingface.co and pythonhosted.org.
+func TestAssetsPreferDomesticMirrors(t *testing.T) {
+	const (
+		detModelScope = "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.9.2/onnx/PP-OCRv4/det/ch_PP-OCRv4_det_mobile.onnx"
+		recModelScope = "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.9.2/onnx/PP-OCRv4/rec/ch_PP-OCRv4_rec_mobile.onnx"
+		detSHA256     = "d2a7720d45a54257208b1e13e36a8479894cb74155a5efe29462512d42f49da9"
+		recSHA256     = "48fc40f24f6d2a207a2b1091d3437eb3cc3eb6b676dc3ef9c37384005483683b"
+	)
+	byFilename := func(list []Asset) map[string]Asset {
+		m := make(map[string]Asset, len(list))
+		for _, a := range list {
+			m[a.Filename] = a
+		}
+		return m
+	}
+
+	def := byFilename(Assets(""))
+	if got := def[detModelFile]; got.URLs[0] != detModelScope || got.SHA256 != detSHA256 {
+		t.Fatalf("det model = %q / %s, want %q / %s", got.URLs[0], got.SHA256, detModelScope, detSHA256)
+	}
+	if got := def[recModelFile]; got.URLs[0] != recModelScope || got.SHA256 != recSHA256 {
+		t.Fatalf("rec model = %q / %s, want %q / %s", got.URLs[0], got.SHA256, recModelScope, recSHA256)
+	}
+	const tableMirror = "https://hf-mirror.com/opticsWolf/slanet-plus-onnx/resolve/main/slanet-plus.onnx"
+	if got := def[tableModelFile]; got.URLs[0] != tableMirror {
+		t.Fatalf("table model = %q, want %q", got.URLs[0], tableMirror)
+	}
+
+	custom := byFilename(Assets("https://mirror.example"))
+	for _, name := range []string{detModelFile, recModelFile, tableModelFile} {
+		if got := custom[name].URLs[0]; !strings.HasPrefix(got, "https://mirror.example/") {
+			t.Fatalf("%s = %q, want user mirror first", name, got)
+		}
+	}
+
+	if PlatformSupported() {
+		const aliyun = "https://mirrors.aliyun.com/pypi/"
+		if got := ortArchiveAsset().URLs[0]; !strings.HasPrefix(got, aliyun) {
+			t.Fatalf("runtime wheel = %q, want %s prefix", got, aliyun)
+		}
+	}
+}
+
 // TestLiveInstallAndInference verifies real network download, wheel extraction,
 // purego ONNX Runtime loading, model metadata reading, and inference when
 // PINWELD_LIVE_ONNX_TEST=1 is set.
@@ -176,7 +222,7 @@ func TestLiveInstallAndInference(t *testing.T) {
 	dir := t.TempDir()
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
-	if err := Install(ctx, dir, "https://hf-mirror.com", func(p Progress) {
+	if err := Install(ctx, dir, "", func(p Progress) {
 		if p.Stage != "downloading" {
 			t.Logf("[%d/%d] %s %s", p.Index+1, p.Total, p.Stage, p.AssetName)
 		}

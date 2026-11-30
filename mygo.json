@@ -6,7 +6,7 @@
   "out": "build",
   "updates": {
     "publicKey": "Gpvhw7WsGkeVrZa00F0vVVJP943QMdM+pd7mAVRZzBw=",
-    "github": "Alickx/pinweld"
+    "url": "https://dl.pinweld.alickx.dev"
   },
   "macos": {
     "signingIdentity": "Pinweld",

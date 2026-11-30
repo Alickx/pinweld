@@ -19,7 +19,8 @@
   {"@context":"https://schema.org","@type":"SoftwareApplication","name":"Pinweld","description":"macOS 原生截图与桌面贴图工具，内置离线表格 OCR。","url":"https://pinweld.alickx.dev/","applicationCategory":"MultimediaApplication","operatingSystem":"macOS 14+","license":"https://opensource.org/licenses/MIT","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
   </script>
   <!-- Bump the version when styles.css changes so returning browsers get the matching layout. -->
-  <link rel="stylesheet" href="styles.css?v=3">
+  <link rel="stylesheet" href="styles.css?v=4">
+  <script src="downloads.js?v=1" defer></script>
 </head>
 <body id="top">
   <a class="skip-link" href="#main">跳到正文</a>
@@ -200,27 +201,44 @@
           <p class="eyebrow">04 / 下载</p>
           <h2 id="download-title">下载与安装</h2>
         </div>
-        <p>安装包由 GitHub Releases 提供。每个版本都附有 <code>SHA256SUMS.txt</code>，可用于核对文件完整性。</p>
+        <p>每个版本都附有 <code>SHA256SUMS.txt</code>，可用于核对下载文件的完整性。</p>
       </header>
       <div class="download-panel">
         <div class="download-main">
           <img src="assets/icon.svg" width="70" height="70" alt="">
           <div>
-            <h3>Pinweld for macOS</h3>
-            <p>macOS 14+ · Apple Silicon / Intel / 通用版</p>
-            <a class="button button-primary" href="https://github.com/Alickx/pinweld/releases/latest">下载最新版本 <span aria-hidden="true">↗</span></a>
+            <h3>推荐下载</h3>
+            <p id="download-platform">选择适合你电脑的安装包。</p>
+            <a class="button button-primary" id="download-recommendation" href="#download-options"><span>选择安装包</span> <span aria-hidden="true">↓</span></a>
+            <div class="download-links" id="download-options">
+              <span>macOS 14+：</span>
+              <a id="mac-universal" href="https://dl.pinweld.alickx.dev/Pinweld-macos-universal.dmg">通用版</a>
+              <a id="mac-arm64" href="https://dl.pinweld.alickx.dev/Pinweld-macos-arm64.dmg">Apple Silicon</a>
+              <a id="mac-x64" href="https://dl.pinweld.alickx.dev/Pinweld-macos-x64.dmg">Intel</a>
+              <a href="https://dl.pinweld.alickx.dev/SHA256SUMS.txt">校验值</a>
+            </div>
           </div>
         </div>
         <div class="previews">
-          <div>
+          <div id="windows-downloads">
             <h3>Windows <span class="tag">预览版</span></h3>
             <p>Windows 10 / 11 · 安装器或便携版 · x64 / ARM64</p>
+            <div class="download-links">
+              <a id="windows-x64" href="https://dl.pinweld.alickx.dev/Pinweld-windows-amd64-setup.exe">x64 安装器</a>
+              <a id="windows-arm64" href="https://dl.pinweld.alickx.dev/Pinweld-windows-arm64-setup.exe">ARM64 安装器</a>
+              <a href="https://dl.pinweld.alickx.dev/Pinweld-windows-amd64-portable.zip">x64 便携版</a>
+            </div>
           </div>
-          <div>
+          <div id="linux-downloads">
             <h3>Linux <span class="tag">预览版</span></h3>
-            <p><code>.deb</code> / <code>.rpm</code> / <code>.tar.gz</code> · x86_64 / ARM64</p>
+            <p><code>.tar.gz</code> / <code>.deb</code> / <code>.rpm</code> · x86_64 / ARM64</p>
+            <div class="download-links">
+              <a id="linux-x64" href="https://dl.pinweld.alickx.dev/Pinweld-linux-amd64.tar.gz">x86_64 压缩包</a>
+              <a id="linux-arm64" href="https://dl.pinweld.alickx.dev/Pinweld-linux-arm64.tar.gz">ARM64 压缩包</a>
+              <a href="https://github.com/Alickx/pinweld/releases/latest">.deb / .rpm</a>
+            </div>
           </div>
-          <a href="https://github.com/Alickx/pinweld/releases/latest">查看预览版安装包 <span aria-hidden="true">↗</span></a>
+          <a href="https://github.com/Alickx/pinweld/releases">全部版本与历史版本 <span aria-hidden="true">↗</span></a>
         </div>
       </div>
       <details class="install">

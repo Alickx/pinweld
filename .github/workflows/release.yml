@@ -129,6 +129,7 @@ jobs:
               cp "$f" release-assets/
             done
           done
+          cp "dist/darwin-arm64/install.sh" release-assets/ 2>/dev/null || true
           ls -lh release-assets
 
       - name: Upload macOS artifacts
@@ -189,6 +190,7 @@ jobs:
               cp "$f" release-assets/
             done
           done
+          cp "dist/linux-amd64/install.sh" release-assets/ 2>/dev/null || true
           ls -lh release-assets
 
       - name: Upload Linux artifacts
@@ -236,6 +238,7 @@ jobs:
             if (Test-Path $setup) {
               Copy-Item $setup "release-assets/pinweld-$($env:VERSION)-windows-$arch-setup.exe"
             }
+            Copy-Item (Join-Path $dir "install.ps1") release-assets/ -ErrorAction SilentlyContinue
 
             foreach ($pattern in @("update-*.json", "*.tar.gz", "*.delta")) {
               Get-ChildItem $dir -File -Filter $pattern | ForEach-Object {
@@ -304,3 +307,61 @@ jobs:
           body_path: release-notes.md
           prerelease: ${{ needs.prepare.outputs.prerelease == 'true' }}
           files: all-assets/*
+
+  mirror-r2:
+    name: Mirror stable release to R2
+    needs: [prepare, publish-release]
+    # Prereleases must not overwrite the stable update manifests or the
+    # version-independent download aliases served by dl.pinweld.alickx.dev.
+    if: needs.prepare.outputs.prerelease != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: all-assets
+          merge-multiple: true
+
+      - name: Mirror stable release to R2
+        shell: bash
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: pinweld
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p payload manifests aliases
+          find all-assets -maxdepth 1 -type f ! -name 'update-*.json' ! -name 'SHA256SUMS*' -exec cp -t payload {} +
+          find all-assets -maxdepth 1 -type f -name 'update-*.json' -exec cp -t manifests {} +
+
+          cp "payload/pinweld-${VERSION}-macos-universal.dmg" aliases/Pinweld-macos-universal.dmg
+          cp "payload/pinweld-${VERSION}-macos-arm64.dmg"     aliases/Pinweld-macos-arm64.dmg
+          cp "payload/pinweld-${VERSION}-macos-x64.dmg"       aliases/Pinweld-macos-x64.dmg
+          cp "payload/pinweld-${VERSION}-windows-amd64-setup.exe" aliases/Pinweld-windows-amd64-setup.exe
+          cp "payload/pinweld-${VERSION}-windows-arm64-setup.exe" aliases/Pinweld-windows-arm64-setup.exe
+          cp "payload/pinweld-${VERSION}-windows-amd64-portable.zip" aliases/Pinweld-windows-amd64-portable.zip
+          cp "payload/pinweld-${VERSION}-windows-arm64-portable.zip" aliases/Pinweld-windows-arm64-portable.zip
+          cp "payload/pinweld-${VERSION}-linux-amd64.tar.gz" aliases/Pinweld-linux-amd64.tar.gz
+          cp "payload/pinweld-${VERSION}-linux-arm64.tar.gz" aliases/Pinweld-linux-arm64.tar.gz
+          cp payload/pinweld_*_amd64.deb aliases/Pinweld-linux-amd64.deb
+          cp payload/pinweld_*_arm64.deb aliases/Pinweld-linux-arm64.deb
+          cp payload/pinweld-*.x86_64.rpm aliases/Pinweld-linux-x86_64.rpm
+          cp payload/pinweld-*.aarch64.rpm aliases/Pinweld-linux-aarch64.rpm
+
+          (cd payload && sha256sum * | sort -k2 > ../SHA256SUMS)
+          cp SHA256SUMS SHA256SUMS.txt
+
+          # Upload order is the contract: payload, then aliases and checksums,
+          # then the update manifests last, so a partial upload never points a
+          # client at an archive that is not there yet.
+          # Versioned archives never change: long-lived immutable caching keeps
+          # repeat downloads on Cloudflare's edge instead of R2 (billed Class B ops).
+          aws s3 cp payload/  "s3://$R2_BUCKET/" --recursive --endpoint-url "$R2_ENDPOINT" --cache-control "public, max-age=31536000, immutable"
+          # Stable aliases follow the newest release, so they may only be cached briefly.
+          aws s3 cp aliases/  "s3://$R2_BUCKET/" --recursive --endpoint-url "$R2_ENDPOINT" --cache-control "public, max-age=300"
+          aws s3 cp SHA256SUMS     "s3://$R2_BUCKET/SHA256SUMS"     --endpoint-url "$R2_ENDPOINT" --cache-control "no-cache"
+          aws s3 cp SHA256SUMS.txt "s3://$R2_BUCKET/SHA256SUMS.txt" --endpoint-url "$R2_ENDPOINT" --cache-control "no-cache"
+          aws s3 cp manifests/ "s3://$R2_BUCKET/" --recursive --endpoint-url "$R2_ENDPOINT" --cache-control "no-cache"

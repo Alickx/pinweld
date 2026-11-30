@@ -45,15 +45,15 @@ type Asset struct {
 
 // Status reports the installation state of the offline ONNX engine.
 type Status struct {
-	Dir              string
-	RuntimeReady     bool
-	DetReady         bool
-	RecReady         bool
-	TableReady       bool
-	Ready            bool
-	RuntimePath      string
-	InstalledBytes   int64
-	MissingAssets    []string
+	Dir               string
+	RuntimeReady      bool
+	DetReady          bool
+	RecReady          bool
+	TableReady        bool
+	Ready             bool
+	RuntimePath       string
+	InstalledBytes    int64
+	MissingAssets     []string
 	PlatformSupported bool
 }
 
@@ -118,32 +118,48 @@ func ortArchiveAsset() *Asset {
 		Name:     "识别运行库 " + ver,
 		Filename: RuntimeLibName(),
 		URLs: []string{
-			"https://files.pythonhosted.org/" + pypiPath,
 			"https://mirrors.aliyun.com/pypi/" + pypiPath,
 			"https://pypi.tuna.tsinghua.edu.cn/" + pypiPath,
+			"https://files.pythonhosted.org/" + pypiPath,
 		},
 		ExtractLib: libSuffix,
 	}
 }
 
+// Models hosted on ModelScope (official RapidOCR v3.9.2 release). The det/rec
+// files are byte-identical to the HuggingFace *_infer.onnx ones, so the local
+// filenames stay the same.
+const modelscopeBase = "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.9.2/onnx/PP-OCRv4"
+
 // Assets returns the complete manifest of files needed for the offline engine.
-// When mirrorBase is non-empty (e.g. a user-configured mirror prefix like
-// "https://hf-mirror.com"), HuggingFace URLs are rewritten to try the mirror first.
+// Download order per asset is: a user-configured mirror prefix (when set), the
+// ModelScope copy for det/rec, hf-mirror.com, then huggingface.co.
 func Assets(mirrorBase string) []Asset {
 	hf := "https://huggingface.co"
 	hfMirror := "https://hf-mirror.com"
 	mirrorBase = strings.TrimRight(strings.TrimSpace(mirrorBase), "/")
 
+	// userMirror is the user-configured prefix, dropped when it is hf-mirror.com
+	// itself so the URL list never carries the same host twice.
+	userMirror := mirrorBase
+	if userMirror == hfMirror {
+		userMirror = ""
+	}
+
 	hfURLs := func(path string) []string {
 		urls := make([]string, 0, 3)
-		if mirrorBase != "" {
-			urls = append(urls, mirrorBase+path)
+		if userMirror != "" {
+			urls = append(urls, userMirror+path)
 		}
-		urls = append(urls, hf+path)
-		if mirrorBase != hfMirror {
-			urls = append(urls, hfMirror+path)
+		return append(urls, hfMirror+path, hf+path)
+	}
+	// modelURLs keeps the ModelScope copy right after any user mirror.
+	modelURLs := func(modelscopePath, hfPath string) []string {
+		urls := make([]string, 0, 4)
+		if userMirror != "" {
+			urls = append(urls, userMirror+hfPath)
 		}
-		return urls
+		return append(urls, modelscopeBase+modelscopePath, hfMirror+hfPath, hf+hfPath)
 	}
 
 	var list []Asset
@@ -154,12 +170,20 @@ func Assets(mirrorBase string) []Asset {
 		Asset{
 			Name:     "文字检测模型",
 			Filename: detModelFile,
-			URLs:     hfURLs("/SWHL/RapidOCR/resolve/main/PP-OCRv4/ch_PP-OCRv4_det_infer.onnx"),
+			URLs: modelURLs(
+				"/det/ch_PP-OCRv4_det_mobile.onnx",
+				"/SWHL/RapidOCR/resolve/main/PP-OCRv4/ch_PP-OCRv4_det_infer.onnx",
+			),
+			SHA256: "d2a7720d45a54257208b1e13e36a8479894cb74155a5efe29462512d42f49da9",
 		},
 		Asset{
 			Name:     "文字识别模型",
 			Filename: recModelFile,
-			URLs:     hfURLs("/SWHL/RapidOCR/resolve/main/PP-OCRv4/ch_PP-OCRv4_rec_infer.onnx"),
+			URLs: modelURLs(
+				"/rec/ch_PP-OCRv4_rec_mobile.onnx",
+				"/SWHL/RapidOCR/resolve/main/PP-OCRv4/ch_PP-OCRv4_rec_infer.onnx",
+			),
+			SHA256: "48fc40f24f6d2a207a2b1091d3437eb3cc3eb6b676dc3ef9c37384005483683b",
 		},
 		Asset{
 			Name:     "表格结构模型",
