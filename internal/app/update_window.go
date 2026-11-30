@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown"
 )
 
 type updateViewKind uint8
@@ -35,10 +36,13 @@ type updateWindow struct {
 	downloaded  int64
 	total       int64
 	allowManual bool
+	notesMD     markdown.Options
 }
 
 func newUpdateWindow(ctrl *updateController) *updateWindow {
-	return &updateWindow{ctrl: ctrl}
+	w := &updateWindow{ctrl: ctrl}
+	w.notesMD.Theme = &markdown.Theme{FontSize: 12}
+	return w
 }
 
 func (c *updateController) ensureWindow() *updateWindow {
@@ -264,7 +268,7 @@ func (w *updateWindow) viewAvailable(c *ui.Context, theme *ui.Theme) {
 		Background(theme.Surface).Border(1, theme.Border).Children(func() {
 		ui.Text(c, "更新内容").FontSize(12).Bold()
 		ui.Scroll(c.Key("update-notes-scroll")).Grow(1).MinHeight(0).Children(func() {
-			ui.Text(c.Key("update-notes-text"), notes).FontSize(12).Selectable()
+			markdown.View(c.Key("update-notes-text"), notes, &w.notesMD)
 		})
 	})
 
