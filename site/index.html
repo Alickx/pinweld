@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pinweld — macOS 原生截图与桌面贴图工具</title>
+  <meta name="description" content="Pinweld 是开源的 macOS 原生截图与桌面贴图工具。精准截取窗口与控件，把参考图固定在桌面，用离线 OCR 把截图变成可编辑的表格。">
+  <meta name="theme-color" content="#f7f4ed">
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="canonical" href="https://pinweld.alickx.dev/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Pinweld">
+  <meta property="og:title" content="Pinweld — 截下想要的，焊在屏幕上。">
+  <meta property="og:description" content="macOS 原生截图、桌面贴图与离线表格 OCR。MIT 开源，图片和文字在本机处理。">
+  <meta property="og:url" content="https://pinweld.alickx.dev/">
+  <meta property="og:image" content="https://pinweld.alickx.dev/assets/hero.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <script type="application/ld+json">
+  {"@context":"https://schema.org","@type":"SoftwareApplication","name":"Pinweld","description":"macOS 原生截图与桌面贴图工具，内置离线表格 OCR。","url":"https://pinweld.alickx.dev/","applicationCategory":"MultimediaApplication","operatingSystem":"macOS 14+","license":"https://opensource.org/licenses/MIT","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
+  </script>
+  <!-- Bump the version when styles.css changes so returning browsers get the matching layout. -->
+  <link rel="stylesheet" href="styles.css?v=3">
+</head>
+<body id="top">
+  <a class="skip-link" href="#main">跳到正文</a>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="#top">
+        <img src="assets/icon.svg" width="38" height="38" alt="">
+        Pinweld
+      </a>
+      <nav class="nav" aria-label="主导航">
+        <a href="#features">功能</a>
+        <a href="#compare">对比</a>
+        <a href="#shortcuts">快捷键</a>
+      </nav>
+      <a class="button button-small" href="#download">下载 <span aria-hidden="true">↓</span></a>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <section class="wrap hero" aria-labelledby="hero-title">
+      <div>
+        <p class="badge"><span class="status-dot" aria-hidden="true"></span> macOS 14+ <span aria-hidden="true">/</span> MIT 开源</p>
+        <h1 id="hero-title">截下想要的，<br><em>焊</em>在屏幕上。</h1>
+        <p class="hero-lede">截取窗口和控件，把参考图贴在屏幕最前方。用离线 OCR 把截图里的表格粘进 Excel。</p>
+        <div class="actions">
+          <a class="button button-primary" href="#download">下载 Pinweld <span aria-hidden="true">↓</span></a>
+          <a class="button" href="https://github.com/Alickx/pinweld">查看源码 <span aria-hidden="true">↗</span></a>
+        </div>
+        <p class="hero-note">免登录 · OCR 与隐私打码在本机完成</p>
+      </div>
+
+      <figure class="workbench">
+        <div class="stage-bar" aria-hidden="true">
+          <span class="window-dots"><i></i><i></i><i></i></span>
+          <span>PINWELD / WORKSPACE</span>
+          <span class="stage-label"><span class="status-dot"></span> 本机</span>
+        </div>
+        <img src="assets/workbench.svg" width="640" height="408" fetchpriority="high" alt="从设计画面截取的一块风景图，作为独立贴图悬浮在工作窗口上方。">
+        <figcaption class="stage-bar">
+          <span>桌面贴图示意</span>
+          <span><kbd>⌘T</kbd> 焊到桌面</span>
+        </figcaption>
+      </figure>
+    </section>
+
+    <nav class="wrap" aria-label="功能速览">
+      <ol class="workflow">
+        <li><a href="#capture"><span class="step">01</span><strong>精准截图</strong><kbd>⌘⇧A</kbd></a></li>
+        <li><a href="#annotate"><span class="step">02</span><strong>标注与打码</strong><kbd>⌘⇧R</kbd></a></li>
+        <li><a href="#weld"><span class="step">03</span><strong>桌面焊图</strong><kbd>⌘T</kbd></a></li>
+        <li><a href="#ocr"><span class="step">04</span><strong>离线识别</strong><kbd>⌘R</kbd></a></li>
+      </ol>
+    </nav>
+
+    <section class="wrap section" id="features" aria-labelledby="features-title">
+      <header class="section-head">
+        <div>
+          <p class="eyebrow">01 / 功能</p>
+          <h2 id="features-title">从截图到复用</h2>
+        </div>
+        <p>选中想要的内容，标清重点、遮掉隐私，再贴在桌面上对照，或直接提取文字和表格。</p>
+      </header>
+      <div class="feature-grid">
+        <article class="feature" id="capture">
+          <div class="feature-copy">
+            <p class="eyebrow">01 / CAPTURE</p>
+            <h3>想截哪一层，就选哪一层</h3>
+            <p>从整窗到按钮、输入框和文本块，悬停即高亮。支持混合 Retina 多屏框选，以及纵向、横向滚动长截图。</p>
+          </div>
+          <div class="feature-art">
+            <img src="assets/capture.webp" width="880" height="453" alt="" loading="lazy" decoding="async">
+          </div>
+          <ul class="feature-tags" aria-label="截图功能">
+            <li>8× 像素放大</li><li>单边最高 16,000 px</li><li>延迟截图</li>
+          </ul>
+        </article>
+
+        <article class="feature" id="annotate">
+          <div class="feature-copy">
+            <p class="eyebrow">02 / ANNOTATE</p>
+            <h3>画清重点，遮掉隐私</h3>
+            <p>矢量箭头、文字和高亮可随时调整；本机识别人脸、二维码和银行卡号等敏感信息，打码后不保留可恢复的原图。</p>
+          </div>
+          <div class="feature-art">
+            <img src="assets/annotate.webp" width="880" height="453" alt="" loading="lazy" decoding="async">
+          </div>
+          <ul class="feature-tags" aria-label="标注功能">
+            <li>Retina 导出</li><li>磁吸对齐</li><li>智能擦除</li><li>本地截图历史</li>
+          </ul>
+        </article>
+
+        <article class="feature" id="weld">
+          <div class="feature-copy">
+            <p class="eyebrow">03 / WELD</p>
+            <h3>参考图不用来回切窗口</h3>
+            <p>把截图、剪贴板文本或色卡变成置顶贴图。滚轮缩放，按 <kbd>L</kbd> 让鼠标点击穿过贴图，继续操作下面的窗口。</p>
+          </div>
+          <div class="feature-art feature-art-wide">
+            <img src="assets/card-weld.svg" width="1200" height="360" alt="" loading="lazy" decoding="async">
+          </div>
+          <ul class="feature-tags" aria-label="贴图功能">
+            <li>32 组 · 100 张</li><li>重启恢复</li><li>支持仅本次使用</li>
+          </ul>
+        </article>
+
+        <article class="feature" id="ocr">
+          <div class="feature-copy">
+            <p class="eyebrow">04 / OCR</p>
+            <h3>截图里的表格还能编辑</h3>
+            <p>系统引擎开箱即用，高精度引擎可按需下载。识别后保留行列和合并单元格，直接粘贴到 Excel 或 Numbers。</p>
+          </div>
+          <div class="feature-art feature-art-wide">
+            <img src="assets/card-ocr.svg" width="1200" height="360" alt="" loading="lazy" decoding="async">
+          </div>
+          <ul class="feature-tags" aria-label="识别与导出功能">
+            <li>离线双引擎</li><li>.xlsx / .docx</li><li>公式转 LaTeX</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <section class="wrap section" id="compare" aria-labelledby="compare-title">
+      <header class="section-head">
+        <div>
+          <p class="eyebrow">02 / 对比</p>
+          <h2 id="compare-title">和其他截图工具对比</h2>
+        </div>
+        <p>Pinweld 把跨屏截图、桌面贴图工作区与离线表格识别集成在一起，代码以 MIT 协议开源。</p>
+      </header>
+      <p class="scroll-hint">左右滑动查看完整对比 →</p>
+      <div class="table-wrap" tabindex="0" role="region" aria-labelledby="compare-title">
+        <table>
+          <thead>
+            <tr><th scope="col">能力</th><th scope="col" class="pinweld-col">Pinweld</th><th scope="col">Snipaste</th><th scope="col">PixPin</th><th scope="col">CleanShot X</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">开源与授权</th><td class="pinweld-col">MIT 开源免费</td><td>闭源 · 基础免费 / PRO</td><td>闭源 · 基础免费 / 会员</td><td>闭源付费</td></tr>
+            <tr><th scope="row">控件级拾取</th><td class="pinweld-col">支持层级微调</td><td>支持</td><td>支持</td><td>仅窗口</td></tr>
+            <tr><th scope="row">跨屏框选</th><td class="pinweld-col">混合 Retina 对齐</td><td>支持</td><td>支持</td><td>支持</td></tr>
+            <tr><th scope="row">滚动长截图</th><td class="pinweld-col">纵向 + 横向</td><td>仅 PRO</td><td>支持</td><td>仅纵向</td></tr>
+            <tr><th scope="row">置顶与鼠标穿透</th><td class="pinweld-col">支持，可原地标注</td><td>支持</td><td>支持</td><td>仅置顶</td></tr>
+            <tr><th scope="row">贴图工作区</th><td class="pinweld-col">多组，重启恢复</td><td>支持贴图组</td><td>支持</td><td>不支持</td></tr>
+            <tr><th scope="row">离线文字 OCR</th><td class="pinweld-col">Vision + ONNX</td><td>仅 PRO</td><td>支持</td><td>支持</td></tr>
+            <tr><th scope="row">离线表格还原</th><td class="pinweld-col">TSV / HTML / MD / .xlsx</td><td>不支持</td><td>需会员</td><td>不支持</td></tr>
+            <tr><th scope="row">公式转 LaTeX</th><td class="pinweld-col">本机离线</td><td>不支持</td><td>需会员</td><td>不支持</td></tr>
+            <tr><th scope="row">隐私打码</th><td class="pinweld-col">自动识别并覆盖</td><td>手动马赛克</td><td>手动马赛克</td><td>手动模糊</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="footnote">对比基于公开版本，具体能力可能随版本变化。</p>
+    </section>
+
+    <section class="wrap section" id="shortcuts" aria-labelledby="shortcuts-title">
+      <div class="shortcut-panel">
+        <header>
+          <p class="eyebrow">03 / 快捷键</p>
+          <h2 id="shortcuts-title">不离开键盘</h2>
+          <p>可在「设置 → 快捷键」中修改。设置入口：<kbd>⌘,</kbd></p>
+        </header>
+        <dl class="shortcut-list">
+          <div><dt>开始截图</dt><dd><kbd>⌘⇧A</kbd></dd></div>
+          <div><dt>截取活动窗口</dt><dd><kbd>⌘⌥⇧4</kbd></dd></div>
+          <div><dt>选区焊成贴图</dt><dd><kbd>⌘T</kbd></dd></div>
+          <div><dt>从剪贴板贴图</dt><dd><kbd>F3</kbd></dd></div>
+          <div><dt>复制文字或表格</dt><dd><kbd>⌘R</kbd></dd></div>
+          <div><dt>打开内容理解</dt><dd><kbd>⌘⌥R</kbd></dd></div>
+          <div><dt>滚动长截图</dt><dd><kbd>⌘L</kbd></dd></div>
+          <div><dt>一键隐私打码</dt><dd><kbd>⌘⇧R</kbd></dd></div>
+          <div><dt>切换鼠标穿透</dt><dd><kbd>L</kbd></dd></div>
+          <div><dt>打开贴图工作区</dt><dd><kbd>⌘⇧P</kbd></dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="wrap section downloads" id="download" aria-labelledby="download-title">
+      <header class="section-head">
+        <div>
+          <p class="eyebrow">04 / 下载</p>
+          <h2 id="download-title">下载与安装</h2>
+        </div>
+        <p>安装包由 GitHub Releases 提供。每个版本都附有 <code>SHA256SUMS.txt</code>，可用于核对文件完整性。</p>
+      </header>
+      <div class="download-panel">
+        <div class="download-main">
+          <img src="assets/icon.svg" width="70" height="70" alt="">
+          <div>
+            <h3>Pinweld for macOS</h3>
+            <p>macOS 14+ · Apple Silicon / Intel / 通用版</p>
+            <a class="button button-primary" href="https://github.com/Alickx/pinweld/releases/latest">下载最新版本 <span aria-hidden="true">↗</span></a>
+          </div>
+        </div>
+        <div class="previews">
+          <div>
+            <h3>Windows <span class="tag">预览版</span></h3>
+            <p>Windows 10 / 11 · 安装器或便携版 · x64 / ARM64</p>
+          </div>
+          <div>
+            <h3>Linux <span class="tag">预览版</span></h3>
+            <p><code>.deb</code> / <code>.rpm</code> / <code>.tar.gz</code> · x86_64 / ARM64</p>
+          </div>
+          <a href="https://github.com/Alickx/pinweld/releases/latest">查看预览版安装包 <span aria-hidden="true">↗</span></a>
+        </div>
+      </div>
+      <details class="install">
+        <summary>macOS 安装与权限</summary>
+        <div>
+          <p>打开 DMG，将 <strong>Pinweld.app</strong> 拖入「应用程序」。</p>
+          <p>首次截图时，按提示授予屏幕录制权限。需要控件级拾取时，再授予辅助功能权限。</p>
+        </div>
+      </details>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <a class="brand" href="#top">
+        <img src="assets/icon.svg" width="32" height="32" alt="">
+        Pinweld
+      </a>
+      <nav aria-label="页脚链接">
+        <a href="https://github.com/Alickx/pinweld">GitHub</a>
+        <a href="https://github.com/Alickx/pinweld/releases">Releases</a>
+        <a href="https://github.com/Alickx/pinweld/blob/main/CHANGELOG.md">更新日志</a>
+        <a href="https://github.com/Alickx/pinweld/blob/main/LICENSE">MIT License</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

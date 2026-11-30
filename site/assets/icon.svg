@@ -1,0 +1,137 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title desc">
+  <title id="title">Pinweld App Icon</title>
+  <desc id="desc">Pinweld 应用图标：深钢炭底圆角图标，四角金属取景夹扣与点焊铆钉固定悬浮画框，中心炽橙焊点铆钉将画面牢牢焊在桌面上。</desc>
+  <defs>
+    <!-- Base squircle gradient: brushed dark steel -->
+    <linearGradient id="bg-steel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1F2737"/>
+      <stop offset="52%" stop-color="#141925"/>
+      <stop offset="100%" stop-color="#0B0F17"/>
+    </linearGradient>
+
+    <!-- Subtle top rim highlight -->
+    <linearGradient id="bg-rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.22"/>
+      <stop offset="38%" stop-color="#FFFFFF" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.35"/>
+    </linearGradient>
+
+    <!-- Ambient warm glow behind the weld core -->
+    <radialGradient id="weld-aura" cx="50%" cy="50%" r="46%">
+      <stop offset="0%" stop-color="#FF6B2B" stop-opacity="0.48"/>
+      <stop offset="48%" stop-color="#FF6B2B" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#FF6B2B" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Pinned card surface: warm ivory paper -->
+    <linearGradient id="card-face" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FAF7F0"/>
+      <stop offset="100%" stop-color="#E5DFD2"/>
+    </linearGradient>
+
+    <!-- Inner preview plate inside card -->
+    <linearGradient id="plate-grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1F2D44"/>
+      <stop offset="100%" stop-color="#121A29"/>
+    </linearGradient>
+
+    <!-- Corner bracket metallic silver -->
+    <linearGradient id="bracket-metal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#C8D2E1"/>
+    </linearGradient>
+
+    <!-- Weld spark orange core -->
+    <linearGradient id="spark-orange" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFB65C"/>
+      <stop offset="48%" stop-color="#FF6B2B"/>
+      <stop offset="100%" stop-color="#D93B14"/>
+    </linearGradient>
+
+    <!-- Weld core center bright spot -->
+    <radialGradient id="core-hot" cx="38%" cy="35%" r="60%">
+      <stop offset="0%" stop-color="#FFF7DC"/>
+      <stop offset="44%" stop-color="#FFB55E"/>
+      <stop offset="100%" stop-color="#FF5E20"/>
+    </radialGradient>
+
+    <!-- macOS app icon squircle clip -->
+    <clipPath id="squircle">
+      <rect x="64" y="64" width="896" height="896" rx="204"/>
+    </clipPath>
+  </defs>
+
+  <!-- Main macOS icon body -->
+  <g clip-path="url(#squircle)">
+    <rect x="64" y="64" width="896" height="896" fill="url(#bg-steel)"/>
+
+    <!-- Subtle precision drafting grid -->
+    <g stroke="#94A3B8" stroke-opacity="0.065" stroke-width="2">
+      <path d="M224 64V960M384 64V960M512 64V960M640 64V960M800 64V960"/>
+      <path d="M64 224H960M64 384H960M64 512H960M64 640H960M64 800H960"/>
+    </g>
+
+    <!-- Warm weld glow in center -->
+    <circle cx="512" cy="512" r="370" fill="url(#weld-aura)"/>
+
+    <!-- Crisp drop shadow for floating pinned frame -->
+    <rect x="278" y="294" width="468" height="468" rx="58" fill="#05070C" fill-opacity="0.62"/>
+
+    <!-- Main pinned image card -->
+    <rect x="282" y="282" width="460" height="460" rx="54" fill="url(#card-face)"/>
+    <rect x="284" y="284" width="456" height="456" rx="52" fill="none" stroke="#FFFFFF" stroke-opacity="0.9" stroke-width="4"/>
+
+    <!-- Inner dark glass image canvas -->
+    <rect x="330" y="330" width="364" height="364" rx="30" fill="url(#plate-grad)"/>
+
+    <!-- Minimal geometric image cue inside the pinned frame -->
+    <path d="M330 612 L442 504 L526 576 L596 520 L694 612 L694 664 Q694 694 664 694 L360 694 Q330 694 330 664 Z" fill="#2F4464" fill-opacity="0.78"/>
+    <path d="M330 644 L456 544 L544 618 L628 564 L694 632 L694 664 Q694 694 664 694 L360 694 Q330 694 330 664 Z" fill="#3B82F6" fill-opacity="0.24"/>
+
+    <!-- Four industrial weld brackets clamping the frame corners -->
+    <g fill="none" stroke="url(#bracket-metal)" stroke-width="36" stroke-linecap="round" stroke-linejoin="round">
+      <!-- Top-left -->
+      <path d="M210 330 V242 Q210 210 242 210 H330"/>
+      <!-- Top-right -->
+      <path d="M694 210 H782 Q814 210 814 242 V330"/>
+      <!-- Bottom-left -->
+      <path d="M210 694 V782 Q210 814 242 814 H330"/>
+      <!-- Bottom-right -->
+      <path d="M694 814 H782 Q814 814 814 782 V694"/>
+    </g>
+
+    <!-- Corner spot-weld micro-rivets tucked neatly inside each bracket -->
+    <g fill="#FF6B2B">
+      <circle cx="250" cy="250" r="11"/>
+      <circle cx="774" cy="250" r="11"/>
+      <circle cx="250" cy="774" r="11"/>
+      <circle cx="774" cy="774" r="11"/>
+    </g>
+
+    <!-- Central Weld-Pin Assembly -->
+    <!-- Outer shadow ring -->
+    <circle cx="512" cy="522" r="104" fill="#080C14" fill-opacity="0.52"/>
+    <!-- Dark titanium collar -->
+    <circle cx="512" cy="512" r="102" fill="#161D2B"/>
+    <circle cx="512" cy="512" r="102" fill="none" stroke="#F8FAFC" stroke-opacity="0.22" stroke-width="5"/>
+
+    <!-- Four radial weld spark ticks around the collar -->
+    <g stroke="#FF9B42" stroke-width="11" stroke-linecap="round" opacity="0.95">
+      <path d="M512 368 V392"/>
+      <path d="M512 632 V656"/>
+      <path d="M368 512 H392"/>
+      <path d="M632 512 H656"/>
+    </g>
+
+    <!-- Glowing orange weld ring -->
+    <circle cx="512" cy="512" r="78" fill="url(#spark-orange)"/>
+    <!-- Crisp inner precision ring -->
+    <circle cx="512" cy="512" r="49" fill="none" stroke="#FFF4D9" stroke-opacity="0.46" stroke-width="5"/>
+    <!-- Molten center core -->
+    <circle cx="512" cy="512" r="35" fill="url(#core-hot)"/>
+    <circle cx="501" cy="499" r="10.5" fill="#FFFFFF" fill-opacity="0.9"/>
+  </g>
+
+  <!-- Crisp outer squircle bevel stroke -->
+  <rect x="66" y="66" width="892" height="892" rx="202" fill="none" stroke="url(#bg-rim)" stroke-width="4"/>
+</svg>

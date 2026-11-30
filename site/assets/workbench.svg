@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="408" viewBox="0 0 640 408">
+  <defs>
+    <linearGradient id="desk" x2="1" y2="1">
+      <stop stop-color="#232d42"/>
+      <stop offset="1" stop-color="#151a27"/>
+    </linearGradient>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#e9e0d8"/>
+      <stop offset="1" stop-color="#f3baa0"/>
+    </linearGradient>
+    <pattern id="grid" width="16" height="16" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r="1" fill="#ceddf9" opacity=".16"/>
+    </pattern>
+    <symbol id="landscape" viewBox="0 0 232 140">
+      <rect width="232" height="140" rx="6" fill="url(#sky)"/>
+      <circle cx="166" cy="42" r="24" fill="#e67046"/>
+      <path d="M0 94 51 53 98 94 127 64 181 106 209 87 232 103V134Q232 140 226 140H6Q0 140 0 134Z" fill="#7c7889"/>
+      <path d="M0 105 49 78 106 120 164 93 232 121V134Q232 140 226 140H6Q0 140 0 134Z" fill="#55586e"/>
+      <path d="M0 122 57 114 105 130 169 115 232 133Q232 140 226 140H6Q0 140 0 134Z" fill="#373e55"/>
+    </symbol>
+  </defs>
+
+  <!-- Desktop grid and center marks -->
+  <rect width="640" height="408" fill="url(#desk)"/>
+  <rect width="640" height="408" fill="url(#grid)"/>
+  <g fill="none" stroke="#7e91ad" opacity=".55">
+    <path d="M26 38V26H38M602 26H614V38M614 370V382H602M38 382H26V370"/>
+    <path d="M315 26H325M320 21V31M315 382H325M320 377V387"/>
+  </g>
+
+  <!-- Work window and the source selection -->
+  <g transform="translate(50 57)">
+    <rect x="0" y="9" width="403" height="273" rx="13" fill="#0c101a" opacity=".56"/>
+    <rect width="403" height="273" rx="13" fill="#1a2333" stroke="#53617a"/>
+    <path d="M0 38H403M101 38V273" stroke="#3b4860"/>
+    <g fill="#657492">
+      <circle cx="20" cy="19" r="3"/>
+      <circle cx="31" cy="19" r="3"/>
+      <circle cx="42" cy="19" r="3"/>
+      <rect x="157" y="16" width="88" height="6" rx="3" opacity=".55"/>
+    </g>
+    <rect x="12" y="53" width="77" height="24" rx="5" fill="#34415a"/>
+    <g fill="#7384a1">
+      <rect x="20" y="62" width="49" height="5" rx="2.5"/>
+      <rect x="20" y="93" width="36" height="5" rx="2.5" opacity=".75"/>
+      <rect x="20" y="115" width="44" height="5" rx="2.5" opacity=".65"/>
+      <rect x="20" y="137" width="30" height="5" rx="2.5" opacity=".55"/>
+    </g>
+    <rect x="124" y="62" width="250" height="186" rx="8" fill="#2c3548" stroke="#444f67"/>
+    <use href="#landscape" x="135" y="88" width="158" height="95" opacity=".78"/>
+    <rect x="128" y="81" width="172" height="109" rx="4" fill="none" stroke="#ffa37f" stroke-width="1.5" stroke-dasharray="4 4"/>
+    <g fill="#ffb296">
+      <rect x="125" y="78" width="6" height="6" rx="1"/>
+      <rect x="297" y="78" width="6" height="6" rx="1"/>
+      <rect x="125" y="187" width="6" height="6" rx="1"/>
+      <rect x="297" y="187" width="6" height="6" rx="1"/>
+    </g>
+    <g stroke="#7686a3" stroke-width="4" stroke-linecap="round" opacity=".6">
+      <path d="M137 209H212M137 223H181"/>
+    </g>
+  </g>
+
+  <!-- Pinned copy, raised above the working window -->
+  <g transform="translate(303 123) rotate(-6 134 102)">
+    <rect x="3" y="13" width="271" height="204" rx="12" fill="#080c15" opacity=".6"/>
+    <rect width="268" height="204" rx="12" fill="#fbf5ec" stroke="#ffd4be"/>
+    <path d="M0 34H268" stroke="#e1d1c3"/>
+    <circle cx="17" cy="17" r="4" fill="#bd522b"/>
+    <text x="31" y="21" fill="#704632" font-family="monospace" font-size="11" font-weight="700" letter-spacing="1.6">PINNED</text>
+    <use href="#landscape" x="12" y="45" width="244" height="147"/>
+    <g transform="translate(244 17) rotate(25)" fill="none" stroke="#a93d20" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M-4-6H4L3-1 6 3H-6L-3-1ZM0 3V9"/>
+    </g>
+    <g fill="none" stroke="#ff996e" stroke-width="2">
+      <path d="M-8 11V-8H11M257-8H276V11M276 193V212H257M11 212H-8V193"/>
+    </g>
+  </g>
+
+  <g fill="none" stroke="#8293af" opacity=".72">
+    <path d="M57 365H154M57 359V371M73 362V368M89 362V368M105 362V368M121 362V368M137 362V368M153 359V371"/>
+    <circle cx="577" cy="352" r="12"/>
+    <path d="M577 331V343M577 361V373M556 352H568M586 352H598"/>
+  </g>
+</svg>
