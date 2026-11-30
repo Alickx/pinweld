@@ -536,10 +536,8 @@ func (a *app) onClosePins(*mygo.MenuItem, *mygo.Window) {
 	}
 }
 
-// workArea returns the part of a display a window can cover: on macOS, its
-// bounds less the menu bar and the Dock; on Windows/Linux, a frameless topmost
-// panel covers the full display including the taskbar so users can capture any
-// pixel on screen.
+// workArea returns the bounds used to place the scrolling capture panel,
+// keeping it clear of the menu bar and Dock on macOS.
 func workArea(d screen.Display) image.Rectangle {
 	if runtime.GOOS != "darwin" {
 		return d.Bounds
@@ -666,7 +664,7 @@ func (a *app) showCaptureIntent(shots []screen.Shot, wins []screen.Window, err, 
 	}
 	a.sess = s
 	for _, shot := range shots {
-		s.overlays = append(s.overlays, newOverlay(s, shot, workArea(shot.Display)))
+		s.overlays = append(s.overlays, newOverlay(s, shot, shot.Display.Bounds))
 	}
 	if region := intent.region; !region.empty() {
 		if intent.fullDisplay {

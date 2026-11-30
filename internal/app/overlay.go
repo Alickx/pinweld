@@ -124,10 +124,9 @@ type overlay struct {
 	shot  *screen.Shot
 	bmp   *ui.Bitmap
 	loupe *ui.Bitmap
-	// pos is where the window sits, in points from the display's corner: it
-	// is 0,0 unless the system moved the window out of the menu bar's way.
+	// pos is the window origin in points relative to the frozen display.
 	pos pt
-	// size is the window's, in points, and frame the work area it covers.
+	// size is the window's size in points; frame is its requested bounds.
 	size  image.Point
 	frame image.Rectangle
 	// ready tells that pos and size were measured from the window.
@@ -219,15 +218,13 @@ func (o *overlay) open() {
 		DisableResize:     true,
 		DisableMove:       true,
 	})
-	// A window of 0,0 would center itself, so the overlay places itself: over
-	// the work area of the display, which the menu bar and the Dock leave.
-	o.win.SetBounds(mygo.Rectangle{X: frame.Min.X, Y: frame.Min.Y, Width: frame.Dx(), Height: frame.Dy()})
+	// Place the overlay explicitly instead of letting MyGo center it.
+	placeCaptureWindow(o.win, mygo.Rectangle{X: frame.Min.X, Y: frame.Min.Y, Width: frame.Dx(), Height: frame.Dy()})
 	o.win.Show()
 	o.win.Focus()
 }
 
-// measure reads where the window ended up, which the system decides: it can
-// keep a window out of the menu bar, for one that cannot cover it.
+// measure reads the actual window bounds to map between view and display points.
 func (o *overlay) measure() {
 	defer func() { o.ready = true }()
 	if o.win == nil || o.shot == nil {
