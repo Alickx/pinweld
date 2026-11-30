@@ -74,14 +74,64 @@ jobs:
           p.write_text(json.dumps(d, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
           '
 
-      - name: Build macOS DMG packages (ad-hoc signed)
+      - name: Import Developer ID certificate and notary credentials
+        shell: bash
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in MACOS_CERTIFICATE MACOS_CERTIFICATE_PASSWORD APPLE_ID APPLE_TEAM_ID APPLE_APP_PASSWORD; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "$name is not set: add it with gh secret set $name" >&2
+              exit 1
+            fi
+          done
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(openssl rand -base64 24)"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          echo "$MACOS_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" \
+            -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain"
+          security list-keychains -d user -s "$keychain" "$HOME/Library/Keychains/login.keychain-db"
+          xcrun notarytool store-credentials notary --keychain "$keychain" \
+            --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD"
+          identity="$(security find-identity -v -p codesigning "$keychain" \
+            | sed -n 's/^ *[0-9]*) [0-9A-F]* "\(.*\)"$/\1/p' | head -n 1)"
+          if [[ -z "$identity" ]]; then
+            echo "the imported certificate holds no codesigning identity" >&2
+            exit 1
+          fi
+          echo "MACOS_SIGNING_IDENTITY=$identity" >> "$GITHUB_ENV"
+          echo "NOTARY_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+
+      - name: Configure Developer ID signing and notarization
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -c '
+          import json, os, pathlib
+          p = pathlib.Path("mygo.json")
+          d = json.loads(p.read_text(encoding="utf-8"))
+          d["macos"]["notarize"] = {"keychainProfile": "notary", "keychain": os.environ["NOTARY_KEYCHAIN"]}
+          p.write_text(json.dumps(d, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+          '
+
+      - name: Build macOS DMG packages (Developer ID signed and notarized)
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
         run: |
           set -euo pipefail
-          go tool mygo build -o dist -sign - -platform darwin/arm64,darwin/amd64,darwin/universal
+          go tool mygo build -o dist -sign "$MACOS_SIGNING_IDENTITY" -platform darwin/arm64,darwin/amd64,darwin/universal
 
       - name: Collect macOS release assets
         shell: bash
