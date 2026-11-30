@@ -10,6 +10,7 @@
   },
   "macos": {
     "signingIdentity": "Pinweld",
+    "entitlements": "entitlements.plist",
     "infoPlist": {
       "LSUIElement": true,
       "NSHumanReadableCopyright": "MIT"
