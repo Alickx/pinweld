@@ -39,6 +39,15 @@ jobs:
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "prerelease=${PRERELEASE}" >> "$GITHUB_OUTPUT"
 
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check release notes
+        shell: bash
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: python3 scripts/release_notes.py "$VERSION" > /dev/null
+
   build-macos:
     name: Build macOS (arm64, amd64, universal)
     needs: prepare
@@ -234,6 +243,15 @@ jobs:
     needs: [prepare, build-macos, build-linux, build-windows]
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Extract release notes
+        shell: bash
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: python3 scripts/release_notes.py "$VERSION" --out release-notes.md
+
       - name: Download all artifacts
         uses: actions/download-artifact@v4
         with:
@@ -253,6 +271,6 @@ jobs:
         with:
           tag_name: ${{ needs.prepare.outputs.tag }}
           name: Pinweld ${{ needs.prepare.outputs.tag }}
-          generate_release_notes: true
+          body_path: release-notes.md
           prerelease: ${{ needs.prepare.outputs.prerelease == 'true' }}
           files: all-assets/*
