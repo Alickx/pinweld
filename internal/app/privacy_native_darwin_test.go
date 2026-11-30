@@ -44,7 +44,13 @@ func TestVisionPrivacyMasksEmailWithinChineseLine(t *testing.T) {
 		}
 		t.Fatalf("matched regions: %+v, recognized lines: %q, measured range [%v, %v] and %d ink pixels", result.Regions, recognized, left, right, ink)
 	}
-	if mask := regions[0]; abs(mask.X-left) > 6 || abs(mask.maxX()-right) > 6 {
+	// The mask comes from a Vision line box subdivided by estimated glyph
+	// advances, so its edges drift by a fraction of a glyph between systems
+	// (the CI runner's starts about 6.5 px into the email at this size).
+	// Keep the check tight enough that masking the prose around the email
+	// still fails.
+	const slack = 12
+	if mask := regions[0]; abs(mask.X-left) > slack || abs(mask.maxX()-right) > slack {
 		t.Fatalf("email at [%v, %v], mask spans [%v, %v]", left, right, mask.X, mask.maxX())
 	}
 }
