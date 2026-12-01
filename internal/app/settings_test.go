@@ -60,6 +60,7 @@ func TestPrefsBackwardCompatibleAndAtomic(t *testing.T) {
 	p.HistoryLimit = 0
 	p.Privacy = privacyPrefs{}
 	p.CustomColors[2] = "#127BEE"
+	p.RunAsAdmin = true
 	if err := p.save(); err != nil {
 		t.Fatal(err)
 	}

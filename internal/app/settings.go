@@ -60,6 +60,10 @@ type prefs struct {
 	ModelMirror     string            `json:"modelMirror,omitempty"`
 	Privacy         privacyPrefs      `json:"privacy"`
 	AutoCheckUpdate *bool             `json:"autoCheckUpdate,omitempty"`
+	// RunAsAdmin starts the app with administrator rights, so that global
+	// hotkeys work while a window running as administrator is in front.
+	// Windows only.
+	RunAsAdmin bool `json:"runAsAdmin,omitempty"`
 }
 
 func boolPtr(v bool) *bool { return &v }
@@ -227,7 +231,7 @@ func (a *app) openSettings() {
 		return
 	}
 	s := newSettings(a)
-	s.initialOpenAtLogin = mygo.App.OpenAtLogin()
+	s.initialOpenAtLogin = a.loginItemEnabled()
 	s.openAtLogin = s.initialOpenAtLogin
 	a.settings = s
 	s.win = mygo.NewWindow(mygo.WindowOptions{
@@ -451,15 +455,16 @@ func (s *settings) save() {
 		s.err = "历史保留张数必须在 0 到 500 之间。"
 		return
 	}
+	oldPrefs := s.app.prefs
 	undoShortcuts, err := s.app.applyPrefs(next)
 	if err != nil {
 		s.page, s.err = pageAppKeys, err.Error()
 		return
 	}
 	openAtLogin := s.openAtLogin
-	changeLogin := openAtLogin != s.initialOpenAtLogin && openAtLogin != mygo.App.OpenAtLogin()
+	changeLogin := openAtLogin != s.initialOpenAtLogin || next.RunAsAdmin != oldPrefs.RunAsAdmin
 	if changeLogin {
-		if err := mygo.App.SetOpenAtLogin(openAtLogin); err != nil {
+		if err := s.app.setLoginItem(openAtLogin, next.RunAsAdmin); err != nil {
 			s.page, s.err = pageGeneral, "无法更改开机自启动："+err.Error()
 			s.restoreShortcuts(undoShortcuts)
 			return
@@ -475,7 +480,7 @@ func (s *settings) save() {
 			if err != nil {
 				s.err = "设置没有保存：" + err.Error()
 				if changeLogin {
-					if restoreErr := mygo.App.SetOpenAtLogin(!openAtLogin); restoreErr != nil {
+					if restoreErr := s.app.setLoginItem(s.initialOpenAtLogin, oldPrefs.RunAsAdmin); restoreErr != nil {
 						s.err += "；开机自启动恢复失败：" + restoreErr.Error()
 					}
 				}
@@ -486,6 +491,9 @@ func (s *settings) save() {
 			s.app.syncOCREngine()
 			if s.app.updater != nil {
 				s.app.updater.syncAutoCheck()
+			}
+			if s.app.applyAdminModeChange(oldPrefs, next) {
+				return
 			}
 			s.app.setupMenu()
 			if s.app.tray != nil {

@@ -248,6 +248,7 @@ func (s *session) close() {
 // Run starts the app: its menu, its tray icon and its shortcuts, then the
 // main loop.
 func Run() error {
+	waitForRelaunchParent()
 	if !mygo.App.RequestSingleInstanceLock() {
 		return nil
 	}
@@ -276,6 +277,9 @@ func Run() error {
 		a.historyJobs.Wait()
 	})
 	mygo.App.WhenReady(func() {
+		if a.applyAdminStart() {
+			return
+		}
 		go textFontChoices()
 		if dir, err := dataDir(); err == nil {
 			a.historyStore = history.New(filepath.Join(dir, "history"))

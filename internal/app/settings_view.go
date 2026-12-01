@@ -203,6 +203,9 @@ func settingsCard(c *ui.Context, id, title string, content func()) {
 func (s *settings) generalPage(c *ui.Context) {
 	settingsCard(c, "startup", "启动", func() {
 		ui.Checkbox(c.Key("open-at-login"), &s.openAtLogin, "开机自启动").Disabled(s.saving)
+		if runtime.GOOS == "windows" && (adminAccount() || s.draft.RunAsAdmin) {
+			ui.Checkbox(c.Key("run-as-admin"), &s.draft.RunAsAdmin, "管理员启动").Disabled(s.saving)
+		}
 	})
 }
 
@@ -685,6 +688,7 @@ func (s *settings) resetPage() {
 	switch s.page {
 	case pageGeneral:
 		s.openAtLogin = false
+		s.draft.RunAsAdmin = defaults.RunAsAdmin
 	case pageCapture:
 		s.draft.IncludeCursor, s.draft.ControlPick = defaults.IncludeCursor, defaults.ControlPick
 	case pageToolbar:
