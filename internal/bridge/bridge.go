@@ -48,6 +48,8 @@ var api struct {
 		stringTo    func(alloc uintptr, bytes *byte, length int64, encoding uint32) uintptr
 		stringGet   func(str uintptr, buf *byte, size int64, encoding uint32) bool
 		stringLen   func(str uintptr) int64
+		typeID      func(cf uintptr) uint64
+		stringType  func() uint64
 		release     func(cf uintptr)
 		// callBacks is the address of kCFTypeArrayCallBacks, which makes
 		// an array keep what it holds; the dictionary's callbacks do the
@@ -110,6 +112,8 @@ func load() error {
 			{&api.cf.stringTo, "CFStringCreateWithBytes"},
 			{&api.cf.stringGet, "CFStringGetCString"},
 			{&api.cf.stringLen, "CFStringGetLength"},
+			{&api.cf.typeID, "CFGetTypeID"},
+			{&api.cf.stringType, "CFStringGetTypeID"},
 			{&api.cf.release, "CFRelease"},
 			{&api.cf.dictCreate, "CFDictionaryCreate"},
 		} {
@@ -215,9 +219,15 @@ func SendRect(obj, sel uintptr) Rect {
 }
 
 // String returns the text of an NSString or a CFString, which are the same
-// thing.
+// thing, and "" of anything else.
 func String(str uintptr) string {
 	if str == 0 || load() != nil {
+		return ""
+	}
+	// An attribute of a control holds whatever type the control has, and
+	// asking a number or a value for its characters raises an Objective-C
+	// exception that aborts the process.
+	if api.cf.typeID(str) != api.cf.stringType() {
 		return ""
 	}
 	var small [1024]byte
