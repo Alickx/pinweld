@@ -42,6 +42,11 @@ func (t tool) drawable() bool { return t != toolSelect && t != toolEraser && t !
 
 func (t tool) textTool() bool { return t == toolText || t == toolWatermark }
 
+// copyable reports whether an annotation of the tool can be duplicated: the
+// ones that paint a picture of where they sit would paste that picture
+// somewhere it no longer holds.
+func (t tool) copyable() bool { return t != toolLens && t != toolRepair }
+
 // label names a tool for tooltips and assistive technology.
 func (t tool) label() string {
 	switch t {

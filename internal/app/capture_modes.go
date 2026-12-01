@@ -67,6 +67,15 @@ func (s *session) selectDisplay(o *overlay) {
 	}
 }
 
+// selectAll picks the whole display, unless a picture is being edited or a
+// privacy mask already fixes the base: both keep the selection they have.
+func (s *session) selectAll(o *overlay) {
+	if s.project != nil || hasRedaction(s.annots.list) {
+		return
+	}
+	s.selectDisplay(o)
+}
+
 func (s *session) resetCaptureMode(window bool) {
 	s.controlPick = nil
 	if s.hasSel || len(s.annots.list) != 0 {

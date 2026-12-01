@@ -165,8 +165,8 @@ func TestLinePolylineStyleReshapeAndDuplicate(t *testing.T) {
 	if mark.to != (pt{X: 220, Y: 150}) || mark.width != 4 || !mark.dashed || mark.color.A != 128 || mark.color.R != 40 {
 		t.Fatalf("style/shape edit was not applied: %+v", mark)
 	}
-	tester.Key(ui.Cmd|ui.Shift, ui.KeyC)
-	tester.Key(ui.Cmd|ui.Shift, ui.KeyV)
+	tester.Key(ui.Cmd, ui.KeyC)
+	tester.Key(ui.Cmd, ui.KeyV)
 	if len(overlay.annots.list) != 3 {
 		t.Fatal("copy/paste did not add a mark")
 	}

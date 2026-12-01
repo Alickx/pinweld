@@ -59,9 +59,9 @@ func (s *session) finishStroke() {
 	}
 	if finish := a.kind().finish; finish == nil || finish(s, a) {
 		if a.tool == toolBlur {
-			s.bakeBlurAsync(*a, s.annots.add)
+			s.bakeBlurAsync(*a, s.addMark)
 		} else {
-			s.annots.add(*a)
+			s.addMark(*a)
 		}
 	}
 }
@@ -84,7 +84,7 @@ func (s *session) extendPolyline(at pt, finish bool) {
 func (s *session) commitPolyline() {
 	if mark := s.cur; mark != nil && len(mark.points()) > 1 {
 		mark.to = mark.points()[len(mark.points())-1]
-		s.annots.add(*mark)
+		s.addMark(*mark)
 	}
 	s.cur = nil
 	s.guides = nil

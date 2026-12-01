@@ -185,6 +185,13 @@ func (p *pin) input(ev ui.InputEvent) bool {
 		return p.cropInput(ev)
 	}
 	switch ev.Kind {
+	case ui.InputCommand:
+		// The Edit menu of the system takes Cmd+C before the window sees the
+		// key and sends what it did here: on a pin, that copies the picture.
+		if ev.Text == "copy" {
+			p.copy()
+			return true
+		}
 	case ui.InputKeyDown:
 		action := p.app.keys().shortcutAction(scopePin, ev)
 		switch action {

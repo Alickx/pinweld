@@ -97,3 +97,18 @@ func TestPinContextMenuTogglesHighlight(t *testing.T) {
 		}
 	}
 }
+
+// TestPinTakesTheCopyCommand checks the edit command macOS sends for Cmd+C,
+// which the Edit menu of the system takes before the pin window sees the key.
+// The copy itself is the one the pin-copy shortcut makes: what matters here is
+// that the command is taken rather than dropped.
+func TestPinTakesTheCopyCommand(t *testing.T) {
+	photo := image.NewRGBA(image.Rect(0, 0, 40, 30))
+	pinned := &pin{img: photo, bmp: ui.NewBitmap(photo), editing: true}
+	if !pinned.input(ui.InputEvent{Kind: ui.InputCommand, Text: "copy"}) {
+		t.Fatal("the copy command of the Edit menu was dropped by the pin")
+	}
+	if pinned.input(ui.InputEvent{Kind: ui.InputCommand, Text: "paste"}) {
+		t.Fatal("the pin took a paste command it has nothing to do with")
+	}
+}

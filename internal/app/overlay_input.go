@@ -145,11 +145,28 @@ func (o *overlay) input(ev ui.InputEvent) bool {
 	case ui.InputKeyDown:
 		return o.sess.key(o, ev)
 	case ui.InputCommand:
+		// The Edit menu of the system takes Cmd+C, Cmd+V, Cmd+A and Cmd+Z
+		// before the window sees the keys and sends what it did here: on the
+		// capture they copy, paste annotations and select the display, unless
+		// a text box is typing, where the clipboard and the selection are the
+		// text field's.
+		if o.text != nil && (ev.Text == "copy" || ev.Text == "paste" || ev.Text == "selectAll") {
+			return false
+		}
 		switch ev.Text {
 		case "undo":
 			return o.sess.key(o, ui.InputEvent{Key: ui.KeyZ, Mods: ui.Cmd})
 		case "redo":
 			return o.sess.key(o, ui.InputEvent{Key: ui.KeyZ, Mods: ui.Cmd | ui.Shift})
+		case "copy":
+			o.sess.copyImageOrMark()
+			return true
+		case "paste":
+			o.sess.pasteMark()
+			return true
+		case "selectAll":
+			o.sess.selectAll(o)
+			return true
 		}
 	case ui.InputScroll, ui.InputZoom:
 		return true
@@ -555,18 +572,14 @@ func (s *session) commitText(o *overlay) {
 			s.annots.begin()
 			s.annots.list[t.editing] = mark
 		}
-		if mark.tool == toolText {
-			s.annots.selectAt(t.editing)
-		}
+		s.annots.selectAt(t.editing)
 		return
 	}
 	if t.value != "" {
 		s.annots.add(mark)
-		if mark.tool == toolText {
-			s.annots.selectAt(len(s.annots.list) - 1)
-			if t.manualSize {
-				s.recordToolNumericMemory(toolText, numFont, mark.text().size)
-			}
+		s.annots.selectAt(len(s.annots.list) - 1)
+		if mark.tool == toolText && t.manualSize {
+			s.recordToolNumericMemory(toolText, numFont, mark.text().size)
 		}
 		if text := mark.text(); text.boxed {
 			s.fontSize = text.size
@@ -688,16 +701,10 @@ func (s *session) key(o *overlay, ev ui.InputEvent) bool {
 		}
 	case "understand":
 		s.understand()
-	case "copy-mark":
-		if !redacted {
-			s.copyMark()
-		}
 	case "copy":
-		s.copyAndClose()
+		s.copyImageOrMark()
 	case "paste-mark":
-		if !redacted {
-			s.pasteMark()
-		}
+		s.pasteMark()
 	case "save", "quick-save":
 		s.saveAndClose(action == "quick-save")
 	case "print":
@@ -719,9 +726,7 @@ func (s *session) key(o *overlay, ev ui.InputEvent) bool {
 	case "undo", "redo":
 		s.undo(action == "redo")
 	case "select-all":
-		if s.project == nil && !redacted {
-			s.selectDisplay(o)
-		}
+		s.selectAll(o)
 	case "pick-color":
 		if s.hasSel && s.project == nil && !redacted && o.shot != nil {
 			pixel := o.cursorPixel()

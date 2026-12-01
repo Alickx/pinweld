@@ -123,40 +123,84 @@ func (o *overlay) paintEditGrips(p *ui.Painter) {
 	}
 }
 
-func (s *session) copyMark() {
-	if index := s.annots.selected(); index >= 0 && s.app != nil && s.mode == modeIdle {
-		mark := s.annots.list[index].moved(-s.sel.X, -s.sel.Y)
-		payload := mark.mosaic()
-		if payload.bitmap != nil {
-			payload.bitmap = nil
-			mark.data = payload
-		}
-		s.app.copiedAnnot = &mark
-		s.flash("已复制标注 · " + s.app.keys().keyHint("paste-mark") + " 粘贴")
-	}
+// pasteStep is how far each pasted copy of an annotation moves, so that a
+// copy is not hidden under the one it came from.
+const pasteStep = 12
+
+// addMark appends a finished annotation and leaves it selected, so that it can
+// be copied, pasted or deleted without picking it again.
+func (s *session) addMark(mark annot) {
+	s.annots.add(mark)
+	s.annots.selectAt(len(s.annots.list) - 1)
 }
 
-func (s *session) pasteMark() {
-	if s.app == nil || s.app.copiedAnnot == nil || !s.hasSel || s.mode != modeIdle {
+// copyImageOrMark copies the selected annotation, leaving the capture open, or
+// the whole picture, which closes it, as it does with nothing selected.
+func (s *session) copyImageOrMark() {
+	if s.annots.selected() >= 0 && s.mode == modeIdle {
+		s.copyMark()
 		return
 	}
-	mark := s.app.copiedAnnot.moved(s.sel.X+12, s.sel.Y+12)
+	s.copyAndClose()
+}
+
+// copyMark puts the selected annotation on the app's clipboard, relative to
+// the selection, and reports whether it copied one.
+func (s *session) copyMark() bool {
+	index := s.annots.selected()
+	if index < 0 || s.app == nil || !s.hasSel || s.mode != modeIdle {
+		return false
+	}
+	mark := s.annots.list[index]
+	if !mark.tool.copyable() {
+		s.flash("「" + mark.tool.label() + "」标注随位置生成画面，暂不支持复制")
+		return false
+	}
+	mark = mark.moved(-s.sel.X, -s.sel.Y)
+	// A mosaic, blur or lens carries a picture of where it sat: the picture is
+	// dropped here and baked from the new place when it is pasted.
+	if payload := mark.mosaic(); payload.bitmap != nil || payload.pixels != nil {
+		mark.data = mosaicMark{block: payload.block, points: payload.points}
+	}
+	s.app.copiedAnnot, s.app.pastedMarks = &mark, 0
+	s.flash("已复制标注 · " + s.app.keys().keyHint("paste-mark") + " 粘贴")
+	return true
+}
+
+// pasteMark adds a copy of the clipboard's annotation to the selection,
+// stepping each copy further from the last one.
+func (s *session) pasteMark() bool {
+	if s.app == nil || s.app.copiedAnnot == nil {
+		s.flash("先选中一个标注，按 " + s.app.keys().keyHint("copy") + " 复制后再粘贴")
+		return false
+	}
+	if !s.hasSel || s.mode != modeIdle {
+		return false
+	}
+	s.app.pastedMarks++
+	step := float32(pasteStep) * float32(s.app.pastedMarks)
+	mark := s.app.copiedAnnot.moved(s.sel.X+step, s.sel.Y+step)
+	if mark.tool == toolNumber {
+		// A badge counts its place in the picture, so a copy takes the next
+		// number rather than the one it was copied with.
+		mark.data = badgeNumber(s.annots.nextNumber())
+	}
 	if center := mark.center(); !s.sel.contains(center) {
 		target := s.sel.center()
 		mark = mark.moved(target.X-center.X, target.Y-center.Y)
 	}
-	add := func(result annot) {
-		s.annots.add(result)
+	place := func(result annot) {
 		s.useTool(toolSelect)
-		s.annots.selectAt(len(s.annots.list) - 1)
+		s.addMark(result)
 	}
 	switch mark.tool {
 	case toolBlur:
-		s.bakeBlurAsync(mark, add)
+		s.bakeBlurAsync(mark, place)
 	case toolMosaic:
 		finishMosaic(s, &mark)
-		add(mark)
+		place(mark)
 	default:
-		add(mark)
+		place(mark)
 	}
+	return true
 }

@@ -49,6 +49,7 @@ type app struct {
 	annotColors    [toolCount]ui.Color
 	annotStyles    [toolCount]toolStyleMemory
 	copiedAnnot    *annot
+	pastedMarks    int
 	workbench      *imageWorkbench
 	board          *whiteboardForm
 	printing       bool
