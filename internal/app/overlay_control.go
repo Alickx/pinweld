@@ -13,7 +13,7 @@ import (
 // trackWindow finds the window under the pointer, which a click picks: the
 // smallest one, as the window in front of a region, in screen points.
 func (o *overlay) trackWindow() {
-	o.hasHover, o.hoverWin, o.hoverCtrl, o.ctrlLabel = false, nil, box{}, ""
+	o.hasHover, o.hoverWin = false, nil
 	if o.hasSel || o.mode != modeIdle || o.sess == nil || o.sess.pickColor || !o.ptrKnown {
 		o.control = nil
 		return
@@ -97,9 +97,13 @@ func (q *controlQuery) setLevel(level int) {
 }
 
 func (o *overlay) trackControl(at image.Point, window screen.Window) {
-	if query := o.control; query != nil && query.point == at && query.window == window.ID {
-		o.hoverCtrl, o.ctrlLabel = query.bounds, query.label
-		return
+	if query := o.control; query != nil && query.window == window.ID {
+		// A found control stays while the pointer is inside it: small moves
+		// do not blink it away before a click.
+		if query.point == at ||
+			(query.ready && !query.bounds.empty() && query.bounds.contains(pt{X: float32(at.X), Y: float32(at.Y)})) {
+			return
+		}
 	}
 	o.control = nil
 	s := o.sess
@@ -136,38 +140,44 @@ func (s *session) retryControl() {
 	}
 }
 
-func (s *session) pickWindow(o *overlay) {
-	if !o.hasHover {
-		s.sel, s.hasSel = box{}, false
-		return
-	}
-	if s.windowOnly && o.hoverWin != nil {
-		if s.app.windowStyle.isolate {
-			s.captureIsolated(*o.hoverWin)
-		} else {
-			s.sel, s.hasSel, s.tool = o.hover, true, toolSelect
-		}
-		return
-	}
-	s.sel, s.hasSel, s.tool = s.fitPickedFrame(o.hover), true, toolSelect
-	if query := o.control; query != nil {
-		if query.ready {
-			if !query.bounds.empty() {
-				s.sel = s.fitPickedFrame(query.bounds)
-				s.controlPick = query
-			}
-		} else {
-			s.axPick = query
-		}
-		return
-	}
-	if s.axOK && o.win != nil && o.hoverWin != nil {
-		sp := o.toScreen(o.ptr)
-		query := &controlQuery{point: image.Pt(int(round(sp.X)), int(round(sp.Y))), window: o.hoverWin.ID, pid: o.hoverWin.PID, frame: o.hover}
-		s.axPick = query
-		s.queryControl(o, query)
-	}
+// pickChoice is what a click picks, as the hover shows it: the control the
+// accessibility API found under the pointer, else the window.
+type pickChoice struct {
+	bounds  box
+	control *controlQuery
+	window  *screen.Window
+	ok      bool
 }
+
+// hoverPick computes the choice exactly as the hover paints it.
+func (s *session) hoverPick(o *overlay) pickChoice {
+	if !o.hasHover {
+		return pickChoice{}
+	}
+	if !s.windowOnly {
+		if q := o.control; q != nil && q.ready && !q.bounds.empty() {
+			return pickChoice{bounds: s.fitPickedFrame(q.bounds), control: q, window: o.hoverWin, ok: true}
+		}
+	}
+	return pickChoice{bounds: s.fitPickedFrame(o.hover), window: o.hoverWin, ok: true}
+}
+
+// applyPick selects the choice; a choice with no target clears the selection.
+func (s *session) applyPick(p pickChoice) {
+	if !p.ok {
+		s.sel, s.hasSel, s.controlPick = box{}, false, nil
+		return
+	}
+	if s.windowOnly && p.window != nil && s.app.windowStyle.isolate {
+		s.controlPick = nil
+		s.captureIsolated(*p.window)
+		return
+	}
+	s.sel, s.hasSel, s.tool, s.controlPick = p.bounds, true, toolSelect, p.control
+}
+
+// pickHovered selects the hover target immediately (window-shortcut path).
+func (s *session) pickHovered(o *overlay) { s.applyPick(s.hoverPick(o)) }
 
 func (s *session) fitPickedFrame(bounds box) box {
 	if s.region.ratio > 0 {
@@ -198,18 +208,6 @@ func (s *session) finishControl(o *overlay, win *mygo.Window, query *controlQuer
 	query.levels = controlLevels(query, path)
 	if len(query.levels) > 0 {
 		query.setLevel(0)
-	}
-	if s.axPick == query {
-		s.axPick = nil
-		if !query.bounds.empty() && s.hasSel && s.mode == modeIdle && s.sel == s.fitPickedFrame(query.frame) {
-			s.sel = s.fitPickedFrame(query.bounds)
-			s.controlPick = query
-			s.refresh(nil)
-		}
-		return
-	}
-	if !s.hasSel && s.mode == modeIdle && o.control == query {
-		o.hoverCtrl, o.ctrlLabel = query.bounds, query.label
 	}
 }
 
@@ -290,8 +288,6 @@ func (s *session) applyControlLevel(o *overlay, query *controlQuery, direction i
 	query.setLevel(query.level + direction)
 	if s.hasSel {
 		s.sel = s.fitPickedFrame(query.bounds)
-	} else {
-		o.hoverCtrl, o.ctrlLabel = query.bounds, query.label
 	}
 	keys := s.app.keys()
 	s.flash(query.label + "  ·  " + itoa(query.level+1) + "/" + itoa(len(query.levels)) + "  ·  " + keys.keyHint("control-parent") + " 父 / " + keys.keyHint("control-child") + " 子")

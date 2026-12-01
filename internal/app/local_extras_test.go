@@ -47,15 +47,15 @@ func TestControlHierarchyStepsBothDirections(t *testing.T) {
 		{Role: "AXGroup", Bounds: image.Rect(100, 104, 200, 180)},
 		{Role: "AXWindow", Bounds: image.Rect(30, 50, 630, 450)},
 	})
-	if len(query.levels) != 3 || o.hoverCtrl != (box{X: 120, Y: 125, W: 60, H: 30}) {
+	if len(query.levels) != 3 || query.bounds != (box{X: 120, Y: 125, W: 60, H: 30}) {
 		t.Fatalf("invalid hierarchy: %+v", query.levels)
 	}
 	s.key(o, ui.InputEvent{Key: ui.KeyUp, Mods: ui.Alt})
-	if query.level != 1 || o.hoverCtrl != (box{X: 100, Y: 104, W: 100, H: 76}) {
-		t.Fatalf("hover parent = %+v", o.hoverCtrl)
+	if query.level != 1 || query.bounds != (box{X: 100, Y: 104, W: 100, H: 76}) {
+		t.Fatalf("hover parent = %+v", query.bounds)
 	}
 	o.hasHover, o.hover = true, query.frame
-	s.pickWindow(o)
+	s.pickHovered(o)
 	s.key(o, ui.InputEvent{Key: ui.KeyUp, Mods: ui.Alt})
 	if s.sel != query.frame {
 		t.Fatalf("root selection = %+v", s.sel)

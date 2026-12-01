@@ -77,7 +77,6 @@ type session struct {
 	axOK          bool
 	axAt          time.Time
 	axHover       *controlQuery
-	axPick        *controlQuery
 	controlPick   *controlQuery
 	axRetry       bool
 	replay        *captureReplay
@@ -131,7 +130,6 @@ func (s *session) pointing(o *overlay) {
 		}
 		other.ptrKnown = false
 		other.hasHover, other.hoverWin = false, nil
-		other.hoverCtrl, other.ctrlLabel = box{}, ""
 		other.control = nil
 		other.win.Invalidate()
 	}
@@ -242,7 +240,7 @@ func (s *session) close() {
 		}
 	}
 	s.overlays = nil
-	s.axHover, s.axPick = nil, nil
+	s.axHover = nil
 	s.axRetry = false
 }
 

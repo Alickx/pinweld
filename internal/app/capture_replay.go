@@ -50,7 +50,6 @@ func (s *session) stepReplay(o *overlay, older bool) {
 	}
 	preview := &captureReplay{host: o, index: index, loading: true}
 	s.replay = preview
-	s.axPick = nil
 	s.refresh(nil)
 	win := o.win
 	go func() {

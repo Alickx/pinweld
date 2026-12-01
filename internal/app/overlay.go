@@ -72,6 +72,10 @@ type editor struct {
 		duplicate bool
 		grip      int
 		precise   bool
+		// pick is what the hover showed when the press began: a release
+		// without a drag selects it, whatever the accessibility tree
+		// answers afterwards.
+		pick pickChoice
 	}
 
 	tool           tool
@@ -140,14 +144,12 @@ type overlay struct {
 	mods     ui.Modifiers
 
 	// hover is the window under the pointer, in screen points, which a
-	// click picks instead of dragging a region; hoverCtrl is the control
-	// in it that the accessibility API found there.
-	hover     box
-	hoverWin  *screen.Window
-	hoverCtrl box
-	ctrlLabel string
-	hasHover  bool
-	control   *controlQuery
+	// click picks instead of dragging a region; control is the control in
+	// it that the accessibility API found there.
+	hover    box
+	hoverWin *screen.Window
+	hasHover bool
+	control  *controlQuery
 
 	// text is the text being typed, if any, in this window.
 	text                          *textEdit

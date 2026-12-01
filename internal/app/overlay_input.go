@@ -270,7 +270,6 @@ func (s *session) updateDrag(o *overlay) bool {
 // press starts what the pointer does: a selection, its move or resize, an
 // annotation, or a text.
 func (s *session) press(o *overlay, ev ui.InputEvent) {
-	s.axPick = nil
 	s.flushPendingNumericScroll()
 	if s.editingText() != nil {
 		s.active.queueTextFinish(nil)
@@ -304,7 +303,7 @@ func (s *session) press(o *overlay, ev ui.InputEvent) {
 	}
 	if s.windowOnly && !s.hasSel {
 		o.trackWindow()
-		s.pickWindow(o)
+		s.pickHovered(o)
 		s.refresh(nil)
 		return
 	}
@@ -351,6 +350,7 @@ func (s *session) press(o *overlay, ev ui.InputEvent) {
 		}
 		s.controlPick = nil
 		o.trackWindow()
+		s.drag.pick = s.hoverPick(o)
 		s.mode = modeDragSel
 		s.drag.start = sp
 		s.drag.precise = false
@@ -457,13 +457,10 @@ func (s *session) release(o *overlay) {
 	case modeDragSel:
 		b := boxBetween(s.drag.start, sp)
 		if !s.region.fixed() && !s.drag.precise && b.W < 3 && b.H < 3 {
-			// A click rather than a drag: the control or the window under
-			// it, if any, is what the user meant.
+			// A click rather than a drag: what the hover showed when the
+			// press began is what the user meant.
 			s.mode = modeIdle
-			if !o.hasHover || !o.hover.contains(sp) {
-				o.trackWindow()
-			}
-			s.pickWindow(o)
+			s.applyPick(s.drag.pick)
 			return
 		}
 		// Finish with the same constrained geometry the drag preview showed.
@@ -500,7 +497,6 @@ func (s *session) release(o *overlay) {
 // cancel goes back one step: the tool, the annotations, the selection, then
 // the capture itself.
 func (s *session) cancel(o *overlay) {
-	s.axPick = nil
 	switch {
 	case s.cancelTextResize():
 	case s.cancelNumericDrag():
@@ -604,7 +600,6 @@ func sameTextAnnotation(a, b annot) bool {
 
 // key handles a key of the capture.
 func (s *session) key(o *overlay, ev ui.InputEvent) bool {
-	s.axPick = nil
 	keys := s.app.keys()
 	if s.textResize != nil && keys.shortcutAction(scopeText, ev) == "cancel" {
 		s.cancelTextResize()

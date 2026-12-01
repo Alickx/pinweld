@@ -191,8 +191,7 @@ func TestRenderDocs(t *testing.T) {
 	hover.tool = toolSelect
 	hover.hover = box{X: 484, Y: 134, W: 236, H: 176}
 	hover.hoverWin = &screen.Window{Owner: "Pinweld", Title: "Pinweld 设置"}
-	hover.hoverCtrl = box{X: 630, Y: 268, W: 72, H: 28}
-	hover.ctrlLabel = "按钮 保存"
+	hover.control = &controlQuery{ready: true, bounds: box{X: 630, Y: 268, W: 72, H: 28}, label: "按钮 保存"}
 	hover.hasHover = true
 	hover.ptr = pt{X: 666, Y: 282}
 	hover.ptrKnown = false

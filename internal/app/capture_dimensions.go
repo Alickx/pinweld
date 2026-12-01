@@ -181,7 +181,6 @@ func (s *session) applyDimensions(form *dimensionForm) {
 	}
 	s.region = constraint
 	s.sel, s.hasSel = region, hasRegion
-	s.axPick = nil
 	s.closeDimensions()
 	if constraint.pixelScale > 0 {
 		s.flash(fmt.Sprintf("固定 %d × %d 像素 · 导出倍率 %g 倍", constraint.width, constraint.height, constraint.pixelScale))

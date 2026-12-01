@@ -647,30 +647,73 @@ func TestMosaicModesViaToolbar(t *testing.T) {
 	}
 }
 
-func TestAsyncControlPick(t *testing.T) {
-	for _, intervening := range []bool{false, true} {
-		o := testOverlay(900, 700)
-		o.hasSel = false
-		o.hasHover = true
-		o.hover = box{X: 100, Y: 100, W: 400, H: 250}
-		query := &controlQuery{point: image.Pt(140, 135), frame: o.hover}
-		o.control, o.sess.axHover = query, query
-		o.sess.pickWindow(o)
-		if o.sel != o.hover || o.sess.axPick != query {
-			t.Fatal("waiting for AX did not immediately select the window")
-		}
-		if intervening {
-			o.sess.key(o, ui.InputEvent{Key: ui.KeyRight})
-		}
-		before := o.sel
-		o.sess.finishControl(o, nil, query, []ax.Element{{Bounds: image.Rect(120, 125, 180, 155)}})
-		want := box{X: 120, Y: 125, W: 60, H: 30}
-		if intervening {
-			want = before
-		}
-		if o.sel != want || o.sess.axPick != nil || o.sess.axHover != nil {
-			t.Fatalf("intervening input %v: selected %+v, wanted %+v", intervening, o.sel, want)
-		}
+func TestControlPickFollowsHover(t *testing.T) {
+	// Before the accessibility API answers, the window is the target, and a
+	// late answer must not shrink the selection behind the pointer's back.
+	o := testOverlay(900, 700)
+	o.hasSel = false
+	o.hasHover = true
+	o.hover = box{X: 100, Y: 100, W: 400, H: 250}
+	query := &controlQuery{point: image.Pt(140, 135), frame: o.hover}
+	o.control, o.sess.axHover = query, query
+	o.sess.pickHovered(o)
+	if o.sel != o.hover {
+		t.Fatalf("waiting for AX selected %+v, want the window", o.sel)
+	}
+	o.sess.finishControl(o, nil, query, []ax.Element{{Bounds: image.Rect(120, 125, 180, 155)}})
+	if o.sel != o.hover || o.sess.axHover != nil {
+		t.Fatalf("the late AX answer changed the selection to %+v", o.sel)
+	}
+
+	// Once it answers, the control is the target the hover shows.
+	o.control, o.sess.axHover = query, query
+	o.sess.finishControl(o, nil, query, []ax.Element{{Bounds: image.Rect(120, 125, 180, 155)}})
+	if !query.ready {
+		t.Fatal("AX answered but the query is not ready")
+	}
+	o.sess.pickHovered(o)
+	if want := (box{X: 120, Y: 125, W: 60, H: 30}); o.sel != want || o.sess.controlPick != query {
+		t.Fatalf("hover pick = %+v (%+v), want %+v", o.sel, o.sess.controlPick, want)
+	}
+}
+
+func TestReleaseKeepsPressTimePick(t *testing.T) {
+	o := testOverlay(900, 700)
+	o.hasSel = false
+	o.ptrKnown = true
+	o.ptr = pt{X: 140, Y: 135}
+	o.sess.wins = []screen.Window{{ID: 1, PID: -1, Bounds: image.Rect(100, 100, 500, 350), Alpha: 1}}
+	o.hover = box{X: 100, Y: 100, W: 400, H: 250}
+	o.hasHover = true
+	q := &controlQuery{point: image.Pt(140, 135), window: 1, pid: -1, frame: o.hover}
+	o.control = q
+	o.sess.finishControl(o, nil, q, []ax.Element{{Bounds: image.Rect(120, 125, 180, 155)}})
+	want := box{X: 120, Y: 125, W: 60, H: 30}
+	o.sess.press(o, ui.InputEvent{})
+	if o.mode != modeDragSel || o.sess.drag.pick.bounds != want || o.sess.drag.pick.control != q {
+		t.Fatalf("press kept %+v (mode %d), want %+v", o.sess.drag.pick, o.mode, want)
+	}
+	// A pointer move during the press drops the live control; the release of
+	// a click still selects what the hover showed when the press began.
+	o.trackWindow()
+	o.ptr = pt{X: 141, Y: 136}
+	o.sess.release(o)
+	if o.sel != want || o.sess.controlPick != q || o.mode != modeIdle || !o.hasSel {
+		t.Fatalf("release selected %+v (%+v, mode %d), want %+v", o.sel, o.sess.controlPick, o.mode, want)
+	}
+}
+
+func TestControlHoverStaysInsideTarget(t *testing.T) {
+	o := testOverlay(900, 700)
+	q := &controlQuery{window: 7, point: image.Pt(140, 135), ready: true, bounds: box{X: 120, Y: 125, W: 60, H: 30}}
+	o.control = q
+	o.trackControl(image.Pt(143, 138), screen.Window{ID: 7})
+	if o.control != q {
+		t.Fatal("a small move inside the found control dropped it")
+	}
+	o.trackControl(image.Pt(190, 300), screen.Window{ID: 7})
+	if o.control != nil {
+		t.Fatal("a move off the found control kept it")
 	}
 }
 

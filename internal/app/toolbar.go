@@ -1004,7 +1004,6 @@ func (o *overlay) act(it tbItem) {
 		o.sess.openNumericEdit(o, it)
 		return
 	}
-	o.sess.axPick = nil
 	if it.action == actMore {
 		o.moreOpen = !o.moreOpen
 		o.sess.refresh(nil)

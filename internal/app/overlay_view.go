@@ -257,47 +257,48 @@ func (o *overlay) paintSelection(p *ui.Painter, area, sel box, origin pt) {
 	})
 }
 
-// paintWindowHover shows the window a click would pick: its frame, what it
-// is, and how big it is. A control of it that the accessibility API found
-// under the pointer shows inside.
+// paintWindowHover shows what a click would pick — the control the
+// accessibility API found under the pointer, else the window — with the
+// frame, the name and the size of that target alone.
 func (o *overlay) paintWindowHover(p *ui.Painter, area box) {
-	b := o.toViewBox(o.hover).intersected(area)
-	if b.empty() {
+	win := o.toViewBox(o.hover).intersected(area)
+	if win.empty() {
 		return
 	}
-	o.paintDim(p, area, b)
-	p.Stroke(b.rect(), accent, 0, 2)
+	o.paintDim(p, area, win) // the window inside stays bright, for context
+	pick := o.sess.hoverPick(o)
+	if !pick.ok {
+		return
+	}
+	target := o.toViewBox(pick.bounds).intersected(area)
+	if target.empty() {
+		return
+	}
 	label := ""
-	kind := ""
-	if o.hoverWin != nil {
-		label = o.hoverWin.Owner
-		if o.hoverWin.Title != "" {
-			label += " — " + o.hoverWin.Title
-		}
-	}
-	if !o.hoverCtrl.empty() {
-		c := o.toViewBox(o.hoverCtrl).intersected(area)
-		if !c.empty() {
-			p.Stroke(c.rect(), ui.RGBA(255, 255, 255, 0.92), 2, 1.5)
-			kind = o.ctrlLabel
-		}
-	}
-	size := itoa(int(round(o.hover.W))) + " × " + itoa(int(round(o.hover.H)))
-	if s := o.shot.Display.Scale; s != 1 {
-		size += " · " + itoa(int(round(o.hover.W*float32(s)))) + " × " + itoa(int(round(o.hover.H*float32(s)))) + " px"
-	}
-	// The label names the control when there is one, and sits with it
-	// rather than with the window it is part of.
-	anchor := b
-	if kind != "" {
-		label = kind
-		anchor = o.toViewBox(o.hoverCtrl).intersected(area)
-	} else if label == "" {
-		label = size
+	if pick.control != nil {
+		// The control is the target: it takes the frame of emphasis, and
+		// the window falls back to a dashed outline around it.
+		p.StrokeDashed(win.rect(), ui.RGBA(255, 255, 255, 0.55), 0, 1)
+		label = pick.control.label
 	} else {
-		label += "　" + size
+		if o.hoverWin != nil {
+			label = o.hoverWin.Owner
+			if o.hoverWin.Title != "" {
+				label += " — " + o.hoverWin.Title
+			}
+		}
+		size := itoa(int(round(o.hover.W))) + " × " + itoa(int(round(o.hover.H))) + " pt"
+		if s := o.shot.Display.Scale; s != 1 {
+			size += " · " + itoa(int(round(o.hover.W*float32(s)))) + " × " + itoa(int(round(o.hover.H*float32(s)))) + " px"
+		}
+		if label == "" {
+			label = size
+		} else {
+			label += "　" + size
+		}
 	}
-	o.paintBubble(p, area, anchor, label, ui.RGBA(20, 20, 22, 0.9))
+	p.Stroke(target.rect(), accent, 0, 2)
+	o.paintBubble(p, area, target, label, ui.RGBA(20, 20, 22, 0.9))
 }
 
 // paintBubble draws a label above b, or inside its top when there is no
