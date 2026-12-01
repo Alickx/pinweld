@@ -255,12 +255,13 @@ func TestPrefsToolbarBackwardCompatible(t *testing.T) {
 		t.Fatalf("unexpected default toolbar selection: %v", sel)
 	}
 
-	// Custom list missing mandatory items and containing an unknown future ID.
-	if err := os.WriteFile(path, []byte(`{"toolbarItems":["tool.lens","future.tool","tool.lens"]}`), 0o600); err != nil {
+	// Custom list missing mandatory items, with a retired ID and an unknown
+	// future one.
+	if err := os.WriteFile(path, []byte(`{"toolbarItems":["tool.lens","action.close","future.tool","tool.lens"]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	p = loadPrefs()
-	want := []string{string(tbiSelect), string(tbiLens), string(tbiCopy), string(tbiClose), "future.tool"}
+	want := []string{string(tbiSelect), string(tbiLens), string(tbiCopy), "future.tool"}
 	if !reflect.DeepEqual(p.ToolbarItems, want) {
 		t.Fatalf("normalized ToolbarItems = %v, want %v", p.ToolbarItems, want)
 	}
@@ -359,6 +360,12 @@ func TestSettingsToolbarPage(t *testing.T) {
 	click("恢复本页默认")
 	if !slices.Equal(s.toolbarOrder, defaultToolbarOrder()) {
 		t.Fatalf("page reset did not restore compact default order: %v", s.toolbarOrder)
+	}
+	if last := s.toolbarOrder[len(s.toolbarOrder)-1]; last != tbiCopy {
+		t.Fatalf("copy is not terminal after reset: %v", s.toolbarOrder)
+	}
+	if moved := moveToolbarItem(s.toolbarOrder, len(s.toolbarOrder)-1, 0); moved[len(moved)-1] != tbiCopy {
+		t.Fatalf("copy moved off the end: %v", moved)
 	}
 	click("上移椭圆")
 	click("局部放大")

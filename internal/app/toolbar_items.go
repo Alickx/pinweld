@@ -44,7 +44,6 @@ const (
 	tbiRounded    toolbarID = "output.rounded"
 	tbiCopy       toolbarID = "output.copy"
 	tbiApply      toolbarID = "output.apply-project"
-	tbiClose      toolbarID = "action.close"
 )
 
 type toolbarGroup uint8
@@ -55,8 +54,15 @@ const (
 	tbGroupPrivacy
 	tbGroupCapture
 	tbGroupOutput
-	tbGroupDismiss
+	tbGroupPrimary
 )
+
+// retiredToolbarIDs are toolbar IDs an earlier build saved that this one no
+// longer offers; they are dropped from prefs instead of being kept as
+// unknown IDs of a future build.
+var retiredToolbarIDs = map[toolbarID]bool{
+	"action.close": true,
+}
 
 type toolbarEntry struct {
 	id        toolbarID
@@ -110,9 +116,7 @@ var toolbarCatalog = [...]toolbarEntry{
 	{id: tbiQuickSave, action: actQuickSave, group: tbGroupOutput, settings: true},
 	{id: tbiPrint, action: actPrint, group: tbGroupOutput, settings: true},
 	{id: tbiRounded, action: actRoundedCapture, group: tbGroupOutput, settings: true},
-	{id: tbiCopy, action: actCopy, group: tbGroupOutput, defaultOn: true, mandatory: true, settings: true},
-
-	{id: tbiClose, action: actClose, group: tbGroupDismiss, defaultOn: true, mandatory: true, settings: true},
+	{id: tbiCopy, action: actCopy, group: tbGroupPrimary, defaultOn: true, mandatory: true, settings: true},
 }
 
 func (g toolbarGroup) categoryLabel() string {
@@ -211,26 +215,16 @@ func allToolbarItems() []string {
 }
 
 func ensureMandatoryOrder(order []toolbarID) []toolbarID {
-	has := make(map[toolbarID]bool, len(order))
+	out := make([]toolbarID, 0, len(order)+2)
+	if !slices.Contains(order, tbiSelect) {
+		out = append(out, tbiSelect)
+	}
 	for _, id := range order {
-		has[id] = true
-	}
-	if !has[tbiSelect] {
-		order = append([]toolbarID{tbiSelect}, order...)
-		has[tbiSelect] = true
-	}
-	if !has[tbiCopy] {
-		if idx := slices.Index(order, tbiClose); idx >= 0 {
-			order = slices.Insert(order, idx, tbiCopy)
-		} else {
-			order = append(order, tbiCopy)
+		if id != tbiCopy {
+			out = append(out, id)
 		}
-		has[tbiCopy] = true
 	}
-	if !has[tbiClose] {
-		order = append(order, tbiClose)
-	}
-	return order
+	return append(out, tbiCopy)
 }
 
 func toolbarOrder(raw []string) []toolbarID {
@@ -268,6 +262,9 @@ func normalizeToolbarItems(raw []string) []string {
 	seenUnknown := make(map[string]bool)
 	for _, value := range raw {
 		if value == "" {
+			continue
+		}
+		if retiredToolbarIDs[toolbarID(value)] {
 			continue
 		}
 		id := toolbarID(value)
@@ -310,6 +307,9 @@ func encodeToolbarOrder(order []toolbarID, previous []string) []string {
 		if value == "" {
 			continue
 		}
+		if retiredToolbarIDs[toolbarID(value)] {
+			continue
+		}
 		if _, ok := toolbarEntryByID(toolbarID(value)); !ok && !seenUnknown[value] {
 			seenUnknown[value] = true
 			unknown = append(unknown, value)
@@ -333,6 +333,9 @@ func moveToolbarItem(order []toolbarID, from, to int) []toolbarID {
 	item := next[from]
 	next = slices.Delete(next, from, from+1)
 	next = slices.Insert(next, to, item)
+	if at := slices.Index(next, tbiCopy); at >= 0 && at != len(next)-1 {
+		next = append(slices.Delete(next, at, at+1), tbiCopy)
+	}
 	return next
 }
 
@@ -342,7 +345,7 @@ func addToolbarItem(order []toolbarID, id toolbarID) []toolbarID {
 		return order
 	}
 	next := slices.Clone(order)
-	if len(next) > 0 && next[len(next)-1] == tbiClose {
+	if len(next) > 0 && next[len(next)-1] == tbiCopy {
 		return slices.Insert(next, len(next)-1, id)
 	}
 	return append(next, id)

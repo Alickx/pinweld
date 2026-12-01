@@ -690,6 +690,12 @@ func TestToolbarDefaultCompact(t *testing.T) {
 	o.sel = box{X: 100, Y: 100, W: 400, H: 240}
 	o.tool = toolSelect
 	tb := o.layoutToolbar()
+	if n := len(tb.items); n < 2 {
+		t.Fatalf("compact toolbar has %d buttons", n)
+	} else if tb.items[n-2].action != actMore || tb.items[n-1].action != actCopy {
+		t.Fatalf("compact toolbar ends with %v then %v, want More then Copy",
+			tb.items[n-2].action, tb.items[n-1].action)
+	}
 	if tb.panel.W < 520 || tb.panel.W > 660 {
 		t.Errorf("compact toolbar width = %.0f, want in [520, 660]", tb.panel.W)
 	}
@@ -721,6 +727,15 @@ func TestToolbarDefaultCompact(t *testing.T) {
 	}
 	if !hasLens {
 		t.Fatal("hidden lens tool did not appear in the more drawer")
+	}
+
+	// The primary action hangs under the corner that ended the drag, so the
+	// click after a release lands on it without moving.
+	o.moreOpen = false
+	o.sel = box{X: 600, Y: 100, W: 400, H: 240}
+	under := o.layoutToolbar()
+	if last := under.items[len(under.items)-1]; abs(last.b.center().X-o.sel.maxX()) > 0.5 {
+		t.Errorf("copy is centered at %.0f, want under the selection corner %.0f", last.b.center().X, o.sel.maxX())
 	}
 }
 

@@ -269,7 +269,7 @@ func (s *settings) toolbarPage(c *ui.Context) {
 			})
 			ui.Text(c, fmt.Sprintf("主栏 %d 项 · 更多 %d 项", len(s.toolbarOrder), len(hiddenEntries))).FontSize(12).TextColor(c.Theme().TextMuted)
 		})
-		settingsNote(c, "选择、复制和取消始终保留；贴图编辑时自动由「完成编辑」替代复制。")
+		settingsNote(c, "选择和复制始终保留，复制固定在最右端；贴图编辑时自动由「完成编辑」替代复制。")
 	})
 
 	settingsCard(c, "toolbar-main-order", "主工具栏顺序（从左到右）", func() {
@@ -281,6 +281,7 @@ func (s *settings) toolbarPage(c *ui.Context) {
 			if !ok {
 				continue
 			}
+			terminal := id == tbiCopy
 			row := ui.Row(c.Key("toolbar-order-"+string(id))).
 				AlignItems(ui.Center).
 				Gap(8).
@@ -289,7 +290,9 @@ func (s *settings) toolbarPage(c *ui.Context) {
 				Background(theme.Background).
 				Border(1, theme.Border)
 			if !s.saving {
-				row.Drag(toolbarDragPayload{id: id}).Cursor(ui.CursorGrab)
+				if !terminal {
+					row.Drag(toolbarDragPayload{id: id}).Cursor(ui.CursorGrab)
+				}
 				if dragged, over := ui.DragOver[toolbarDragPayload](row); over && dragged.id != id {
 					row.Border(1.5, theme.Accent)
 				}
@@ -312,12 +315,13 @@ func (s *settings) toolbarPage(c *ui.Context) {
 				if entry.mandatory {
 					ui.Text(c, "必选").FontSize(11).TextColor(theme.TextMuted)
 				}
-				toolbarOrderIconButton(c, "toolbar-up-"+string(id), "上移"+entry.label(), iconArrowUp, theme, s.saving || index == 0, func() {
+				toolbarOrderIconButton(c, "toolbar-up-"+string(id), "上移"+entry.label(), iconArrowUp, theme, s.saving || index == 0 || terminal, func() {
 					if pos := slices.Index(s.toolbarOrder, id); pos > 0 {
 						s.toolbarOrder = moveToolbarItem(s.toolbarOrder, pos, pos-1)
 					}
 				})
-				toolbarOrderIconButton(c, "toolbar-down-"+string(id), "下移"+entry.label(), iconArrowDown, theme, s.saving || index == len(order)-1, func() {
+				last := index == len(order)-1 || index+1 < len(order) && order[index+1] == tbiCopy
+				toolbarOrderIconButton(c, "toolbar-down-"+string(id), "下移"+entry.label(), iconArrowDown, theme, s.saving || last, func() {
 					if pos := slices.Index(s.toolbarOrder, id); pos >= 0 && pos < len(s.toolbarOrder)-1 {
 						s.toolbarOrder = moveToolbarItem(s.toolbarOrder, pos, pos+1)
 					}

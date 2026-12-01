@@ -26,7 +26,6 @@ const (
 	actSave
 	actPin
 	actRecognize
-	actClose
 	actDimensions
 	actQuickSave
 	actDash
@@ -79,7 +78,7 @@ func (it tbItem) tooltip(keys *prefs) string {
 
 var toolbarShortcuts = [actMore + 1]string{
 	actUndo: "undo", actRedo: "redo", actCopy: "confirm", actSave: "save", actPrint: "print",
-	actPrivacy: "privacy", actPin: "pin", actRecognize: "understand", actScroll: "scroll", actClose: "cancel",
+	actPrivacy: "privacy", actPin: "pin", actRecognize: "understand", actScroll: "scroll",
 	actDimensions: "dimensions", actQuickSave: "quick-save", actApplyProject: "apply-project",
 	actRoundedCapture: "rounded",
 }
@@ -108,8 +107,6 @@ func (it tbItem) label() string {
 		return "图片内容理解"
 	case actScroll:
 		return "滚动长截图"
-	case actClose:
-		return "取消"
 	case actDimensions:
 		return "尺寸与比例"
 	case actQuickSave:
@@ -197,8 +194,6 @@ func actionIcon(a tbAction) icon {
 		return iconRecognize
 	case actScroll:
 		return iconScroll
-	case actClose:
-		return iconClose
 	case actSnap:
 		return iconSnap
 	case actMore:
@@ -491,35 +486,30 @@ func (o *overlay) layoutToolbar() toolbarLayout {
 	}
 
 	// Build main row following the user's configured order.
-	// In pinned-edit context, tbiApply takes tbiCopy's slot.
+	// The More drawer sits just left of the terminal copy (or apply)
+	// button, so the primary action lands under the pointer that ended
+	// the drag.
 	applyEntry, _ := toolbarEntryByID(tbiApply)
-	applyInserted := false
-	moreInserted := false
 	for _, id := range ordered {
 		entry, ok := toolbarEntryByID(id)
 		if !ok {
 			continue
 		}
-		if id == tbiCopy && ctx.pinned {
-			if applyEntry.available(ctx) && !applyInserted {
-				mainList = append(mainList, o.toolbarEntryItem(applyEntry, redacted))
-				mainGroups = append(mainGroups, applyEntry.group)
-				applyInserted = true
-			}
-			continue
-		}
-		if id == tbiClose {
+		if id == tbiCopy {
 			for _, extra := range forcedExtra {
 				mainList = append(mainList, o.toolbarEntryItem(extra, redacted))
 				mainGroups = append(mainGroups, extra.group)
 			}
-			forcedExtra = nil
-			if len(drawerList) > 0 && !moreInserted {
+			if len(drawerList) > 0 {
 				moreItem := toolbarAction(actMore, true)
 				moreItem.active = o.moreOpen
 				mainList = append(mainList, moreItem)
-				mainGroups = append(mainGroups, tbGroupDismiss)
-				moreInserted = true
+				mainGroups = append(mainGroups, tbGroupPrimary)
+			}
+			if ctx.pinned {
+				mainList = append(mainList, o.toolbarEntryItem(applyEntry, redacted))
+				mainGroups = append(mainGroups, tbGroupPrimary)
+				continue
 			}
 		}
 		if !entry.available(ctx) {
@@ -527,20 +517,6 @@ func (o *overlay) layoutToolbar() toolbarLayout {
 		}
 		mainList = append(mainList, o.toolbarEntryItem(entry, redacted))
 		mainGroups = append(mainGroups, entry.group)
-	}
-	if ctx.pinned && !applyInserted && applyEntry.available(ctx) {
-		mainList = append(mainList, o.toolbarEntryItem(applyEntry, redacted))
-		mainGroups = append(mainGroups, applyEntry.group)
-	}
-	for _, extra := range forcedExtra {
-		mainList = append(mainList, o.toolbarEntryItem(extra, redacted))
-		mainGroups = append(mainGroups, extra.group)
-	}
-	if len(drawerList) > 0 && !moreInserted {
-		moreItem := toolbarAction(actMore, true)
-		moreItem.active = o.moreOpen
-		mainList = append(mainList, moreItem)
-		mainGroups = append(mainGroups, tbGroupDismiss)
 	}
 
 	wantOptions := style.tool.drawable() && style.tool != toolRepair
@@ -604,7 +580,14 @@ func (o *overlay) layoutToolbar() toolbarLayout {
 		drawerHeight = extraHeight
 	}
 
-	px := max(tbMargin, min(sel.maxX()-width, area.W-width-tbMargin))
+	// Hang the panel so its last main button — copy, or apply while editing
+	// a pin — lands under the corner that ended the drag: the click that
+	// follows the release then hits the primary action without moving.
+	under := sel.maxX() - width
+	if mainItems > 0 {
+		under = sel.maxX() - out.items[mainItems-1].b.center().X
+	}
+	px := max(tbMargin, min(under, area.W-width-tbMargin))
 	mainY := sel.maxY() + tbOffset
 	below := mainY+mainHeight <= area.H-tbMargin
 	if !below {
@@ -833,8 +816,6 @@ func (o *overlay) paintToolbar(p *ui.Painter, r ui.Rect) {
 			if hot {
 				bg = ui.RGB(43, 115, 235)
 			}
-		case hot && it.action == actClose:
-			bg = ui.RGBA(255, 84, 96, 0.18)
 		case it.active && it.action != actColor:
 			bg = ui.RGB(51, 70, 96)
 			if hot {
@@ -865,11 +846,6 @@ func (o *overlay) paintToolbar(p *ui.Painter, r ui.Rect) {
 			} else {
 				paintToolbarIcon(p, rr, iconCopy, ink)
 			}
-		case actClose:
-			if hot {
-				ink = ui.RGB(255, 179, 187)
-			}
-			paintToolbarIcon(p, rr, iconClose, ink)
 		case actUndo, actRedo, actSave, actQuickSave, actDimensions, actPin, actRecognize, actScroll, actSnap, actApplyProject, actRoundedCapture, actPrint, actPrivacy, actMore:
 			paintToolbarIcon(p, rr, actionIcon(it.action), ink)
 		case actSticker:
@@ -1014,7 +990,7 @@ func (o *overlay) act(it tbItem) {
 	o.sess.flushPendingNumericScroll()
 	if o.sess.editingText() != nil {
 		switch it.action {
-		case actColor, actOpacity, actFont, actFontFamily, actMore, actSnap, actClose:
+		case actColor, actOpacity, actFont, actFontFamily, actMore, actSnap:
 		case actUndo, actRedo:
 			return
 		default:
@@ -1072,11 +1048,5 @@ func (o *overlay) act(it tbItem) {
 		o.sess.understand()
 	case actScroll:
 		o.sess.beginScroll()
-	case actClose:
-		if o.sess.project != nil && o.sess.editingText() == nil {
-			o.sess.close()
-		} else {
-			o.sess.cancel(o)
-		}
 	}
 }

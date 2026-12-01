@@ -179,11 +179,6 @@ func TestToolbarActs(t *testing.T) {
 	if len(o.annots.list) != 1 {
 		t.Errorf("redo brought back %d annotations, want 1", len(o.annots.list))
 	}
-
-	o.act(tbItem{action: actClose, enabled: true})
-	if o.tool != toolSelect || o.mode != modeIdle {
-		t.Errorf("close left tool %v and mode %v", o.tool, o.mode)
-	}
 }
 
 // TestOverlayInputWiring drives the overlay through the view's input path,
