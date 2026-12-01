@@ -180,7 +180,7 @@ var annotKinds = [toolCount]annotKind{
 	toolSticker:   {localBounds: boxBounds, hit: hitSticker, paint: paintSticker, start: startSticker, drag: dragExtent, finish: finishSticker},
 	toolWatermark: {localBounds: textBounds, hit: hitText, paint: paintText},
 	toolRepair:    {localBounds: boxBounds, hit: noHit, paint: paintRepair, drag: dragExtent},
-	toolRedact:    {localBounds: boxBounds, hit: noHit, paint: paintRedaction, drag: dragExtent, finish: finishArea},
+	toolRedact:    {localBounds: boxBounds, hit: hitRedact, paint: paintRedaction, drag: dragExtent, finish: finishArea},
 }
 
 // kind returns what the annotation's tool does. A tool without annotations
@@ -348,6 +348,12 @@ func hitEllipse(a annot, p pt, reach float32) bool {
 	// How far the point lies from the curve, in points.
 	d := abs(float32(math.Sqrt(nx*nx+ny*ny))-1) * min(rx, ry)
 	return d <= reach
+}
+
+// hitRedact finds a privacy mask across the whole block it paints: the block
+// is what it hides, so any point on it belongs to the mask.
+func hitRedact(a annot, p pt, _ float32) bool {
+	return boxBetween(a.from, a.to).inset(-2).contains(p)
 }
 
 func hitMosaic(a annot, p pt, _ float32) bool {

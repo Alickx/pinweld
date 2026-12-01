@@ -347,29 +347,43 @@ func TestHiddenToolShortcutSurfaces(t *testing.T) {
 	}
 }
 
-func TestToolbarRedactionForcesRedact(t *testing.T) {
+// TestRedactionKeepsAnnotationsEditable checks that a capture already carrying
+// a privacy mask still takes the other tools: the mask is final for the
+// pixels, not for the annotations drawn over them.
+func TestRedactionKeepsAnnotationsEditable(t *testing.T) {
 	o := testOverlay(1000, 700)
 	o.sel = box{X: 120, Y: 100, W: 420, H: 240}
 	o.hasSel = true
 	o.annots.add(annot{tool: toolRedact, from: pt{X: 140, Y: 120}, to: pt{X: 240, Y: 160}})
-	tb := o.layoutToolbar()
 
-	var hasSelect, hasRedact bool
-	for _, it := range tb.items {
-		if it.action == actTool {
-			if it.tool == toolSelect && it.enabled {
-				hasSelect = true
-			}
-			if it.tool == toolRedact && it.enabled {
-				hasRedact = true
-			}
-			if it.tool == toolRect && it.enabled {
-				t.Error("rect tool should be disabled when redaction is present")
-			}
+	for _, it := range o.layoutToolbar().items {
+		if it.action == actTool && !it.enabled {
+			t.Fatalf("tool %v is disabled after a redaction", it.tool.label())
 		}
 	}
-	if !hasSelect || !hasRedact {
-		t.Fatalf("redaction did not force select/redact visible and enabled: select=%v redact=%v", hasSelect, hasRedact)
+
+	o.sess.key(o, ui.InputEvent{Key: ui.KeyT})
+	if o.tool != toolText {
+		t.Fatalf("T after a redaction picked %v, want the text tool", o.tool)
+	}
+
+	o.tool = toolRect
+	o.ptr = pt{X: 300, Y: 200}
+	o.sess.press(o, ui.InputEvent{})
+	o.ptr = pt{X: 400, Y: 300}
+	o.sess.dragging(o)
+	o.sess.release(o)
+	if len(o.annots.list) != 2 || o.annots.list[1].tool != toolRect {
+		t.Fatalf("drawing over a redaction left %+v", o.annots.list)
+	}
+
+	// Select mode finds what was drawn after the mask as well as the mask.
+	o.tool = toolSelect
+	o.annots.selectAt(-1)
+	o.ptr = pt{X: 395, Y: 295}
+	o.sess.press(o, ui.InputEvent{})
+	if got := o.annots.selected(); got != 1 {
+		t.Fatalf("select picked %d, want the rectangle drawn after the redaction", got)
 	}
 }
 

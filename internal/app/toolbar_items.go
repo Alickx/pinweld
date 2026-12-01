@@ -75,9 +75,8 @@ type toolbarEntry struct {
 }
 
 type toolbarContext struct {
-	pinned   bool
-	project  bool
-	redacted bool
+	pinned  bool
+	project bool
 }
 
 // toolbarCatalog lists every capture toolbar item in its canonical display order.

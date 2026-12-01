@@ -317,22 +317,6 @@ func (s *session) press(o *overlay, ev ui.InputEvent) {
 		s.startStroke(sp)
 		return
 	}
-	if hasRedaction(s.annots.list) {
-		if s.tool == toolSelect {
-			s.annots.selectAt(-1)
-			if inside {
-				for i := len(s.annots.list) - 1; i >= 0; i-- {
-					mark := s.annots.list[i]
-					if mark.tool == toolRedact && boxBetween(mark.from, mark.to).contains(sp) {
-						s.annots.selectAt(i)
-						break
-					}
-				}
-			}
-			s.refresh(o)
-		}
-		return
-	}
 	if s.project != nil && s.tool == toolSelect && s.gripAt(sp) >= 0 {
 		s.startAnnotDrag(s.gripAt(sp), sp, modeRotateAnnot)
 		return
@@ -754,7 +738,7 @@ func (s *session) key(o *overlay, ev ui.InputEvent) bool {
 			if s.project == nil && !redacted {
 				s.nudge(directionKeys[index], ev.Mods&ui.Cmd != 0, ev.Mods&ui.Shift != 0)
 			}
-		} else if kind := tool(slices.Index(toolKeys[:], action)); kind > toolSelect && (!redacted || kind == toolRedact) {
+		} else if kind := tool(slices.Index(toolKeys[:], action)); kind > toolSelect {
 			s.useTool(kind)
 			if msg := s.toolHint(kind, false); msg != "" {
 				s.flash(msg)

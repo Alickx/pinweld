@@ -97,7 +97,7 @@ func (s *session) captureAction(o *overlay, action string) bool {
 	if hasRedaction(s.annots.list) {
 		switch action {
 		case "region", "window", "display", "last-region", "refresh", "hide-icons", "rounded":
-			s.flash("请先输出合成图，或撤销打码再改动选区和底图。")
+			s.flash("打码后底图只作输出；要重新截取，请先撤销打码。")
 			return true
 		}
 	}

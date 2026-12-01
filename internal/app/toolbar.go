@@ -304,7 +304,7 @@ func (o *overlay) toolbarEntryItem(entry toolbarEntry, redacted bool) tbItem {
 			action:  actTool,
 			tool:    entry.tool,
 			active:  o.tool == entry.tool,
-			enabled: !redacted || entry.tool == toolSelect || entry.tool == toolRedact,
+			enabled: true,
 		}
 	}
 	enabled := true
@@ -434,9 +434,8 @@ func (o *overlay) layoutToolbar() toolbarLayout {
 	}
 	redacted := hasRedaction(o.annots.list)
 	ctx := toolbarContext{
-		pinned:   o.sess.pinned != nil,
-		project:  o.sess.project != nil,
-		redacted: redacted,
+		pinned:  o.sess.pinned != nil,
+		project: o.sess.project != nil,
 	}
 	var ordered []toolbarID
 	if o.sess != nil && o.sess.app != nil {
@@ -450,16 +449,12 @@ func (o *overlay) layoutToolbar() toolbarLayout {
 	}
 	style, selected := o.sess.currentStyle()
 	forced := make(map[toolbarID]bool, 4)
-	if redacted {
-		forced[tbiSelect] = true
-		forced[tbiRedact] = true
-	}
-	if o.tool != toolSelect && (!redacted || o.tool == toolRedact) {
+	if o.tool != toolSelect {
 		if id := toolbarToolID(o.tool); id != "" {
 			forced[id] = true
 		}
 	}
-	if selected >= 0 && style.tool != toolSelect && (!redacted || style.tool == toolRedact) {
+	if selected >= 0 && style.tool != toolSelect {
 		if id := toolbarToolID(style.tool); id != "" {
 			forced[id] = true
 		}

@@ -240,14 +240,13 @@ func (o *overlay) paintSelection(p *ui.Painter, area, sel box, origin pt) {
 			p.Stroke(sel.rect(), ui.RGBA(255, 255, 255, 0.9), 16, 1)
 		}
 	})
-	redacted := hasRedaction(o.annots.list)
-	if !redacted && !o.sess.region.fixed() {
+	if !o.sess.region.fixed() {
 		o.paintHandles(p, sel, area)
 	}
 	if (o.hasSel || o.mode == modeDragSel) && o.sess.labelHost() == o {
 		o.paintSizeLabel(p, sel)
 	}
-	if !redacted && o.tool == toolSelect && o.mode == modeIdle && o.hasSel {
+	if o.tool == toolSelect && o.mode == modeIdle && o.hasSel {
 		o.paintRotationGrip(p)
 	}
 	// The lines a drag snapped to show over everything, outside the frame
