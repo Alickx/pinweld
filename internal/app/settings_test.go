@@ -142,9 +142,10 @@ func TestSettingsPagesAndShortcutRecording(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if !tester.HasText("拾取") || tester.HasText("保存目录") {
-		t.Fatalf("unexpected capture page: %q", tester.Texts())
+	if !tester.HasText("开机自启动") || tester.HasText("保存目录") {
+		t.Fatalf("unexpected general page: %q", tester.Texts())
 	}
+	click("截图与拾取")
 	click("截图包含鼠标指针")
 	click("通用")
 	click("开机自启动")

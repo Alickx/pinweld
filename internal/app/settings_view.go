@@ -88,7 +88,7 @@ type shortcutEdit struct {
 
 func newSettings(a *app) *settings {
 	s := &settings{
-		app: a, draft: a.prefs, page: pageCapture, defaultDir: defaultSaveDir(),
+		app: a, draft: a.prefs, page: pageGeneral, defaultDir: defaultSaveDir(),
 		historyChoice:    strconv.Itoa(a.prefs.HistoryLimit),
 		ocrChoice:        ocrEngineChoiceLabel(a.prefs.OCREngine),
 		shortcutDraft:    make(map[string]*shortcutEdit, len(shortcutSpecs)),
