@@ -2,7 +2,6 @@ package app
 
 import (
 	"crypto/rand"
-	"fmt"
 	"image"
 	"math"
 	"runtime"
@@ -402,7 +401,6 @@ func (p *pin) copy() {
 			return
 		}
 		go mygo.Clipboard.Flush()
-		app.notify("已复制到剪贴板", fmt.Sprintf("%d × %d", img.Bounds().Dx(), img.Bounds().Dy()))
 	}()
 }
 

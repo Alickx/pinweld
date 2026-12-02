@@ -2,7 +2,6 @@ package app
 
 import (
 	"bytes"
-	"fmt"
 	"image"
 	"image/png"
 	"time"
@@ -152,9 +151,7 @@ func (s *session) copyAndClose() {
 		// Hand the picture to the system, so that it stays on the clipboard
 		// after the app quits.
 		go mygo.Clipboard.Flush()
-		w, h := img.Bounds().Dx(), img.Bounds().Dy()
 		mygo.RunOnMain(func() { a.finishOutput(job, img, project, "复制", out) })
-		a.notify("已复制到剪贴板", fmt.Sprintf("%d × %d", w, h))
 	}()
 }
 
