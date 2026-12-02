@@ -400,6 +400,7 @@ func TestSettingsToolbarPage(t *testing.T) {
 
 func TestCapturePageAccessibilityGrantVisibility(t *testing.T) {
 	s := newSettings(&app{prefs: defaultPrefs()})
+	s.page = pageCapture
 	tester := ui.NewTester(s.view, 760, 600)
 	_, hasGrantBtn := tester.AccessByRole(ui.RoleButton, "去授权…")
 	wantGrantBtn := ax.Supported() && !ax.Authorized()
