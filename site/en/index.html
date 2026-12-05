@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Pinweld — Native screenshot and desktop pin tool</title>
-  <meta name="description" content="Pinweld is an open-source screenshot and desktop-pin tool for macOS, Windows and Linux, with precise capture and offline table OCR.">
+  <meta name="description" content="Pinweld is an open-source screenshot and desktop-pin tool for macOS, Windows and Linux, with precise capture, screenshot beautification on copy, and offline table OCR.">
   <meta name="robots" content="index, follow, max-image-preview:large">
   <meta name="author" content="Alickx">
   <meta name="theme-color" content="#f7f4ed">
@@ -17,7 +17,7 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Pinweld">
   <meta property="og:title" content="Pinweld — Capture it, weld it on screen.">
-  <meta property="og:description" content="Native screenshot, desktop pins and offline table OCR for macOS, Windows and Linux. MIT licensed, processed on your machine.">
+  <meta property="og:description" content="Native screenshot, screenshot beautification, desktop pins and offline table OCR for macOS, Windows and Linux. MIT licensed, processed on your machine.">
   <meta property="og:url" content="https://pinweld.alickx.dev/en/">
   <meta property="og:locale" content="en_US">
   <meta property="og:locale:alternate" content="zh_CN">
@@ -28,7 +28,7 @@
   <meta property="og:image:alt" content="Pinweld: screenshot, annotate, pin to desktop and offline table OCR for macOS, Windows and Linux.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Pinweld — Capture it, weld it on screen.">
-  <meta name="twitter:description" content="Native screenshot, desktop pins and offline table OCR. MIT licensed.">
+  <meta name="twitter:description" content="Native screenshot, screenshot beautification, desktop pins and offline table OCR. MIT licensed.">
   <meta name="twitter:image" content="https://pinweld.alickx.dev/assets/og.png">
   <meta name="twitter:image:alt" content="Pinweld: screenshot, annotate, pin to desktop and offline table OCR.">
   <script type="application/ld+json">
@@ -40,7 +40,7 @@
         "@id": "https://pinweld.alickx.dev/#app",
         "name": "Pinweld",
         "alternateName": "Pinweld screenshot and desktop pin tool",
-        "description": "Native screenshot, annotation and desktop-pin tool with offline table OCR for macOS, Windows and Linux.",
+        "description": "Native screenshot, screenshot beautification and desktop-pin tool with offline table OCR for macOS, Windows and Linux.",
         "url": "https://pinweld.alickx.dev/en/",
         "applicationCategory": "MultimediaApplication",
         "applicationSubCategory": "Screenshot and annotation tool",
@@ -55,7 +55,7 @@
         "screenshot": "https://pinweld.alickx.dev/assets/hero-showcase.webp",
         "author": { "@type": "Person", "name": "Alickx", "url": "https://alickx.dev/" },
         "sameAs": ["https://github.com/Alickx/pinweld"],
-        "featureList": ["Element-level and cross-display capture", "Scrolling capture", "Vector annotations and privacy redaction", "Always-on-top pins with click-through", "Offline table OCR", "Formula to LaTeX"],
+        "featureList": ["Element-level and cross-display capture", "Scrolling capture", "Vector annotations and privacy redaction", "Screenshot beautification with padding, rounded corners, shadows and gradients", "Always-on-top pins with click-through", "Offline table OCR", "Formula to LaTeX"],
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
       },
       {
@@ -103,7 +103,7 @@
   }
   </script>
   <!-- Bump the version when styles.css changes so returning browsers get the matching layout. -->
-  <link rel="stylesheet" href="../styles.css?v=10">
+  <link rel="stylesheet" href="../styles.css?v=11">
   <script src="../downloads.js?v=4" defer></script>
 </head>
 <body id="top">
@@ -155,6 +155,7 @@
         <li><a href="#annotate"><span class="step">02</span><strong>Annotate &amp; redact</strong><kbd>⌘⇧R</kbd></a></li>
         <li><a href="#weld"><span class="step">03</span><strong>Pin to desktop</strong><kbd>⌘T</kbd></a></li>
         <li><a href="#ocr"><span class="step">04</span><strong>Offline OCR</strong><kbd>⌘R</kbd></a></li>
+        <li><a href="#beautify"><span class="step">05</span><strong>Beautify</strong><kbd>⌘C</kbd></a></li>
       </ol>
     </nav>
 
@@ -222,6 +223,20 @@
             <li>Two offline engines</li><li>.xlsx / .docx</li><li>Formulas to LaTeX</li>
           </ul>
         </article>
+
+        <article class="feature feature-wide" id="beautify">
+          <div class="feature-copy">
+            <p class="eyebrow">05 / BEAUTIFY</p>
+            <h3>Copied screenshots are ready to share</h3>
+            <p>Copying or saving adds padding, rounded corners and a soft shadow, with one of ten gradient backdrops or a colour of your own. Annotations stay editable, so shots can go straight into docs, slides or chat.</p>
+            <ul class="feature-tags" aria-label="Beautify features">
+              <li>Applied on copy and save</li><li>10 gradients + custom colour</li><li>Padding / corners / shadow</li><li>Pins and scrolling shots stay raw</li>
+            </ul>
+          </div>
+          <div class="feature-art">
+            <img src="../assets/card-beautify.svg" width="1200" height="360" alt="" loading="lazy" decoding="async">
+          </div>
+        </article>
       </div>
     </section>
 
@@ -250,6 +265,7 @@
             <tr><th scope="row">Offline table reconstruction</th><td class="pinweld-col">TSV / HTML / MD / .xlsx</td><td>No</td><td>Membership</td><td>No</td></tr>
             <tr><th scope="row">Formula to LaTeX</th><td class="pinweld-col">On device</td><td>No</td><td>Membership</td><td>No</td></tr>
             <tr><th scope="row">Privacy redaction</th><td class="pinweld-col">Detects and covers automatically</td><td>Manual mosaic</td><td>Manual mosaic</td><td>Manual blur</td></tr>
+            <tr><th scope="row">Screenshot beautification</th><td class="pinweld-col">Automatic on copy and save</td><td>Not available</td><td>Manual corners and shadow</td><td>Background tool (manual)</td></tr>
           </tbody>
         </table>
       </div>

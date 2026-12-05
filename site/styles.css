@@ -221,7 +221,7 @@ h1 em { color: var(--accent); font-style: normal; }
 
 .workflow {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 1px;
   margin: 0;
   padding: 1px;
@@ -318,6 +318,30 @@ h3 { font-size: clamp(1.13rem, 2vw, 1.4rem); line-height: 1.38; letter-spacing: 
   color: var(--muted);
   font-size: 0.75rem;
   white-space: nowrap;
+}
+
+/* The beautify card runs the full width, so its poster keeps the whole stage. */
+.feature-wide {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  align-items: center;
+  gap: clamp(0.9rem, 2.6vw, 1.9rem);
+}
+
+.feature-wide .feature-copy > p { color: var(--muted); font-size: 0.94rem; }
+.feature-wide .feature-copy .feature-tags { margin-top: 0.85rem; }
+
+/* Same trick as the other posters: the site shows the illustrated stage on the
+   right of the 1200×360 card, cropped at the panel's edge so no paper shows. */
+.feature-wide .feature-art { aspect-ratio: 644 / 360; margin-top: 0; }
+.feature-wide .feature-art img {
+  position: absolute;
+  top: 0;
+  left: -86.34%;
+  width: 186.34%;
+  max-width: none;
+  height: auto;
 }
 
 /* Comparison and shortcut reference */
@@ -422,6 +446,8 @@ td { color: var(--muted); }
   .section-head, .download-panel { grid-template-columns: minmax(0, 1fr); }
   .hero { padding-top: 2.45rem; }
   .workflow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .workflow > li:last-child { grid-column: 1 / -1; }
+  .feature-wide { grid-template-columns: minmax(0, 1fr); }
   .scroll-hint { display: block; }
 }
 
