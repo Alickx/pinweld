@@ -190,6 +190,7 @@ func TestSettingsPagesAndShortcutRecording(t *testing.T) {
 		t.Fatal("privacy reset did not restore only the privacy draft")
 	}
 	tester.SetSize(640, 430)
+	tester.Scroll(74, 200, 0, 400)
 	click("截图操作")
 	if footer, ok := tester.AccessByRole(ui.RoleButton, "保存全部"); !ok || footer.Offscreen || footer.Bounds.Y+footer.Bounds.H > 430 {
 		t.Fatalf("the long shortcut page pushed the footer out of view: %+v", footer)
