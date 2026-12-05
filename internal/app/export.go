@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"image"
 	"image/png"
+	"math"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -22,6 +23,7 @@ type renderJob struct {
 	annots     []annot
 	replayed   *image.RGBA
 	base       *image.RGBA
+	background *boardBackground
 	skipRegion bool
 	rounded    bool
 }
@@ -38,19 +40,47 @@ func (s *session) renderJob() *renderJob {
 		}
 		return &renderJob{sel: replay.displayBox(), scale: float32(replay.entry.Scale), replayed: replay.img}
 	}
-	if !s.hasSel || s.sel.empty() {
-		return nil
-	}
 	scale := float32(s.outputScale())
 	if scale <= 0 {
 		scale = 1
+	}
+	var background *boardBackground
+	if bg := s.boardBackground(); bg != nil {
+		copied := *bg
+		background = &copied
+	}
+	if s.whiteboard {
+		// An endless board is exported as the box its content covers, with
+		// a margin of paper around it: the whole thing, however far it
+		// spread, drawn on a blank sheet rather than one fixed canvas.
+		bounds := s.boardContentBounds()
+		if bounds.empty() {
+			return nil
+		}
+		bounds = bounds.grow(boardExportMargin)
+		w := int(math.Ceil(float64(bounds.W * scale)))
+		h := int(math.Ceil(float64(bounds.H * scale)))
+		if w <= 0 || h <= 0 || int64(w)*int64(h) > 60_000_000 {
+			return nil
+		}
+		return &renderJob{
+			sel:        bounds,
+			scale:      scale,
+			annots:     append([]annot(nil), s.annots.list...),
+			base:       image.NewRGBA(image.Rect(0, 0, w, h)),
+			background: background,
+			skipRegion: true,
+		}
+	}
+	if !s.hasSel || s.sel.empty() {
+		return nil
 	}
 	return &renderJob{
 		sel:    s.sel,
 		scale:  scale,
 		shots:  s.shots(),
 		annots: append([]annot(nil), s.annots.list...),
-		base:   s.projectBase(), skipRegion: s.windowCapture || s.whiteboard, rounded: s.rounded,
+		base:   s.projectBase(), background: background, skipRegion: s.windowCapture, rounded: s.rounded,
 	}
 }
 
@@ -73,7 +103,8 @@ func (j *renderJob) output() (*image.RGBA, *captureProject) {
 	if base == nil {
 		return nil, nil
 	}
-	project := &captureProject{base: base, size: box{W: j.sel.W, H: j.sel.H}, scale: j.scale}
+	project := &captureProject{base: base, size: box{W: j.sel.W, H: j.sel.H}, scale: j.scale,
+		Background: j.background}
 	for _, mark := range j.annots {
 		project.marks = append(project.marks, mark.moved(-j.sel.X, -j.sel.Y))
 	}
@@ -296,5 +327,91 @@ func (a *app) finishOutput(job *renderJob, img *image.RGBA, project *captureProj
 		} else {
 			a.notify("已自动保存", path)
 		}
+	}()
+}
+
+// saveBoard writes a whiteboard to disk and leaves it open: a board is a
+// place to keep working in, so saving is not closing it.
+func (s *session) saveBoard(quick bool) {
+	if s.app == nil || s.saving || s.mode != modeIdle {
+		return
+	}
+	job := s.renderJob()
+	if job == nil {
+		s.flash("白板还没有可保存的内容")
+		s.refresh(nil)
+		return
+	}
+	a := s.app
+	out, instant := a.localOutput(), time.Now()
+	var parent *mygo.Window
+	if s.active != nil {
+		parent = s.active.win
+	}
+	s.saving = true
+	s.flash("正在保存白板…")
+	s.refresh(nil)
+	go func() {
+		img, project := job.output()
+		var path string
+		var err error
+		if img == nil {
+			err = errBoardImageEmpty
+		} else if path, err = out.write(img, "白板", instant, quick, parent); err == nil && path != "" {
+			a.rememberProject(img, project, "保存")
+		}
+		mygo.RunOnMain(func() {
+			if s.app == nil || s.app.sess != s {
+				return
+			}
+			s.saving = false
+			switch {
+			case err != nil:
+				s.flash("保存白板失败：" + err.Error())
+			case path != "":
+				s.flash("白板已保存")
+				a.notify("已保存", path)
+			}
+			s.refresh(nil)
+		})
+	}()
+}
+
+// pinBoard puts a copy of the board on the screen and leaves the board open.
+func (s *session) pinBoard() {
+	if s.app == nil || s.pinning || s.mode != modeIdle {
+		return
+	}
+	job := s.renderJob()
+	if job == nil {
+		s.flash("白板还没有可贴图的内容")
+		s.refresh(nil)
+		return
+	}
+	a := s.app
+	at := mygo.Screen.CursorScreenPoint()
+	scale := float64(job.scale)
+	s.pinning = true
+	s.flash("正在生成贴图…")
+	s.refresh(nil)
+	go func() {
+		img, project := job.output()
+		var err error
+		if img == nil {
+			err = errBoardImageEmpty
+		}
+		mygo.RunOnMain(func() {
+			if s.app == nil || s.app.sess != s {
+				return
+			}
+			s.pinning = false
+			if err != nil {
+				s.flash("贴图失败：" + err.Error())
+			} else {
+				a.pinImage(img, image.Pt(at.X, at.Y), scale, project, "")
+				s.flash("已贴图 · 白板保持打开")
+			}
+			s.refresh(nil)
+		})
 	}()
 }

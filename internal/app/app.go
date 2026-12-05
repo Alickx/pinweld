@@ -51,7 +51,6 @@ type app struct {
 	copiedAnnot    *annot
 	pastedMarks    int
 	workbench      *imageWorkbench
-	board          *whiteboardForm
 	printing       bool
 	colorDesk      *colorDesk
 	colorsPicked   []ui.Color
@@ -75,27 +74,38 @@ type session struct {
 	wins     []screen.Window
 	frontPID int
 	editor
-	axOK          bool
-	axAt          time.Time
-	axHover       *controlQuery
-	controlPick   *controlQuery
-	axRetry       bool
-	replay        *captureReplay
-	region        regionConstraint
-	dimensions    *dimensionForm
-	blurBusy      bool
-	project       *captureProject
-	whiteboard    bool
-	boardAlpha    bool
-	pinned        *pin
-	windowCapture bool
-	rounded       bool
-	windowOnly    bool
-	fullDisplay   bool
-	ocrSequence   uint64
-	pickColor     bool
-	scrollIntent  bool
-	textResize    *textBoxResize
+	axOK        bool
+	axAt        time.Time
+	axHover     *controlQuery
+	controlPick *controlQuery
+	axRetry     bool
+	replay      *captureReplay
+	region      regionConstraint
+	dimensions  *dimensionForm
+	blurBusy    bool
+	project     *captureProject
+	whiteboard  bool
+	// canvas is how a whiteboard is shown: fitted, or zoomed and panned by
+	// the user to look at a part of it.
+	canvas boardView
+	// boardPastes counts the pictures put on the board, so that a run of
+	// pastes steps rather than stacks.
+	boardPastes int
+	boardPanAt  pt
+	// importing and copying guard the slow clipboard and disk work of a
+	// board; clipboardStop stops watching the clipboard when it closes.
+	importing, copying bool
+	saving, pinning    bool
+	clipboardStop      func()
+	pinned             *pin
+	windowCapture      bool
+	rounded            bool
+	windowOnly         bool
+	fullDisplay        bool
+	ocrSequence        uint64
+	pickColor          bool
+	scrollIntent       bool
+	textResize         *textBoxResize
 }
 
 // activate makes o the overlay that takes the pointer and the keys. A text
@@ -220,6 +230,10 @@ func (s *session) compose(sel box, scale float64) *image.RGBA {
 func (s *session) close() {
 	if s == nil {
 		return
+	}
+	if s.clipboardStop != nil {
+		s.clipboardStop()
+		s.clipboardStop = nil
 	}
 	s.textResize = nil
 	if s.pinned != nil {

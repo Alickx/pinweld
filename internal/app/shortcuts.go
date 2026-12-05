@@ -49,7 +49,7 @@ var toolKeys = [toolCount]string{
 	toolWatermark: "watermark", toolRepair: "repair", toolRedact: "redact",
 }
 
-func isToolKey(id string) bool { return slices.Contains(toolKeys[1:], id) }
+func isToolKey(id string) bool { return id != "" && slices.Contains(toolKeys[1:], id) }
 
 var shortcutSpecs = allShortcutSpecs()
 
@@ -93,7 +93,10 @@ func allShortcutSpecs() []shortcutSpec {
 		{"understand", pageCaptureKeys, "打开图片内容理解", "CmdOrCtrl+Alt+R", scopeCapture, 0},
 		{"undo", pageAnnotKeys, "撤销标注", "CmdOrCtrl+Z", scopeCapture, 0},
 		{"redo", pageAnnotKeys, "重做标注", "CmdOrCtrl+Shift+Z", scopeCapture, 0},
-		{"paste-mark", pageAnnotKeys, "粘贴标注", "CmdOrCtrl+V", scopeCapture, 0},
+		{"paste-mark", pageAnnotKeys, "粘贴标注或白板图片", "CmdOrCtrl+V", scopeCapture, 0},
+		{"board-fit", pageCaptureKeys, "白板适应窗口", "CmdOrCtrl+0", scopeCapture, 0},
+		{"board-zoom-in", pageCaptureKeys, "白板放大", "CmdOrCtrl+=", scopeCapture, 0},
+		{"board-zoom-out", pageCaptureKeys, "白板缩小", "CmdOrCtrl+-", scopeCapture, 0},
 		{"delete-mark", pageAnnotKeys, "删除标注", "Delete", scopeCapture, 0},
 		{"backspace-mark", pageAnnotKeys, "删除标注（备选）", "Backspace", scopeCapture, 0},
 		{"confirm-text", pageAnnotKeys, "确认文字或水印", "CmdOrCtrl+Enter", scopeText, 0},

@@ -29,6 +29,9 @@ const (
 	tbiRepair    toolbarID = "tool.repair"
 	tbiRedact    toolbarID = "tool.redact"
 
+	tbiInsertImage toolbarID = "board.insert-image"
+	tbiFitBoard    toolbarID = "board.fit"
+
 	tbiUndo    toolbarID = "edit.undo"
 	tbiRedo    toolbarID = "edit.redo"
 	tbiSnap    toolbarID = "edit.snap"
@@ -75,8 +78,9 @@ type toolbarEntry struct {
 }
 
 type toolbarContext struct {
-	pinned  bool
-	project bool
+	pinned     bool
+	project    bool
+	whiteboard bool
 }
 
 // toolbarCatalog lists every capture toolbar item in its canonical display order.
@@ -99,6 +103,7 @@ var toolbarCatalog = [...]toolbarEntry{
 	{id: tbiWatermark, tool: toolWatermark, action: actTool, group: tbGroupTools, settings: true},
 	{id: tbiRepair, tool: toolRepair, action: actTool, group: tbGroupTools, settings: true},
 	{id: tbiRedact, tool: toolRedact, action: actTool, group: tbGroupTools, settings: true},
+	{id: tbiInsertImage, action: actInsertImage, group: tbGroupTools, settings: false},
 
 	{id: tbiUndo, action: actUndo, group: tbGroupEdit, defaultOn: true, settings: true},
 	{id: tbiRedo, action: actRedo, group: tbGroupEdit, defaultOn: true, settings: true},
@@ -109,6 +114,7 @@ var toolbarCatalog = [...]toolbarEntry{
 	{id: tbiScroll, action: actScroll, group: tbGroupCapture, settings: true},
 
 	{id: tbiApply, action: actApplyProject, group: tbGroupOutput, defaultOn: true, mandatory: true, settings: false},
+	{id: tbiFitBoard, action: actFitBoard, group: tbGroupOutput, settings: false},
 	{id: tbiRecognize, action: actRecognize, group: tbGroupOutput, defaultOn: true, settings: true},
 	{id: tbiPin, action: actPin, group: tbGroupOutput, defaultOn: true, settings: true},
 	{id: tbiSave, action: actSave, group: tbGroupOutput, defaultOn: true, settings: true},
@@ -157,6 +163,8 @@ func (e toolbarEntry) available(ctx toolbarContext) bool {
 	switch e.id {
 	case tbiApply:
 		return ctx.pinned
+	case tbiInsertImage, tbiFitBoard:
+		return ctx.whiteboard
 	case tbiDimensions, tbiScroll:
 		return !ctx.pinned && !ctx.project
 	case tbiRecognize, tbiPin, tbiSave, tbiQuickSave, tbiRounded, tbiCopy:

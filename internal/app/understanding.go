@@ -58,7 +58,7 @@ func (s *session) understand() {
 	if job == nil {
 		return
 	}
-	if s.pinned == nil {
+	if s.pinned == nil && !s.whiteboard {
 		s.close()
 	}
 	s.app.openUnderstanding(nil, job)

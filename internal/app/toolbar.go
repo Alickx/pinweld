@@ -36,6 +36,8 @@ const (
 	actSticker
 	actPrivacy
 	actScroll
+	actInsertImage
+	actFitBoard
 	actMore
 )
 
@@ -80,7 +82,7 @@ var toolbarShortcuts = [actMore + 1]string{
 	actUndo: "undo", actRedo: "redo", actCopy: "confirm", actSave: "save", actPrint: "print",
 	actPrivacy: "privacy", actPin: "pin", actRecognize: "understand", actScroll: "scroll",
 	actDimensions: "dimensions", actQuickSave: "quick-save", actApplyProject: "apply-project",
-	actRoundedCapture: "rounded",
+	actRoundedCapture: "rounded", actInsertImage: "", actFitBoard: "board-fit",
 }
 
 func (it tbItem) label() string {
@@ -123,6 +125,10 @@ func (it tbItem) label() string {
 		return fmt.Sprintf("不透明度 %d%%", int(it.size))
 	case actApplyProject:
 		return "完成编辑"
+	case actInsertImage:
+		return "插入图片"
+	case actFitBoard:
+		return "适应窗口"
 	case actRoundedCapture:
 		return "圆角截图"
 	case actCorner:
@@ -196,6 +202,10 @@ func actionIcon(a tbAction) icon {
 		return iconScroll
 	case actSnap:
 		return iconSnap
+	case actInsertImage:
+		return iconImage
+	case actFitBoard:
+		return iconMaximize
 	case actMore:
 		return iconEllipsis
 	}
@@ -349,6 +359,11 @@ func (shape mosaicShape) label() string {
 
 func (o *overlay) showToolbar() bool {
 	s := o.sess
+	// A board's toolbar is its fixed bar: it stays while a mark is drawn,
+	// moved or typed in, instead of coming and going with the gesture.
+	if s.whiteboard && s.project != nil {
+		return s.replay == nil && s.dimensions == nil && s.active == o
+	}
 	if s.replay != nil || s.dimensions != nil || s.blurBusy || !s.hasSel {
 		return false
 	}
@@ -434,8 +449,9 @@ func (o *overlay) layoutToolbar() toolbarLayout {
 	}
 	redacted := hasRedaction(o.annots.list)
 	ctx := toolbarContext{
-		pinned:  o.sess.pinned != nil,
-		project: o.sess.project != nil,
+		pinned:     o.sess.pinned != nil,
+		project:    o.sess.project != nil,
+		whiteboard: o.sess.whiteboard,
 	}
 	var ordered []toolbarID
 	if o.sess != nil && o.sess.app != nil {
@@ -459,6 +475,11 @@ func (o *overlay) layoutToolbar() toolbarLayout {
 			forced[id] = true
 		}
 	}
+	if ctx.whiteboard {
+		// A board's own actions are not part of the user's capture toolbar:
+		// they come with the board and leave with it.
+		forced[tbiInsertImage], forced[tbiFitBoard] = true, true
+	}
 
 	mainList := make([]tbItem, 0, len(toolbarCatalog)+1)
 	mainGroups := make([]toolbarGroup, 0, len(toolbarCatalog)+1)
@@ -469,12 +490,12 @@ func (o *overlay) layoutToolbar() toolbarLayout {
 	var forcedExtra []toolbarEntry
 	for index := range toolbarCatalog {
 		entry := toolbarCatalog[index]
-		if !entry.available(ctx) || !entry.settings || chosen[entry.id] {
+		if !entry.available(ctx) || chosen[entry.id] {
 			continue
 		}
 		if forced[entry.id] {
 			forcedExtra = append(forcedExtra, entry)
-		} else {
+		} else if entry.settings {
 			drawerList = append(drawerList, o.toolbarEntryItem(entry, redacted))
 			drawerGroups = append(drawerGroups, entry.group)
 		}
@@ -575,82 +596,97 @@ func (o *overlay) layoutToolbar() toolbarLayout {
 		drawerHeight = extraHeight
 	}
 
-	// Hang the panel so its last main button — copy, or apply while editing
-	// a pin — lands under the corner that ended the drag: the click that
-	// follows the release then hits the primary action without moving.
-	under := sel.maxX() - width
-	if mainItems > 0 {
-		under = sel.maxX() - out.items[mainItems-1].b.center().X
-	}
-	px := max(tbMargin, min(under, area.W-width-tbMargin))
-	mainY := sel.maxY() + tbOffset
-	below := mainY+mainHeight <= area.H-tbMargin
-	if !below {
-		mainY = sel.Y - mainHeight - tbOffset
-		if mainY < tbMargin {
-			mainY = min(sel.maxY()-mainHeight-tbOffset, area.H-mainHeight-tbMargin)
+	var panel box
+	if o.sess.whiteboard {
+		// A board's toolbar is a fixed bar at the top of the window, as a
+		// drawing app's is: always in the same place, clear of the picture
+		// below the space the board keeps for it.
+		panel = box{X: max(tbMargin, (area.W-width)/2), Y: tbMargin, W: width, H: height}
+		if out.row2 {
+			out.options = box{X: 1, Y: mainHeight, W: width - 2, H: optionsHeight - 1}
 		}
-	}
-	mainY = max(mainY, tbMargin)
-	py := mainY
-	if extraHeight > 0 {
-		above := !below && mainY-extraHeight >= tbMargin || mainY+height > area.H-tbMargin
-		if above {
-			py = mainY - extraHeight
-			for index := range out.items {
-				switch {
-				case index < mainItems:
-					out.items[index].b.Y += extraHeight
-				case index < drawerStartItems:
-					out.items[index].b.Y += drawerHeight - mainHeight
-				default:
-					out.items[index].b.Y -= mainHeight + optionsHeight
-				}
-			}
-			for index := range out.seps {
-				switch {
-				case index < mainSeps:
-					out.seps[index].Y += extraHeight
-				case index < drawerStartSeps:
-					out.seps[index].Y += drawerHeight - mainHeight
-				default:
-					out.seps[index].Y -= mainHeight + optionsHeight
-				}
-			}
-			if out.more {
-				out.drawer = box{X: 1, Y: 1, W: width - 2, H: drawerHeight - 1}
-			}
-			if out.row2 {
-				out.options = box{X: 1, Y: drawerHeight + 1, W: width - 2, H: optionsHeight - 1}
-			}
-		} else {
-			if out.row2 {
-				out.options = box{X: 1, Y: mainHeight, W: width - 2, H: optionsHeight - 1}
-			}
-			if out.more {
-				out.drawer = box{X: 1, Y: mainHeight + optionsHeight, W: width - 2, H: drawerHeight - 1}
+		if out.more {
+			out.drawer = box{X: 1, Y: mainHeight + optionsHeight, W: width - 2, H: drawerHeight - 1}
+		}
+	} else {
+		// Hang the panel so its last main button — copy, or apply while
+		// editing a pin — lands under the corner that ended the drag: the
+		// click that follows the release then hits the primary action
+		// without moving.
+		under := sel.maxX() - width
+		if mainItems > 0 {
+			under = sel.maxX() - out.items[mainItems-1].b.center().X
+		}
+		px := max(tbMargin, min(under, area.W-width-tbMargin))
+		mainY := sel.maxY() + tbOffset
+		below := mainY+mainHeight <= area.H-tbMargin
+		if !below {
+			mainY = sel.Y - mainHeight - tbOffset
+			if mainY < tbMargin {
+				mainY = min(sel.maxY()-mainHeight-tbOffset, area.H-mainHeight-tbMargin)
 			}
 		}
-	}
-	py = min(max(py, tbMargin), area.H-height-tbMargin)
-	panel := box{X: px, Y: py, W: width, H: height}
-	allowed := area.inset(tbMargin)
-	textBounds := o.toolbarTextBounds()
-	panel = avoidToolbarOverlap(panel, allowed, textBounds)
-	if drag := o.sess.numDrag; !textBounds.empty() && drag != nil && drag.owner == o {
-		// Live previews can change the text bounds while the pointer is
-		// down. Keep the slider where the drag started until release.
-		for _, item := range out.items {
-			if item.numeric == drag.target.kind {
-				panel.X = drag.rects.trackHit.X - item.b.X
-				panel.Y = drag.rects.trackHit.Y - item.b.Y
-				panel = panel.clamp(allowed)
-				break
+		mainY = max(mainY, tbMargin)
+		py := mainY
+		if extraHeight > 0 {
+			above := !below && mainY-extraHeight >= tbMargin || mainY+height > area.H-tbMargin
+			if above {
+				py = mainY - extraHeight
+				for index := range out.items {
+					switch {
+					case index < mainItems:
+						out.items[index].b.Y += extraHeight
+					case index < drawerStartItems:
+						out.items[index].b.Y += drawerHeight - mainHeight
+					default:
+						out.items[index].b.Y -= mainHeight + optionsHeight
+					}
+				}
+				for index := range out.seps {
+					switch {
+					case index < mainSeps:
+						out.seps[index].Y += extraHeight
+					case index < drawerStartSeps:
+						out.seps[index].Y += drawerHeight - mainHeight
+					default:
+						out.seps[index].Y -= mainHeight + optionsHeight
+					}
+				}
+				if out.more {
+					out.drawer = box{X: 1, Y: 1, W: width - 2, H: drawerHeight - 1}
+				}
+				if out.row2 {
+					out.options = box{X: 1, Y: drawerHeight + 1, W: width - 2, H: optionsHeight - 1}
+				}
+			} else {
+				if out.row2 {
+					out.options = box{X: 1, Y: mainHeight, W: width - 2, H: optionsHeight - 1}
+				}
+				if out.more {
+					out.drawer = box{X: 1, Y: mainHeight + optionsHeight, W: width - 2, H: drawerHeight - 1}
+				}
+			}
+		}
+		py = min(max(py, tbMargin), area.H-height-tbMargin)
+		panel = box{X: px, Y: py, W: width, H: height}
+		allowed := area.inset(tbMargin)
+		textBounds := o.toolbarTextBounds()
+		panel = avoidToolbarOverlap(panel, allowed, textBounds)
+		if drag := o.sess.numDrag; !textBounds.empty() && drag != nil && drag.owner == o {
+			// Live previews can change the text bounds while the pointer is
+			// down. Keep the slider where the drag started until release.
+			for _, item := range out.items {
+				if item.numeric == drag.target.kind {
+					panel.X = drag.rects.trackHit.X - item.b.X
+					panel.Y = drag.rects.trackHit.Y - item.b.Y
+					panel = panel.clamp(allowed)
+					break
+				}
 			}
 		}
 	}
 	out.panel = panel
-	px, py = panel.X, panel.Y
+	px, py := panel.X, panel.Y
 	if out.row2 {
 		out.options = out.options.shifted(px, py)
 	}
@@ -841,7 +877,7 @@ func (o *overlay) paintToolbar(p *ui.Painter, r ui.Rect) {
 			} else {
 				paintToolbarIcon(p, rr, iconCopy, ink)
 			}
-		case actUndo, actRedo, actSave, actQuickSave, actDimensions, actPin, actRecognize, actScroll, actSnap, actApplyProject, actRoundedCapture, actPrint, actPrivacy, actMore:
+		case actUndo, actRedo, actSave, actQuickSave, actDimensions, actPin, actRecognize, actScroll, actSnap, actApplyProject, actRoundedCapture, actPrint, actPrivacy, actInsertImage, actFitBoard, actMore:
 			paintToolbarIcon(p, rr, actionIcon(it.action), ink)
 		case actSticker:
 			paintToolbarIcon(p, rr, stickers[it.sticker].glyph, ink)
@@ -1017,7 +1053,11 @@ func (o *overlay) act(it tbItem) {
 	case actDimensions:
 		o.sess.openDimensions(o)
 	case actQuickSave:
-		o.sess.saveAndClose(true)
+		if o.sess.whiteboard {
+			o.sess.saveBoard(true)
+		} else {
+			o.sess.saveAndClose(true)
+		}
 	case actApplyProject:
 		o.sess.applyProject("")
 	case actRoundedCapture:
@@ -1029,18 +1069,36 @@ func (o *overlay) act(it tbItem) {
 	case actRedo:
 		o.undo(true)
 	case actCopy:
-		o.copyAndClose()
+		if o.sess.whiteboard {
+			// The board's primary button copies the board and keeps it,
+			// where the capture's closes the capture.
+			o.sess.copyBoardImage()
+		} else {
+			o.copyAndClose()
+		}
 	case actSave:
-		o.saveAndClose()
+		if o.sess.whiteboard {
+			o.sess.saveBoard(false)
+		} else {
+			o.saveAndClose()
+		}
 	case actPrint:
 		o.sess.printSelection()
 	case actPrivacy:
 		o.sess.assistImage(nil)
 	case actPin:
-		o.pinAndClose()
+		if o.sess.whiteboard {
+			o.sess.pinBoard()
+		} else {
+			o.pinAndClose()
+		}
 	case actRecognize:
 		o.sess.understand()
 	case actScroll:
 		o.sess.beginScroll()
+	case actInsertImage:
+		o.sess.chooseBoardImage()
+	case actFitBoard:
+		o.sess.fitBoard()
 	}
 }

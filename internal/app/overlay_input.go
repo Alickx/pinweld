@@ -1,6 +1,7 @@
 package app
 
 import (
+	"math"
 	"slices"
 	"time"
 
@@ -162,13 +163,31 @@ func (o *overlay) input(ev ui.InputEvent) bool {
 			o.sess.copyImageOrMark()
 			return true
 		case "paste":
-			o.sess.pasteMark()
+			o.sess.paste()
 			return true
 		case "selectAll":
 			o.sess.selectAll(o)
 			return true
 		}
-	case ui.InputScroll, ui.InputZoom:
+	case ui.InputScroll:
+		if o.sess.project != nil && o.sess.whiteboard {
+			if ev.Mods&(ui.Cmd|ui.Ctrl) != 0 && ev.DY != 0 {
+				o.sess.zoomBoardAt(o, pt{X: ev.X, Y: ev.Y}, float32(math.Exp(-float64(ev.DY)/180)))
+			} else {
+				o.sess.panBoardBy(o, ev.DX, ev.DY)
+			}
+			o.sess.refresh(nil)
+		}
+		return true
+	case ui.InputZoom:
+		if o.sess.project != nil && o.sess.whiteboard && ev.Scale > 0 {
+			at := o.ptr
+			if !o.ptrKnown {
+				at = o.boardViewCenter()
+			}
+			o.sess.zoomBoardAt(o, at, ev.Scale)
+			o.sess.refresh(nil)
+		}
 		return true
 	}
 	return false
@@ -236,6 +255,9 @@ func (s *session) updateDrag(o *overlay) bool {
 			}
 			s.sel = fitRatio(next, s.area(), s.region.ratio)
 		}
+	case modePanBoard:
+		zoom := s.boardZoom()
+		s.canvas.at = pt{X: s.boardPanAt.X - (o.ptr.X-s.drag.start.X)/zoom, Y: s.boardPanAt.Y - (o.ptr.Y-s.drag.start.Y)/zoom}
 	case modeMoveAnnot:
 		if s.moving < 0 || s.moving >= len(s.annots.list) || (!s.drag.changed && sp == s.drag.start) {
 			return false
@@ -263,7 +285,12 @@ func (s *session) updateDrag(o *overlay) bool {
 			return false
 		}
 		s.recordAnnotDrag()
-		s.annots.list[s.moving] = reshape(s.drag.annot, s.drag.grip, sp)
+		if s.drag.annot.tool == toolImage {
+			keep := o.mods&ui.Shift != 0 && s.drag.grip%2 == 0
+			s.annots.list[s.moving] = reshapeImage(s.drag.annot, s.drag.grip, sp, keep)
+		} else {
+			s.annots.list[s.moving] = reshape(s.drag.annot, s.drag.grip, sp)
+		}
 	case modePolyline:
 		if s.cur != nil {
 			s.cur.to = sp
@@ -288,6 +315,11 @@ func (s *session) updateDrag(o *overlay) bool {
 // annotation, or a text.
 func (s *session) press(o *overlay, ev ui.InputEvent) {
 	s.flushPendingNumericScroll()
+	if o.boardStyleOpen {
+		o.boardStyleOpen = false
+		s.refresh(o)
+		return
+	}
 	if s.editingText() != nil {
 		s.active.queueTextFinish(nil)
 		return
@@ -301,6 +333,13 @@ func (s *session) press(o *overlay, ev ui.InputEvent) {
 		return
 	}
 	sp := o.toScreen(o.ptr)
+	if s.project != nil && s.whiteboard && ev.Button == 2 {
+		s.canvas.zoom = s.boardZoom()
+		s.boardPanAt = s.canvas.at
+		s.drag.start = o.ptr
+		s.mode = modePanBoard
+		return
+	}
 	right := ev.Button == 1
 	if right {
 		if s.moreOpen {
@@ -378,8 +417,18 @@ func (s *session) press(o *overlay, ev ui.InputEvent) {
 		// selection copies the region.
 		hitAnnot := s.annots.lastAt(sp)
 		if ev.Clicks >= 2 {
-			if hitAnnot >= 0 && s.annots.list[hitAnnot].tool.textTool() {
-				s.editText(o, hitAnnot)
+			if hitAnnot >= 0 {
+				if s.annots.list[hitAnnot].tool.textTool() {
+					s.editText(o, hitAnnot)
+				}
+				return
+			}
+			if s.project != nil {
+				// A double click on the empty part of a board shows all of
+				// it, rather than copying the board away.
+				s.fitBoard()
+				s.flash("白板已适应窗口")
+				s.refresh(o)
 				return
 			}
 			s.copyAndClose()
@@ -471,6 +520,8 @@ func (s *session) release(o *overlay) {
 		s.mode = modeIdle
 		s.tool = toolSelect
 		s.guides = nil
+	case modePanBoard:
+		s.mode = modeIdle
 	case modeMoveSel, modeResizeSel, modeMoveAnnot, modeRotateAnnot, modeResizeAnnot:
 		editing := s.mode == modeMoveAnnot || s.mode == modeRotateAnnot || s.mode == modeResizeAnnot
 		if editing {
@@ -499,9 +550,13 @@ func (s *session) release(o *overlay) {
 // the capture itself.
 func (s *session) cancel(o *overlay) {
 	switch {
+	case o.boardStyleOpen:
+		o.boardStyleOpen = false
 	case s.cancelTextResize():
 	case s.cancelNumericDrag():
 	case s.cancelNumericEdit(true):
+	case s.mode == modePanBoard:
+		s.mode = modeIdle
 	case s.moreOpen:
 		s.moreOpen = false
 	case o.text != nil:
@@ -576,7 +631,7 @@ func (s *session) commitText(o *overlay) {
 		return
 	}
 	if t.value != "" {
-		s.annots.add(mark)
+		s.addMark(mark)
 		s.annots.selectAt(len(s.annots.list) - 1)
 		if mark.tool == toolText && t.manualSize {
 			s.recordToolNumericMemory(toolText, numFont, mark.text().size)
@@ -663,6 +718,9 @@ func (s *session) key(o *overlay, ev ui.InputEvent) bool {
 		}
 		return true
 	}
+	if s.boardKey(o, ev, action) {
+		return true
+	}
 	if s.cursorAction(o, action) {
 		return true
 	}
@@ -682,9 +740,14 @@ func (s *session) key(o *overlay, ev ui.InputEvent) bool {
 	case "cancel":
 		s.cancel(o)
 	case "confirm":
-		if s.scrollIntent {
+		switch {
+		case s.scrollIntent:
 			s.beginScroll()
-		} else {
+		case s.whiteboard:
+			// Enter is the primary action of the capture; on a board it
+			// copies what the board shows and leaves the board to go on.
+			s.copyBoardImage()
+		default:
 			s.copyAndClose()
 		}
 	case "delete-mark", "backspace-mark":
@@ -704,13 +767,20 @@ func (s *session) key(o *overlay, ev ui.InputEvent) bool {
 	case "copy":
 		s.copyImageOrMark()
 	case "paste-mark":
-		s.pasteMark()
+		s.paste()
 	case "save", "quick-save":
-		s.saveAndClose(action == "quick-save")
+		if s.whiteboard {
+			s.saveBoard(action == "quick-save")
+		} else {
+			s.saveAndClose(action == "quick-save")
+		}
 	case "print":
 		s.printSelection()
 	case "pin":
-		if s.pinned == nil {
+		switch {
+		case s.whiteboard:
+			s.pinBoard()
+		case s.pinned == nil:
 			s.pinAndClose()
 		}
 	case "recognize":

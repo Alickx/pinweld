@@ -21,6 +21,9 @@ type captureProject struct {
 	scale  float32
 	marks  []annot
 	radius float32
+	// Background is a whiteboard's paper. It is nil for a capture, whose
+	// pixels are its own background.
+	Background *boardBackground
 }
 
 func flatProject(img *image.RGBA, scale float64) *captureProject {
@@ -36,7 +39,7 @@ func (p *captureProject) shot() screen.Shot {
 }
 
 func (p *captureProject) render() *image.RGBA {
-	if len(p.marks) == 0 {
+	if len(p.marks) == 0 && p.Background == nil {
 		if p.radius > 0 {
 			return roundImage(p.base, int(round32(p.radius, float64(p.scale))))
 		}
@@ -54,7 +57,12 @@ func (p *captureProject) render() *image.RGBA {
 		theme.Background = ui.Transparent
 		c.SetTheme(&theme)
 		ui.Box(c).Fill().Draw(func(painter *ui.Painter, _ ui.Rect) {
-			painter.Clip(p.size.rect(), 0, func() { paintAnnots(painter, marks, 0, 0) })
+			painter.Clip(p.size.rect(), 0, func() {
+				if p.Background != nil {
+					paintBoardBackground(painter, p.size, p.size, *p.Background, false)
+				}
+				paintAnnots(painter, marks, 0, 0)
+			})
 		})
 	}, int(math.Ceil(float64(p.size.W))), int(math.Ceil(float64(p.size.H))), p.scale)
 	out := image.NewRGBA(p.base.Bounds())
@@ -73,6 +81,7 @@ type projectFile struct {
 	Radius               float32 `json:",omitempty"`
 	Base                 []byte
 	Marks                []projectMark
+	Background           *boardBackground `json:",omitempty"`
 }
 
 type projectMark struct {
@@ -89,20 +98,22 @@ type projectMark struct {
 	Number, Block   int          `json:",omitempty"`
 	Sticker         stickerID    `json:",omitempty"`
 	Effect          []byte       `json:",omitempty"`
+	// Image is a picture on a whiteboard, as PNG.
+	Image []byte `json:",omitempty"`
 }
 
 func (p *captureProject) encode() ([]byte, error) {
 	if hasRedaction(p.marks) {
 		return nil, errors.New("隐私打码后的图片不能保存为含原图的工程")
 	}
-	if len(p.marks) == 0 && p.radius == 0 {
+	if len(p.marks) == 0 && p.radius == 0 && p.Background == nil {
 		return nil, nil
 	}
 	base, err := encodeProjectPixels(p.base)
 	if err != nil {
 		return nil, err
 	}
-	file := projectFile{Version: 1, Width: p.size.W, Height: p.size.H, Scale: p.scale, Radius: p.radius, Base: base}
+	file := projectFile{Version: 1, Width: p.size.W, Height: p.size.H, Scale: p.scale, Radius: p.radius, Base: base, Background: p.Background}
 	for _, mark := range p.marks {
 		text := mark.text()
 		item := projectMark{Tool: mark.tool, Color: mark.color, Width: mark.width, Rotation: mark.rot,
@@ -117,6 +128,12 @@ func (p *captureProject) encode() ([]byte, error) {
 				}
 			}
 		}
+		if picture := mark.image(); picture.pixels != nil {
+			item.Image, err = encodeProjectPixels(picture.pixels)
+			if err != nil {
+				return nil, err
+			}
+		}
 		file.Marks = append(file.Marks, item)
 	}
 	return json.Marshal(file)
@@ -129,7 +146,8 @@ func decodeProject(data []byte) (*captureProject, error) {
 		return nil, err
 	}
 	if file.Version != 1 || file.Width <= 0 || file.Height <= 0 || file.Width > 32768 || file.Height > 32768 ||
-		file.Scale < 0.25 || file.Scale > 8 || file.Radius < 0 || file.Radius > 512 || len(file.Marks) > 10000 {
+		file.Scale < 0.25 || file.Scale > 8 || file.Radius < 0 || file.Radius > 512 || len(file.Marks) > 10000 ||
+		!validBoardBackground(file.Background) {
 		return nil, invalid
 	}
 	base, err := decodeProjectPixels(file.Base, imagePixelLimit)
@@ -139,7 +157,8 @@ func decodeProject(data []byte) (*captureProject, error) {
 	if base.Bounds().Size() != image.Pt(max(1, int(round32(file.Width, float64(file.Scale)))), max(1, int(round32(file.Height, float64(file.Scale))))) {
 		return nil, invalid
 	}
-	result := &captureProject{base: base, size: box{W: file.Width, H: file.Height}, scale: file.Scale, radius: file.Radius}
+	result := &captureProject{base: base, size: box{W: file.Width, H: file.Height}, scale: file.Scale, radius: file.Radius,
+		Background: file.Background}
 	effectPixels := 0
 	for _, item := range file.Marks {
 		if item.Tool <= toolSelect || item.Tool >= toolCount || item.Tool == toolEraser || item.Tool == toolRedact || item.Width < 0 || item.Width > 128 ||
@@ -188,6 +207,19 @@ func decodeProject(data []byte) (*captureProject, error) {
 				return nil, invalid
 			}
 			mark.data = (mosaicMark{block: item.Block, points: item.Points}).withPixels(pixels, mark.tool == toolMosaic || mark.tool == toolLens)
+		case toolImage:
+			if len(item.Image) == 0 {
+				return nil, invalid
+			}
+			pixels, err := decodeProjectPixels(item.Image, imagePixelLimit-effectPixels)
+			if err != nil {
+				return nil, err
+			}
+			effectPixels += pixels.Bounds().Dx() * pixels.Bounds().Dy()
+			if effectPixels > imagePixelLimit {
+				return nil, invalid
+			}
+			mark.data = imageMark{pixels: pixels, bitmap: ui.NewBitmap(pixels)}
 		}
 		result.marks = append(result.marks, mark)
 	}

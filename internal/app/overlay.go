@@ -36,6 +36,8 @@ const (
 	modeRotateAnnot
 	modeResizeAnnot
 	modePolyline
+	// modePanBoard moves a whiteboard under the pointer.
+	modePanBoard
 )
 
 // handle is a grip of the selection's frame.
@@ -161,6 +163,8 @@ type overlay struct {
 	focus ui.Handle
 
 	tb toolbarLayout
+	// boardStyleOpen shows the background panel of a whiteboard.
+	boardStyleOpen bool
 }
 
 // textEdit is a text annotation being typed.

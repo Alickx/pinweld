@@ -33,12 +33,17 @@ const (
 	toolWatermark
 	toolRepair
 	toolRedact
+	// toolImage is a picture on a whiteboard: pasted, dropped or chosen from
+	// disk, then moved, stretched and turned like any other object.
+	toolImage
 	toolCount
 )
 
 // drawable reports whether a tool draws annotations, which need the
 // selection and show its options.
-func (t tool) drawable() bool { return t != toolSelect && t != toolEraser && t != toolRedact }
+func (t tool) drawable() bool {
+	return t != toolSelect && t != toolEraser && t != toolRedact && t != toolImage
+}
 
 func (t tool) textTool() bool { return t == toolText || t == toolWatermark }
 
@@ -84,6 +89,8 @@ func (t tool) label() string {
 		return "智能擦除"
 	case toolRedact:
 		return "隐私遮挡"
+	case toolImage:
+		return "图片"
 	}
 	return "选择"
 }
@@ -135,6 +142,30 @@ func (m mosaicMark) withPixels(pixels *image.RGBA, sharp bool) mosaicMark {
 	return m
 }
 
+// imageMark is a picture shown in the box its annotation covers. pixels are
+// kept for saving and for rendering without a screen, bitmap is what the
+// windows draw.
+type imageMark struct {
+	pixels *image.RGBA
+	bitmap *ui.Bitmap
+}
+
+// withBitmap returns the mark ready to draw, making its bitmap once.
+func (m imageMark) withBitmap() imageMark {
+	if m.bitmap == nil && m.pixels != nil {
+		m.bitmap = ui.NewBitmap(m.pixels)
+	}
+	return m
+}
+
+// size returns the picture's own size in pixels.
+func (m imageMark) size() image.Point {
+	if m.pixels == nil {
+		return image.Point{}
+	}
+	return m.pixels.Bounds().Size()
+}
+
 type strokePoints []pt
 type badgeNumber int
 type cornerRadius float32
@@ -144,6 +175,7 @@ func (a annot) text() textMark       { text, _ := a.data.(textMark); return text
 func (a annot) number() int          { number, _ := a.data.(badgeNumber); return int(number) }
 func (a annot) mosaic() mosaicMark   { mosaic, _ := a.data.(mosaicMark); return mosaic }
 func (a annot) radius() float32      { radius, _ := a.data.(cornerRadius); return float32(radius) }
+func (a annot) image() imageMark     { image, _ := a.data.(imageMark); return image }
 
 func (a annot) mosaicArea() box {
 	if points := a.mosaic().points; len(points) != 0 {
@@ -186,6 +218,7 @@ var annotKinds = [toolCount]annotKind{
 	toolWatermark: {localBounds: textBounds, hit: hitText, paint: paintText},
 	toolRepair:    {localBounds: boxBounds, hit: noHit, paint: paintRepair, drag: dragExtent},
 	toolRedact:    {localBounds: boxBounds, hit: hitRedact, paint: paintRedaction, drag: dragExtent, finish: finishArea},
+	toolImage:     {localBounds: imageBounds, hit: hitImage, paint: paintImage},
 }
 
 // kind returns what the annotation's tool does. A tool without annotations
@@ -282,6 +315,10 @@ func pointsBounds(a annot, pad float32) box { return pointsBox(a.points()).grow(
 
 func mosaicBounds(a annot, pad float32) box { return a.mosaicArea().grow(pad) }
 
+// imageBounds is the exact box a picture fills: its frame is its room, so
+// the selection and the grips sit on the picture's edge.
+func imageBounds(a annot, _ float32) box { return boxBetween(a.from, a.to) }
+
 // badgeBounds is the room a badge takes, its circle and its stroke's pad.
 func badgeBounds(a annot, pad float32) box {
 	c := a.from
@@ -361,6 +398,11 @@ func hitRedact(a annot, p pt, _ float32) bool {
 	return boxBetween(a.from, a.to).inset(-2).contains(p)
 }
 
+// hitImage finds the whole picture, as a picture is taken by any point on it.
+func hitImage(a annot, p pt, _ float32) bool {
+	return boxBetween(a.from, a.to).contains(p)
+}
+
 func hitMosaic(a annot, p pt, _ float32) bool {
 	points := a.mosaic().points
 	if len(points) == 0 {
@@ -434,6 +476,18 @@ func paintArrow(a annot, p *ui.Painter, ox, oy float32) {
 	head := &ui.Path{}
 	head.MoveTo(x2, y2).LineTo(left.X, left.Y).LineTo(right.X, right.Y).Close()
 	p.FillPath(head, a.color)
+}
+
+func paintImage(a annot, p *ui.Painter, ox, oy float32) {
+	mark := a.image().withBitmap()
+	if mark.bitmap == nil {
+		return
+	}
+	b := boxBetween(a.from, a.to).shifted(-ox, -oy)
+	if b.W < 1 || b.H < 1 {
+		return
+	}
+	p.Image(mark.bitmap, b.rect(), ui.FillBox)
 }
 
 func paintPen(a annot, p *ui.Painter, ox, oy float32) {

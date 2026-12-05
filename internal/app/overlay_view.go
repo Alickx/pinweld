@@ -44,6 +44,11 @@ func (o *overlay) view(c *ui.Context) {
 	// The overlay takes the keyboard while it captures; the text being typed
 	// takes it for itself, and commitText gives it back.
 	root.Focusable().AutoFocus()
+	if o.sess.whiteboard && o.sess.project != nil {
+		if drop, ok := ui.DropData(root, imageDrop); ok {
+			o.sess.dropBoardImages(drop.Data)
+		}
+	}
 
 	if o.text != nil {
 		o.buildText(c)
@@ -59,6 +64,9 @@ func (o *overlay) view(c *ui.Context) {
 			Size(o.tb.panel.W, o.tb.panel.H).
 			Cursor(ui.CursorDefault).
 			KeepFocus().
+			// A board's bar stays on show during a drag, but lets the
+			// pointer run the gesture under it.
+			IgnoreInput(o.sess.mode != modeIdle && o.sess.mode != modeText).
 			HandleInput(o.toolbarInput).
 			Draw(o.paintToolbar)
 	}
@@ -72,6 +80,9 @@ func (o *overlay) view(c *ui.Context) {
 		o.sess.cancelNumericEdit(true)
 	}
 	o.buildRedactionRemoval(c)
+	if o.sess.whiteboard && o.sess.project != nil {
+		o.buildBoardStyle(c)
+	}
 }
 
 func (o *overlay) buildRedactionRemoval(c *ui.Context) {
@@ -102,10 +113,39 @@ func (o *overlay) buildRedactionRemoval(c *ui.Context) {
 }
 
 func (o *overlay) cursor() ui.Cursor {
+	if o.sess.project != nil {
+		switch o.mode {
+		case modeMoveSel, modeMoveAnnot, modeRotateAnnot, modeResizeAnnot, modePanBoard:
+			return ui.CursorGrabbing
+		case modeDraw, modePolyline:
+			return ui.CursorCrosshair
+		case modeText:
+			return ui.CursorDefault
+		}
+		if o.tool != toolSelect {
+			return ui.CursorCrosshair
+		}
+		pointer := o.toScreen(o.ptr)
+		if !o.hasSel || !o.sel.contains(pointer) {
+			return ui.CursorDefault
+		}
+		if o.ptrKnown {
+			if index, grip := o.editGripAt(pointer); index >= 0 {
+				return annotGripCursor(grip)
+			}
+			if index := o.annots.selected(); index >= 0 && dist(pointer, rotationGrip(o.annots.list[index])) <= 11 {
+				return ui.CursorGrab
+			}
+			if o.annots.lastAt(pointer) >= 0 {
+				return ui.CursorMove
+			}
+		}
+		return ui.CursorDefault
+	}
 	switch o.mode {
 	case modeDragSel:
 		return ui.CursorCrosshair
-	case modeMoveSel, modeMoveAnnot, modeRotateAnnot, modeResizeAnnot:
+	case modeMoveSel, modeMoveAnnot, modeRotateAnnot, modeResizeAnnot, modePanBoard:
 		return ui.CursorGrabbing
 	case modeResizeSel:
 		return resizeCursor(o.handle)
@@ -138,6 +178,22 @@ func (o *overlay) cursor() ui.Cursor {
 	default:
 		return ui.CursorCrosshair
 	}
+}
+
+// annotGripCursor is the cursor of a corner of an annotation: its corners
+// run clockwise from the top left.
+func annotGripCursor(grip int) ui.Cursor {
+	switch grip {
+	case 0, 4:
+		return ui.CursorResizeNWSE
+	case 2, 6:
+		return ui.CursorResizeNESW
+	case 1, 5:
+		return ui.CursorResizeNS
+	case 3, 7:
+		return ui.CursorResizeEW
+	}
+	return ui.CursorCrosshair
 }
 
 func resizeCursor(grip handle) ui.Cursor {
@@ -423,6 +479,11 @@ func (o *overlay) paintMagnifier(p *ui.Painter, area box) {
 	tw, _ := p.MeasureText(0, ui.Span{Text: pos, Size: 11})
 	p.Text(x+side-tw-6, y+side+6, pos, 11, ui.RGBA(255, 255, 255, 0.65))
 	p.Stroke(ui.Rect{X: x, Y: y, W: side, H: side + header}, ui.RGBA(255, 255, 255, 0.16), 6, 1)
+}
+
+// hintActive reports whether the moment's hint is still on show.
+func (o *overlay) hintActive() bool {
+	return o.hint != "" && (o.sess.blurBusy || time.Since(o.hintAt) <= 2500*time.Millisecond)
 }
 
 // paintHint draws the line of keys at the bottom of the window.

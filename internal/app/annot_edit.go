@@ -6,6 +6,23 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// boxGrips returns the eight grips of a box, clockwise from its top left:
+// four corners with the middle of each side between them, so a frame can be
+// resized from its edges as well as its corners.
+func boxGrips(b box) []pt {
+	c := b.center()
+	return []pt{
+		{X: b.X, Y: b.Y},
+		{X: c.X, Y: b.Y},
+		{X: b.maxX(), Y: b.Y},
+		{X: b.maxX(), Y: c.Y},
+		{X: b.maxX(), Y: b.maxY()},
+		{X: c.X, Y: b.maxY()},
+		{X: b.X, Y: b.maxY()},
+		{X: b.X, Y: c.Y},
+	}
+}
+
 func shapeGrips(mark annot) []pt {
 	switch mark.tool {
 	case toolLine, toolArrow:
@@ -16,13 +33,69 @@ func shapeGrips(mark annot) []pt {
 		if !mark.text().boxed {
 			return nil
 		}
-		fallthrough
-	case toolRect, toolEllipse, toolBlur, toolMosaic, toolPen, toolMarker, toolSticker:
+		// A boxed text keeps its four corners: its own controls resize it.
 		corners := geometryBounds(mark).corners()
 		return corners[:]
+	case toolRect, toolEllipse, toolBlur, toolMosaic, toolPen, toolMarker, toolSticker, toolImage:
+		return boxGrips(geometryBounds(mark))
 	default:
 		return nil
 	}
+}
+
+// gripResizeBox returns the box that dragging grip of old to local makes.
+// Corner grips move two edges, edge grips one.
+func gripResizeBox(old box, grip int, local pt) box {
+	left, top, right, bottom := old.X, old.Y, old.maxX(), old.maxY()
+	switch grip {
+	case 0:
+		left, top = local.X, local.Y
+	case 1:
+		top = local.Y
+	case 2:
+		right, top = local.X, local.Y
+	case 3:
+		right = local.X
+	case 4:
+		right, bottom = local.X, local.Y
+	case 5:
+		bottom = local.Y
+	case 6:
+		left, bottom = local.X, local.Y
+	case 7:
+		left = local.X
+	}
+	return boxBetween(pt{X: left, Y: top}, pt{X: right, Y: bottom})
+}
+
+// reshapeBox returns the box a grip drag makes, and keeps old's proportions
+// around the opposite corner when keepAspect is set on a corner grip.
+func reshapeBox(old box, grip int, local pt, keepAspect bool) box {
+	next := gripResizeBox(old, grip, local)
+	if !keepAspect || grip%2 != 0 || old.W < 1 || old.H < 1 || next.W < 1 || next.H < 1 {
+		return next
+	}
+	ratio := old.W / old.H
+	w, h := next.W, next.H
+	if w/h > ratio {
+		h = w / ratio
+	} else {
+		w = h * ratio
+	}
+	// Anchor at the corner opposite the grip, which does not move.
+	fixed := boxGrips(old)[(grip+4)%8]
+	if fixed.X == old.X {
+		next.X = fixed.X
+	} else {
+		next.X = fixed.X - w
+	}
+	if fixed.Y == old.Y {
+		next.Y = fixed.Y
+	} else {
+		next.Y = fixed.Y - h
+	}
+	next.W, next.H = w, h
+	return next
 }
 
 func geometryBounds(mark annot) box {
@@ -73,11 +146,18 @@ func reshape(mark annot, grip int, at pt) annot {
 		mark.data, mark.from, mark.to = points, points[0], points[len(points)-1]
 	default:
 		old := geometryBounds(mark)
-		fixed := grips[(grip+2)%4]
-		next := boxBetween(fixed, local)
+		var next box
+		if mark.tool == toolText {
+			next = boxBetween(grips[(grip+2)%4], local)
+		} else {
+			next = gripResizeBox(old, grip, local)
+		}
 		minSide := float32(1)
 		if mark.text().boxed {
 			minSide = textBoxMinSide
+		}
+		if mark.tool == toolImage {
+			minSide = boardImageMinSide
 		}
 		if next.W < minSide || next.H < minSide {
 			return mark
@@ -109,6 +189,26 @@ func reshape(mark annot, grip int, at pt) annot {
 	return mark.moved(visible.X-newCenter.X, visible.Y-newCenter.Y)
 }
 
+// reshapeImage drags a grip of a picture to at. With keepAspect a corner
+// keeps the picture's proportions; otherwise an edge or corner stretches it.
+func reshapeImage(mark annot, grip int, at pt, keepAspect bool) annot {
+	center := mark.center()
+	local := rotated(at, center, -mark.rot)
+	if grip < 0 || grip >= len(shapeGrips(mark)) {
+		return mark
+	}
+	old := boxBetween(mark.from, mark.to)
+	next := reshapeBox(old, grip, local, keepAspect)
+	if next.W < boardImageMinSide || next.H < boardImageMinSide {
+		return mark
+	}
+	mark.from = pt{X: next.X, Y: next.Y}
+	mark.to = pt{X: next.maxX(), Y: next.maxY()}
+	newCenter := mark.center()
+	visible := rotated(newCenter, center, mark.rot)
+	return mark.moved(visible.X-newCenter.X, visible.Y-newCenter.Y)
+}
+
 func (o *overlay) paintEditGrips(p *ui.Painter) {
 	index := o.annots.selected()
 	if index < 0 {
@@ -135,10 +235,21 @@ func (s *session) addMark(mark annot) {
 }
 
 // copyImageOrMark copies the selected annotation, leaving the capture open, or
-// the whole picture, which closes it, as it does with nothing selected.
+// the whole picture, which closes it, as it does with nothing selected. A
+// whiteboard is the exception: its selected picture goes to the system
+// clipboard, and with nothing selected the whole board is copied without
+// closing, since a board is a place to keep working in.
 func (s *session) copyImageOrMark() {
-	if s.annots.selected() >= 0 && s.mode == modeIdle {
+	if index := s.annots.selected(); index >= 0 && s.mode == modeIdle {
+		if s.whiteboard && s.annots.list[index].tool == toolImage {
+			s.copyImageMark(index)
+			return
+		}
 		s.copyMark()
+		return
+	}
+	if s.whiteboard {
+		s.copyBoardImage()
 		return
 	}
 	s.copyAndClose()
@@ -165,6 +276,16 @@ func (s *session) copyMark() bool {
 	s.app.copiedAnnot, s.app.pastedMarks = &mark, 0
 	s.flash("已复制标注 · " + s.app.keys().keyHint("paste-mark") + " 粘贴")
 	return true
+}
+
+// paste puts what the clipboard holds on the capture: a copied annotation
+// first, and a picture from another app on a whiteboard, which reads the
+// system clipboard when this app copied no annotation itself.
+func (s *session) paste() bool {
+	if s.whiteboard && s.project != nil && (s.app == nil || s.app.copiedAnnot == nil) {
+		return s.pasteBoardImage()
+	}
+	return s.pasteMark()
 }
 
 // pasteMark adds a copy of the clipboard's annotation to the selection,

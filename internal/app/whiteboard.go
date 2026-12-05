@@ -9,77 +9,25 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-type whiteboardForm struct {
-	win                   *mygo.Window
-	width, height, status string
-	transparent, building bool
-}
+// boardSelSpan is the frame a board reports as selected: an endless canvas
+// is always "inside" it, so the tools that clamp to a selection let content
+// go anywhere. Nothing draws this frame.
+const boardSelSpan = 1_000_000
 
 func (a *app) whiteboardItem() *mygo.MenuItem {
-	return &mygo.MenuItem{Label: "新建白板…", Click: func(*mygo.MenuItem, *mygo.Window) { a.openWhiteboardForm() }}
+	return &mygo.MenuItem{Label: "新建白板", Click: func(*mygo.MenuItem, *mygo.Window) { a.openWhiteboard() }}
 }
 
-func (a *app) openWhiteboardForm() {
-	if a.sess != nil || a.capturing {
-		return
+// newBoardProject makes the blank canvas a whiteboard starts with: an
+// endless board with a faint grid, whose content is drawn on demand rather
+// than kept in one fixed bitmap.
+func newBoardProject() *captureProject {
+	return &captureProject{
+		base:       image.NewRGBA(image.Rect(0, 0, 1, 1)),
+		size:       box{W: 1, H: 1},
+		scale:      1,
+		Background: &boardBackground{Pattern: boardGrid, Theme: boardWhite},
 	}
-	a.cancelDelay()
-	if a.board != nil {
-		a.board.win.Focus()
-		return
-	}
-	form := &whiteboardForm{width: "1280", height: "720"}
-	a.board = form
-	form.win = mygo.NewWindow(mygo.WindowOptions{Title: "新建白板", Width: 410, Height: 236, DisableResize: true,
-		Content: ui.View(func(c *ui.Context) { form.view(c, a) })})
-	form.win.OnClosed(func() { a.board = nil })
-}
-
-func (f *whiteboardForm) view(c *ui.Context, a *app) {
-	ui.Column(c).Fill().Padding(18).Gap(10).Children(func() {
-		ui.Text(c, "画布尺寸（像素）").Bold()
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.TextInput(c.Key("board-width"), &f.width).Label("宽度").Grow(1)
-			ui.Text(c, "×")
-			ui.TextInput(c.Key("board-height"), &f.height).Label("高度").Grow(1)
-		})
-		ui.Checkbox(c.Key("board-transparent"), &f.transparent, "透明背景（PNG / TIFF 保留透明度）")
-		ui.Text(c, f.status).FontSize(12).TextColor(c.Theme().TextMuted)
-		ui.Row(c).Gap(8).Children(func() {
-			ui.PrimaryButton(c.Key("board-create"), "创建白板").Disabled(f.building).OnClick(func() { a.createWhiteboard(f) })
-			ui.Button(c.Key("board-cancel"), "取消").OnClick(f.win.Close)
-		})
-	})
-}
-
-func (a *app) createWhiteboard(f *whiteboardForm) {
-	width, okW := positiveSize(f.width)
-	height, okH := positiveSize(f.height)
-	if !okW || !okH || width*height > 16_000_000 {
-		f.status = "每边须为 1–16384，且总面积不超过 1600 万像素。"
-		return
-	}
-	if a.sess != nil || a.capturing {
-		f.status = "请先结束当前截图。"
-		return
-	}
-	f.building = true
-	win, transparent := f.win, f.transparent
-	go func() {
-		project := blankProject(width, height, transparent)
-		win.Update(func() {
-			if a.board != f {
-				return
-			}
-			f.building = false
-			if a.sess != nil || a.capturing {
-				f.status = "请先结束当前截图。"
-				return
-			}
-			win.Close()
-			a.openWhiteboard(project, transparent)
-		})
-	}()
 }
 
 func blankProject(width, height int, transparent bool) *captureProject {
@@ -90,21 +38,42 @@ func blankProject(width, height int, transparent bool) *captureProject {
 	return flatProject(base, 1)
 }
 
-func (a *app) openWhiteboard(project *captureProject, transparent bool) {
+func (a *app) openWhiteboard() {
+	if a.sess != nil || a.capturing {
+		if a.sess != nil && a.sess.whiteboard && a.sess.active != nil && a.sess.active.win != nil {
+			a.sess.active.win.Focus()
+		}
+		return
+	}
+	a.cancelDelay()
+	project := newBoardProject()
 	area := mygo.Screen.DisplayNearestPoint(mygo.Screen.CursorScreenPoint()).WorkArea
 	width, height := min(960, area.Width-32), min(700, area.Height-48)
 	if width < 320 || height < 280 {
 		a.notify("无法打开白板", "当前屏幕没有足够的编辑空间。")
 		return
 	}
-	s := &session{app: a, project: project, whiteboard: true, boardAlpha: transparent}
+	s := &session{app: a, project: project, whiteboard: true}
 	s.editor = a.newEditor()
-	s.sel, s.hasSel = project.size, true
-	s.useTool(toolPen)
+	s.sel = box{X: -boardSelSpan / 2, Y: -boardSelSpan / 2, W: boardSelSpan, H: boardSelSpan}
+	s.hasSel = true
+	s.canvas = boardView{zoom: 1}
+	s.useTool(toolSelect)
+	// A copy made before the board opened, or in another app while it is
+	// open, is what the next paste should use, not an annotation copied in
+	// some earlier capture.
+	a.copiedAnnot, a.pastedMarks = nil, 0
+	s.clipboardStop = mygo.Clipboard.OnChanged(func() {
+		if a.copiedAnnot != nil {
+			a.copiedAnnot = nil
+		}
+	})
+	keys := a.keys()
+	s.flash(keys.keyHint("paste-mark") + " 粘贴截图 · 拖动图片移动，角点缩放 · 滚轮平移，⌘滚轮缩放 · " + keys.keyHint("board-fit") + " 适应窗口")
 	o := newOverlay(s, project.shot(), image.Rect(0, 0, width, height))
 	o.ready = true
 	s.overlays, s.active, a.sess = []*overlay{o}, o, s
-	win := mygo.NewWindow(mygo.WindowOptions{Title: "白板 · " + itoa(project.base.Rect.Dx()) + " × " + itoa(project.base.Rect.Dy()) + " px",
+	win := mygo.NewWindow(mygo.WindowOptions{Title: "白板",
 		Width: width, Height: height, MinWidth: 320, MinHeight: 280, Content: ui.View(func(c *ui.Context) {
 			o.projectSize()
 			o.view(c)
@@ -116,14 +85,4 @@ func (a *app) openWhiteboard(project *captureProject, transparent bool) {
 			s.close()
 		}
 	})
-}
-
-func paintBoardGrid(painter *ui.Painter, area box) {
-	const cell = 12
-	painter.Fill(area.rect(), ui.RGB(237, 239, 243), 0)
-	for row, top := 0, area.Y; top < area.maxY(); row, top = row+1, top+cell {
-		for left := area.X + float32(row%2)*cell; left < area.maxX(); left += 2 * cell {
-			painter.Fill(box{X: left, Y: top, W: min(cell, area.maxX()-left), H: min(cell, area.maxY()-top)}.rect(), ui.RGB(203, 208, 217), 0)
-		}
-	}
 }
