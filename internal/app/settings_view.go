@@ -33,7 +33,7 @@ const (
 var settingsPages = [...]struct{ id, section, title, description string }{
 	{pageGeneral, sectionFeature, "通用", ""},
 	{pageCapture, sectionFeature, "截图与拾取", "选择截图中包含的内容，以及悬停时的拾取方式。"},
-	{pageBeautify, sectionFeature, "截图美化", "为复制和保存的截图加上留白、圆角、柔和阴影与渐变背景，适合直接分享与演示。"},
+	{pageBeautify, sectionFeature, "截图美化", "为复制和保存的截图加上留白、圆角、柔和阴影与背景，适合直接分享与演示。"},
 	{pageToolbar, sectionFeature, "截图工具栏", "勾选主栏工具并拖拽或点上下键调整顺序；未勾选的项自动收入「更多」。"},
 	{pageOutput, sectionFeature, "保存与导出", "设置保存位置、图像格式和文件名。"},
 	{pageOCR, sectionFeature, "文字与表格识别", "选择本地识别方式，管理高精度离线识别文件。"},
@@ -300,7 +300,23 @@ func (s *settings) beautifyPage(c *ui.Context) {
 				}
 			})
 		}
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Row(c.Key("beautify-extra-backgrounds")).Gap(8).AlignItems(ui.Start).Children(func() {
+			transparentBorder, transparentWidth := c.Theme().Border, float32(1)
+			if b.Background == beautifyBackgroundTransparent {
+				transparentBorder, transparentWidth = c.Theme().Accent, 2
+			}
+			ui.Column(c.Key("beautify-preset-transparent")).Gap(4).Grow(1).MinWidth(0).Children(func() {
+				ui.Box(c.Key("beautify-swatch-transparent")).Height(38).Radius(6).
+					Border(transparentWidth, transparentBorder).Clip().Label("透明").Cursor(ui.CursorPointer).
+					OnClick(func() {
+						b.Background, b.Enabled = beautifyBackgroundTransparent, true
+					}).Children(func() {
+					ui.Box(c.Key("beautify-swatch-transparent-grid")).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
+						paintCheckerboard(p, r, 7)
+					})
+				})
+				ui.Text(c, "透明").FontSize(11).TextColor(c.Theme().TextMuted)
+			})
 			swatch := ui.Color{R: 0xEF, G: 0xF2, B: 0xF7, A: 255}
 			if parsed, ok := parseHexColor(b.Color); ok {
 				swatch = parsed
@@ -310,17 +326,22 @@ func (s *settings) beautifyPage(c *ui.Context) {
 			if selected {
 				border, width = c.Theme().Accent, 2
 			}
-			ui.Box(c.Key("beautify-swatch-custom")).Size(38, 38).Radius(6).Background(swatch).Border(width, border).
-				Label("自定义背景色").Cursor(ui.CursorPointer).OnClick(func() {
-				b.Background, b.Enabled = beautifyBackgroundCustom, true
-				if _, ok := parseHexColor(b.Color); !ok {
-					b.Color = "#EAF2FE"
-				}
+			ui.Column(c.Key("beautify-preset-custom")).Gap(4).Grow(4).Basis(24).MinWidth(0).Children(func() {
+				ui.Row(c.Key("beautify-custom-row")).Height(38).Gap(8).AlignItems(ui.Center).Children(func() {
+					ui.Box(c.Key("beautify-swatch-custom")).Size(38, 38).Radius(6).Background(swatch).Border(width, border).
+						Label("自定义背景色").Cursor(ui.CursorPointer).OnClick(func() {
+						b.Background, b.Enabled = beautifyBackgroundCustom, true
+						if _, ok := parseHexColor(b.Color); !ok {
+							b.Color = "#EAF2FE"
+						}
+					})
+					ui.TextInput(c.Key("beautify-color"), &b.Color).Label("自定义背景色").Placeholder("#EAF2FE").Grow(1).Disabled(s.saving).
+						OnChange(func() { b.Background, b.Enabled = beautifyBackgroundCustom, true })
+				})
+				ui.Text(c, "自定义背景色").FontSize(11).TextColor(c.Theme().TextMuted)
 			})
-			ui.TextInput(c.Key("beautify-color"), &b.Color).Label("自定义背景色").Placeholder("#EAF2FE").Grow(1).Disabled(s.saving).
-				OnChange(func() { b.Background, b.Enabled = beautifyBackgroundCustom, true })
 		})
-		settingsNote(c, "点击色块即可启用对应的渐变；自定义背景支持 #RGB 与 #RRGGBB。")
+		settingsNote(c, "点击色块即可切换渐变或透明背景；自定义背景支持 #RGB 与 #RRGGBB。")
 	})
 }
 
@@ -342,12 +363,25 @@ func beautifyPreviewPadding(padding float64) float32 {
 // beautifyPreview draws a miniature of the output: the same paper, margin,
 // rounded corners and shadow, around a stand-in window.
 func (s *settings) beautifyPreview(c *ui.Context, b beautifyPrefs) {
+	transparent := b.Background == beautifyBackgroundTransparent
 	from, to := b.colors()
 	padding := beautifyPreviewPadding(b.Padding)
 	radius := min(max(float32(b.Radius)*0.7, 0), 22)
 	level := min(max(float64(b.Shadow)/beautifyMaxShadow, 0), 1)
-	ui.Box(c.Key("beautify-preview-canvas")).Height(beautifyPreviewHeight).Radius(8).Clip().Gradient(from, to, 135).Children(func() {
-		ui.Column(c).Fill().Padding(padding).Children(func() {
+	canvas := ui.Box(c.Key("beautify-preview-canvas")).Height(beautifyPreviewHeight).Radius(8).Clip()
+	if transparent {
+		canvas.Border(1, c.Theme().Border)
+	} else {
+		canvas.Gradient(from, to, 135)
+	}
+	canvas.Children(func() {
+		frame := ui.Column(c).Fill().Padding(padding)
+		if transparent {
+			frame.Draw(func(p *ui.Painter, r ui.Rect) {
+				paintCheckerboard(p, r, 10)
+			})
+		}
+		frame.Children(func() {
 			card := ui.Box(c.Key("beautify-preview-card")).Fill().Radius(radius).Background(ui.RGB(255, 255, 255))
 			if level > 0 {
 				card.Shadow(0, max(3, 2+float32(level)*6), max(8, 6+float32(level)*20), 0, ui.RGBA(0, 0, 0, 0.12+0.34*float32(level)))
@@ -376,6 +410,22 @@ func (s *settings) beautifyPreview(c *ui.Context, b beautifyPrefs) {
 			})
 		})
 	})
+}
+
+func paintCheckerboard(p *ui.Painter, r ui.Rect, cell float32) {
+	if r.W <= 0 || r.H <= 0 || cell <= 0 {
+		return
+	}
+	p.Fill(r, boardCheckerA, 0)
+	maxX, maxY := r.X+r.W, r.Y+r.H
+	for row, y := 0, r.Y; y < maxY; row, y = row+1, y+cell {
+		h := min(cell, maxY-y)
+		for col, x := 0, r.X; x < maxX; col, x = col+1, x+cell {
+			if (row+col)%2 == 1 {
+				p.Fill(ui.Rect{X: x, Y: y, W: min(cell, maxX-x), H: h}, boardCheckerB, 0)
+			}
+		}
+	}
 }
 
 type toolbarDragPayload struct {

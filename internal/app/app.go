@@ -55,7 +55,6 @@ type app struct {
 	colorsPicked   []ui.Color
 	pickedWrite    localWrite
 	hideIcons      bool
-	windowStyle    windowStyle
 	ocrLanguage    string
 	scroll         *scrollCapture
 	understanding  *understandingWindow
@@ -353,7 +352,7 @@ func (a *app) setupMenu() {
 				a.shortcutItem("pin-ui", "粘贴为贴图", a.onPastePin),
 				a.pinDeskItem(),
 				a.shortcutItem("show-history", "截图历史…", a.onHistory),
-				a.workbenchItem(), a.beautifyItem(), a.colorDeskItem(), a.windowStyleItem(), a.desktopIconsItem(), a.ocrLanguageItem(),
+				a.workbenchItem(), a.beautifyItem(), a.colorDeskItem(), a.desktopIconsItem(), a.ocrLanguageItem(),
 				{Label: "控件级识别", Type: mygo.MenuItemCheckbox, Checked: a.prefs.ControlPick, Click: a.onControlPick},
 				mygo.Separator(),
 				a.unlockPinsItem(),
@@ -406,7 +405,7 @@ func (a *app) trayMenu() *mygo.Menu {
 		a.shortcutItem("pin-ui", "粘贴为贴图", a.onPastePin),
 		a.pinDeskItem(),
 		{Label: "截图历史…", Click: a.onHistory},
-		a.workbenchItem(), a.colorDeskItem(), a.windowStyleItem(),
+		a.workbenchItem(), a.colorDeskItem(),
 	}
 	if screen.HideDesktopIconsSupported() {
 		items = append(items, a.desktopIconsItem())

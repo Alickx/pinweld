@@ -139,6 +139,65 @@ func TestBeautifySettingsPage(t *testing.T) {
 	if s.draft.Beautify.Background != "sunrise" || !s.draft.Beautify.Enabled {
 		t.Fatalf("picking a preset changed %+v", s.draft.Beautify)
 	}
+	s.draft.Beautify.Color = "invalid"
+	if err := tester.Click("透明"); err != nil {
+		t.Fatal(err)
+	}
+	tester.Frame()
+	if s.draft.Beautify.Background != beautifyBackgroundTransparent || !s.draft.Beautify.Enabled {
+		t.Fatalf("picking transparent background changed %+v", s.draft.Beautify)
+	}
+	if next, _, err := s.pending(); err != nil || next.Beautify.Background != beautifyBackgroundTransparent {
+		t.Fatalf("pending transparent prefs = %+v, err = %v", next.Beautify, err)
+	}
+	if err := tester.Click("晨曦"); err != nil {
+		t.Fatal(err)
+	}
+	tester.Frame()
+}
+
+func TestBeautifyTransparentBackground(t *testing.T) {
+	source := image.NewRGBA(image.Rect(0, 0, 200, 120))
+	draw.Draw(source, source.Bounds(), image.NewUniform(color.RGBA{R: 250, G: 250, B: 250, A: 255}), image.Point{}, draw.Src)
+
+	prefs := beautifyPrefs{Enabled: true, Padding: 32, Radius: 12, Shadow: 45, Background: beautifyBackgroundTransparent}
+	style := prefs.resolve(1)
+	if style == nil || !style.transparent {
+		t.Fatalf("transparent style = %+v", style)
+	}
+	margin := style.margin()
+	mark := annot{tool: toolRect, color: ui.RGB(255, 0, 0), width: 2, from: pt{X: 12, Y: 12}, to: pt{X: 60, Y: 48}}
+	job := &renderJob{sel: box{W: 200, H: 120}, scale: 1, base: source, annots: []annot{mark}, beautify: style}
+	styled, project := job.output(true)
+	if styled == nil || project == nil || !project.beautified {
+		t.Fatalf("transparent output = %v, project = %+v", styled, project)
+	}
+	if got := styled.RGBAAt(0, 0); got != (color.RGBA{}) {
+		t.Fatalf("outer corner should stay transparent, got %+v", got)
+	}
+	if got := styled.RGBAAt(margin+100, margin+60); got.R != 250 || got.G != 250 || got.B != 250 || got.A != 255 {
+		t.Fatalf("center pixels changed: %+v", got)
+	}
+	if got := styled.RGBAAt(styled.Bounds().Dx()/2, margin+120+6); got.A == 0 || got.R != 0 || got.G != 0 || got.B != 0 {
+		t.Fatalf("expected translucent black shadow under image, got %+v", got)
+	}
+	data, err := project.encode()
+	if err != nil || len(data) == 0 {
+		t.Fatalf("encode transparent project: %v", err)
+	}
+	decoded, err := decodeProject(data)
+	if err != nil || !decoded.beautified || decoded.render().RGBAAt(0, 0) != (color.RGBA{}) {
+		t.Fatalf("decode transparent project: %+v, %v", decoded, err)
+	}
+
+	shadowless := beautifyPrefs{Enabled: true, Padding: 0, Radius: 12, Shadow: 0, Background: beautifyBackgroundTransparent}.resolve(1)
+	clipped, err := shadowless.apply(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if clipped.Bounds().Size() != source.Bounds().Size() || clipped.RGBAAt(0, 0).A != 0 || clipped.RGBAAt(100, 60).A != 255 {
+		t.Fatalf("shadowless transparent clip = %v, corner = %+v, center = %+v", clipped.Bounds().Size(), clipped.RGBAAt(0, 0), clipped.RGBAAt(100, 60))
+	}
 }
 
 func TestBeautifyBakesRedaction(t *testing.T) {

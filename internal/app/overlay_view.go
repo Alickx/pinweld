@@ -499,11 +499,7 @@ func (o *overlay) paintHint(p *ui.Painter, area box) {
 			case o.sess.pickColor:
 				text = "单击取色　·　" + keys.keyHint("confirm") + " 确认　·　" + keys.keyHint("cancel") + " 取消"
 			case o.sess.windowOnly:
-				name := o.sess.app.windowStyle.name
-				if name == "" {
-					name = windowStyles[0].name
-				}
-				text = "单击选择窗口　·　" + name + "　·　" + keys.keyHint("region") + " 返回区域"
+				text = "单击选择窗口　·　" + keys.keyHint("region") + " 返回区域"
 			default:
 				text = "拖选区域　·　" + keys.keyHint("dimensions") + " 尺寸　·　" + keys.keyHint("window") + " 窗口 / " + keys.keyHint("display") + " 全屏"
 			}

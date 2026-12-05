@@ -168,11 +168,6 @@ func (s *session) applyPick(p pickChoice) {
 		s.sel, s.hasSel, s.controlPick = box{}, false, nil
 		return
 	}
-	if s.windowOnly && p.window != nil && s.app.windowStyle.isolate {
-		s.controlPick = nil
-		s.captureIsolated(*p.window)
-		return
-	}
 	s.sel, s.hasSel, s.tool, s.controlPick = p.bounds, true, toolSelect, p.control
 }
 

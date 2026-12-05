@@ -14,7 +14,8 @@ import (
 // way macOS shows a window: the picture keeps its own pixels, and a margin
 // of carefully colored paper is added around it.
 const (
-	beautifyBackgroundCustom = "custom"
+	beautifyBackgroundTransparent = "transparent"
+	beautifyBackgroundCustom      = "custom"
 
 	beautifyMinPadding = 0
 	beautifyMaxPadding = 200
@@ -55,7 +56,8 @@ type beautifyPrefs struct {
 	Padding float64     `json:"padding"`
 	Radius  float64     `json:"radius"`
 	Shadow  shadowLevel `json:"shadow"`
-	// Background is a preset id, or beautifyBackgroundCustom with Color.
+	// Background is a preset id, beautifyBackgroundTransparent, or
+	// beautifyBackgroundCustom with Color.
 	Background string `json:"background"`
 	Color      string `json:"color,omitempty"`
 }
@@ -101,12 +103,16 @@ func normalizeBeautifyPrefs(b beautifyPrefs) beautifyPrefs {
 	if b.Background == "" {
 		b.Background = defaultBeautifyPrefs().Background
 	}
-	if b.Background == beautifyBackgroundCustom {
+	switch b.Background {
+	case beautifyBackgroundTransparent:
+	case beautifyBackgroundCustom:
 		if _, ok := parseHexColor(b.Color); !ok {
 			b.Background, b.Color = defaultBeautifyPrefs().Background, ""
 		}
-	} else if _, ok := beautifyPresetByID(b.Background); !ok {
-		b.Background = defaultBeautifyPrefs().Background
+	default:
+		if _, ok := beautifyPresetByID(b.Background); !ok {
+			b.Background = defaultBeautifyPrefs().Background
+		}
 	}
 	return b
 }
@@ -122,6 +128,9 @@ func beautifyPresetByID(id string) (beautifyPreset, bool) {
 
 // colors returns the two ends of the background gradient.
 func (b beautifyPrefs) colors() (from, to ui.Color) {
+	if b.Background == beautifyBackgroundTransparent {
+		return ui.Transparent, ui.Transparent
+	}
 	if b.Background == beautifyBackgroundCustom {
 		if c, ok := parseHexColor(b.Color); ok {
 			return c, c
@@ -138,6 +147,7 @@ func (b beautifyPrefs) colors() (from, to ui.Color) {
 // are in points, and a Retina capture is twice as many pixels across.
 type beautifyStyle struct {
 	padding, radius int
+	transparent     bool
 	shadow          bool
 	blur, shift     int
 	opacity         float64
@@ -154,10 +164,11 @@ func (b beautifyPrefs) resolve(scale float64) *beautifyStyle {
 	from, to := b.colors()
 	level := float64(b.Shadow) / beautifyMaxShadow
 	style := &beautifyStyle{
-		padding: int(round32(float32(b.Padding), scale)),
-		radius:  int(round32(float32(b.Radius), scale)),
-		from:    color.NRGBA{R: from.R, G: from.G, B: from.B, A: from.A},
-		to:      color.NRGBA{R: to.R, G: to.G, B: to.B, A: to.A},
+		padding:     int(round32(float32(b.Padding), scale)),
+		radius:      int(round32(float32(b.Radius), scale)),
+		transparent: b.Background == beautifyBackgroundTransparent,
+		from:        color.NRGBA{R: from.R, G: from.G, B: from.B, A: from.A},
+		to:          color.NRGBA{R: to.R, G: to.G, B: to.B, A: to.A},
 	}
 	if level > 0 {
 		// The level widens the shadow as it deepens it, so that a soft look
@@ -173,16 +184,19 @@ func (b beautifyPrefs) resolve(scale float64) *beautifyStyle {
 
 // options is the canvas the style draws, in pixels.
 func (b *beautifyStyle) options() canvasOptions {
-	gradient := [2]color.NRGBA{b.from, b.to}
-	return canvasOptions{
+	opts := canvasOptions{
 		padding:     b.padding,
 		radius:      b.radius,
 		shadow:      b.shadow,
 		shadowBlur:  b.blur,
 		shadowShift: b.shift,
 		shadowAlpha: b.opacity,
-		gradient:    &gradient,
 	}
+	if !b.transparent {
+		gradient := [2]color.NRGBA{b.from, b.to}
+		opts.gradient = &gradient
+	}
+	return opts
 }
 
 // margin returns the pixels the frame adds around the picture.

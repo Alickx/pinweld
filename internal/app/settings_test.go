@@ -456,8 +456,8 @@ func TestTrayMenuOmitsBeautify(t *testing.T) {
 		if item.Label != "" {
 			labels = append(labels, item.Label)
 		}
-		if strings.Contains(item.Label, "截图美化") {
-			t.Fatalf("tray menu should not contain beautify item, got labels: %v", labels)
+		if strings.Contains(item.Label, "截图美化") || strings.Contains(item.Label, "窗口截图外观") {
+			t.Fatalf("tray menu should not contain beautify or legacy window style item, got labels: %v", labels)
 		}
 	}
 	for _, want := range []string{"截图", "图片工作台…", "设置…"} {

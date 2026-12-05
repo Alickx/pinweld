@@ -3,27 +3,12 @@ package app
 import (
 	"errors"
 	"image"
-	"image/color"
 	"slices"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"pinweld/internal/screen"
 )
-
-type windowStyle struct {
-	name            string
-	isolate, shadow bool
-	background      color.NRGBA
-}
-
-var windowStyles = []windowStyle{
-	{name: "桌面背景"},
-	{name: "透明背景，无阴影", isolate: true},
-	{name: "透明背景，带阴影", isolate: true, shadow: true},
-	{name: "白色背景，带阴影", isolate: true, shadow: true, background: color.NRGBA{R: 255, G: 255, B: 255, A: 255}},
-	{name: "深色背景，带阴影", isolate: true, shadow: true, background: color.NRGBA{R: 31, G: 34, B: 42, A: 255}},
-}
 
 type captureIntent struct {
 	region                                    box
@@ -39,17 +24,6 @@ func (a *app) workbenchItem() *mygo.MenuItem {
 
 func (a *app) beautifyItem() *mygo.MenuItem {
 	return &mygo.MenuItem{Label: "截图美化…", Click: func(*mygo.MenuItem, *mygo.Window) { a.openSettingsOnPage(pageBeautify) }}
-}
-
-func (a *app) windowStyleItem() *mygo.MenuItem {
-	items := make([]*mygo.MenuItem, 0, len(windowStyles))
-	for _, style := range windowStyles {
-		items = append(items, &mygo.MenuItem{Label: style.name, Click: func(*mygo.MenuItem, *mygo.Window) {
-			a.windowStyle = style
-			a.notify("窗口截图："+style.name, "窗口拾取快捷键："+a.prefs.keyHint("window"))
-		}})
-	}
-	return &mygo.MenuItem{Label: "窗口截图外观", Submenu: items}
 }
 
 func (a *app) desktopIconsItem() *mygo.MenuItem {
@@ -179,12 +153,6 @@ func rebakeRefreshed(shots []screen.Shot, intent captureIntent) {
 	}
 }
 
-func (s *session) captureIsolated(window screen.Window) {
-	a, rounded := s.app, s.rounded
-	s.close()
-	a.captureWindow(rounded, false, func() (screen.Window, error) { return window, nil })
-}
-
 func (a *app) activeWindowItem() *mygo.MenuItem {
 	return a.shortcutItem("window-ui", "一键截图活动窗口", func(*mygo.MenuItem, *mygo.Window) { a.captureActiveWindow() })
 }
@@ -199,7 +167,7 @@ func (a *app) captureActiveWindow() {
 		return
 	}
 	pid := screen.FrontmostPID()
-	a.captureWindow(false, true, func() (screen.Window, error) {
+	a.captureWindow(func() (screen.Window, error) {
 		windows, err := screen.Windows()
 		if err != nil {
 			return screen.Window{}, err
@@ -220,8 +188,8 @@ func activeWindow(windows []screen.Window, pid int) (screen.Window, bool) {
 	return screen.Window{}, false
 }
 
-func (a *app) captureWindow(rounded, copyResult bool, target func() (screen.Window, error)) {
-	style, beautifyPrefs, out, cursor := a.windowStyle, a.prefs.Beautify, a.localOutput(), a.prefs.IncludeCursor
+func (a *app) captureWindow(target func() (screen.Window, error)) {
+	beautifyPrefs, out, cursor := a.prefs.Beautify, a.localOutput(), a.prefs.IncludeCursor
 	a.capturing = true
 	go func() {
 		var img *image.RGBA
@@ -232,37 +200,19 @@ func (a *app) captureWindow(rounded, copyResult bool, target func() (screen.Wind
 			img, scale, err = screen.CaptureWindow(window, cursor)
 		}
 		if err == nil {
-			// The window styles chosen from the menu are explicit, and win over
-			// the global screenshot look; the plain desktop background gets it.
-			explicit := style.isolate || style.shadow || style.background.A > 0
-			if !explicit {
-				if b := beautifyPrefs.resolve(scale); b != nil {
-					if styled, applyErr := b.apply(img); applyErr == nil {
-						img = styled
-						project = flatProject(img, scale)
-						project.beautified = true
-					}
+			if b := beautifyPrefs.resolve(scale); b != nil {
+				if styled, applyErr := b.apply(img); applyErr == nil {
+					img = styled
+					project = flatProject(img, scale)
+					project.beautified = true
 				}
 			}
 			if project == nil {
-				if style.shadow || style.background.A > 0 {
-					radius := 0
-					if rounded {
-						radius = int(16 * scale)
-					}
-					img, err = buildCanvas([]*image.RGBA{img}, canvasOptions{radius: radius, shadow: style.shadow, background: style.background})
-				}
-				if err == nil {
-					project = flatProject(img, scale)
-					if rounded && !style.shadow && style.background.A == 0 {
-						project.radius = 16
-						img = project.render()
-					}
-				}
+				project = flatProject(img, scale)
 			}
 		}
 		var copyErr error
-		if copyResult && err == nil {
+		if err == nil {
 			data, encodeErr := encodePNG(img)
 			copyErr = encodeErr
 			if copyErr == nil {
