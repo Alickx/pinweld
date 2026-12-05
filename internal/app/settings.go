@@ -9,6 +9,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
+	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo"
@@ -232,6 +234,8 @@ type settings struct {
 	ocrCancel        context.CancelFunc
 	autoCheckUpdates bool
 	updateNotice     string
+	// saved says the drafts were written, until one of them changes again.
+	saved bool
 
 	// The system stores the login item; only its pending edit lives here.
 	initialOpenAtLogin bool
@@ -430,41 +434,33 @@ func (s *settings) choose() {
 	}()
 }
 
-// save applies the settings, and says why when a shortcut cannot be had.
-func (s *settings) save() {
-	if s.saving || s.win == nil {
-		return
-	}
-	next := s.draft
+// pending is the settings as the drafts would save them, checked and put in
+// order as save does. page and err name the page that stops it, if any;
+// the login item is not among them, as the system stores it.
+func (s *settings) pending() (next prefs, page string, err error) {
+	next = s.draft
 	values := make(map[string]string, len(s.shortcutDraft))
 	for id, value := range s.shortcutDraft {
 		values[id] = value.value
 	}
-	if page, err := next.setShortcuts(values); err != nil {
-		s.page, s.err = page, err.Error()
-		return
+	if page, err = next.setShortcuts(values); err != nil {
+		return next, page, err
 	}
 	if next.Beautify.Background == beautifyBackgroundCustom {
 		if _, ok := parseHexColor(strings.TrimSpace(next.Beautify.Color)); !ok {
-			s.page = pageBeautify
-			s.err = "自定义背景色无效，请填写 #RGB 或 #RRGGBB。"
-			return
+			return next, pageBeautify, errors.New("自定义背景色无效，请填写 #RGB 或 #RRGGBB。")
 		}
 	}
 	next.Beautify = normalizeBeautifyPrefs(next.Beautify)
 	next.Filename = strings.TrimSpace(next.Filename)
 	if !validFilename(next.Filename) {
-		s.page = pageOutput
-		s.err = "文件名模板不能为空、包含目录分隔符或未知占位符，也不能超过 160 字节。"
-		return
+		return next, pageOutput, errors.New("文件名模板不能为空、包含目录分隔符或未知占位符，也不能超过 160 字节。")
 	}
 	for index, value := range next.CustomColors {
 		value = strings.TrimSpace(value)
 		if value != "" {
 			if _, ok := parseHexColor(value); !ok || len(value) != 4 && len(value) != 7 {
-				s.page = pagePalette
-				s.err = fmt.Sprintf("调色板第 %d 色无效，请填写 #RGB 或 #RRGGBB。", index+1)
-				return
+				return next, pagePalette, fmt.Errorf("调色板第 %d 色无效，请填写 #RGB 或 #RRGGBB。", index+1)
 			}
 		}
 		next.CustomColors[index] = value
@@ -474,8 +470,68 @@ func (s *settings) save() {
 	next.ToolbarItems = encodeToolbarOrder(s.toolbarOrder, s.app.prefs.ToolbarItems)
 	next.AutoCheckUpdate = boolPtr(s.autoCheckUpdates)
 	if next.HistoryLimit < 0 || next.HistoryLimit > history.MaxLimit {
-		s.page = pageHistory
-		s.err = "历史保留张数必须在 0 到 500 之间。"
+		return next, pageHistory, errors.New("历史保留张数必须在 0 到 500 之间。")
+	}
+	return next, "", nil
+}
+
+func canonicalPrefs(p prefs) prefs {
+	values := make(map[string]string, len(shortcutSpecs))
+	for _, spec := range shortcutSpecs {
+		values[spec.id] = formatShortcutDisplay(p.shortcut(spec.id))
+	}
+	_, _ = p.setShortcuts(values)
+	p.Beautify = normalizeBeautifyPrefs(p.Beautify)
+	p.Filename = strings.TrimSpace(p.Filename)
+	for index, value := range p.CustomColors {
+		p.CustomColors[index] = strings.TrimSpace(value)
+	}
+	p.OCREngine = normalizeOCREngine(p.OCREngine)
+	p.ModelMirror = strings.TrimSpace(p.ModelMirror)
+	p.ToolbarItems = normalizeToolbarItems(p.ToolbarItems)
+	p.AutoCheckUpdate = boolPtr(p.autoCheckUpdate())
+	return p
+}
+
+// dirty reports whether the drafts differ from the settings in use, which
+// includes a draft that cannot be saved, as the user must see why.
+func (s *settings) dirty() bool {
+	if s.openAtLogin != s.initialOpenAtLogin {
+		return true
+	}
+	next, _, err := s.pending()
+	if err != nil {
+		return true
+	}
+	return !reflect.DeepEqual(next, canonicalPrefs(s.app.prefs))
+}
+
+func (s *settings) syncSavedDraft(saved prefs, openAtLogin bool) {
+	s.draft = saved
+	s.toolbarOrder = saved.toolbarOrder()
+	s.historyChoice = strconv.Itoa(saved.HistoryLimit)
+	s.ocrChoice = ocrEngineChoiceLabel(saved.OCREngine)
+	s.autoCheckUpdates = saved.autoCheckUpdate()
+	for _, spec := range shortcutSpecs {
+		if edit := s.shortcutDraft[spec.id]; edit != nil {
+			edit.value = formatShortcutDisplay(saved.shortcut(spec.id))
+		}
+	}
+	s.initialOpenAtLogin = openAtLogin
+	s.openAtLogin = openAtLogin
+	// The window stays open: the saved drafts now match the settings in
+	// use, and the save button waits for the next change.
+	s.saved = true
+}
+
+// save applies the settings, and says why when a shortcut cannot be had.
+func (s *settings) save() {
+	if s.saving || s.win == nil || !s.dirty() {
+		return
+	}
+	next, page, err := s.pending()
+	if err != nil {
+		s.page, s.err = page, err.Error()
 		return
 	}
 	oldPrefs := s.app.prefs
@@ -497,11 +553,11 @@ func (s *settings) save() {
 	s.saving = true
 	win := s.win
 	go func() {
-		err := next.save()
+		writeErr := next.save()
 		win.Update(func() {
 			s.saving = false
-			if err != nil {
-				s.err = "设置没有保存：" + err.Error()
+			if writeErr != nil {
+				s.err = "设置没有保存：" + writeErr.Error()
 				if changeLogin {
 					if restoreErr := s.app.setLoginItem(s.initialOpenAtLogin, oldPrefs.RunAsAdmin); restoreErr != nil {
 						s.err += "；开机自启动恢复失败：" + restoreErr.Error()
@@ -524,9 +580,7 @@ func (s *settings) save() {
 			}
 			s.app.refreshShortcutViews()
 			s.app.trimHistory()
-			if s.win == win {
-				win.Close()
-			}
+			s.syncSavedDraft(next, openAtLogin)
 		})
 	}()
 }

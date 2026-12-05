@@ -178,15 +178,30 @@ func (s *settings) view(c *ui.Context) {
 				ui.Text(c, s.err).FontSize(12).TextColor(theme.Danger)
 			}
 			ui.Box(c.Key("settings-footer-divider")).Height(1).Background(theme.Border)
+			dirty := s.dirty()
+			if dirty {
+				s.saved = false
+			}
 			ui.Row(c.Key("settings-footer")).AlignItems(ui.Center).Gap(8).Children(func() {
 				ui.Button(c.Key("settings-reset"), "恢复本页默认").Disabled(s.saving || s.picking).OnClick(s.resetPage)
 				ui.Box(c.Key("footer-spacer")).Grow(1)
+				// The save button lights up only while a draft differs from the
+				// settings in use; otherwise it stays gray.
+				if s.saved && !dirty {
+					settingsNote(c, "已保存")
+				}
 				ui.Button(c.Key("settings-close"), "关闭").Disabled(s.saving).OnClick(func() {
 					if s.win != nil {
 						s.win.Close()
 					}
 				})
-				ui.PrimaryButton(c.Key("settings-save"), "保存全部").Disabled(s.saving || s.picking).OnClick(s.save)
+				if dirty && !s.saving && !s.picking {
+					ui.PrimaryButton(c.Key("settings-save"), "保存全部").OnClick(s.save)
+				} else {
+					ui.Button(c.Key("settings-save"), "保存全部").
+						Padding(theme.Space(1.5)-1, theme.Space(3.5)-1).
+						Disabled(true)
+				}
 			})
 			s.app.bindWindowMenuShortcuts(c)
 		})

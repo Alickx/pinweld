@@ -406,7 +406,7 @@ func (a *app) trayMenu() *mygo.Menu {
 		a.shortcutItem("pin-ui", "粘贴为贴图", a.onPastePin),
 		a.pinDeskItem(),
 		{Label: "截图历史…", Click: a.onHistory},
-		a.workbenchItem(), a.beautifyItem(), a.colorDeskItem(), a.windowStyleItem(),
+		a.workbenchItem(), a.colorDeskItem(), a.windowStyleItem(),
 	}
 	if screen.HideDesktopIconsSupported() {
 		items = append(items, a.desktopIconsItem())

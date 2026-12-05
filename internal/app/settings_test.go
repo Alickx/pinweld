@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -445,5 +446,116 @@ func TestUnderstandingTabsFollowCapabilities(t *testing.T) {
 	}
 	if hasCode != ocr.BarcodeSupported() {
 		t.Fatalf("code tab = %v, want %v", hasCode, ocr.BarcodeSupported())
+	}
+}
+
+func TestTrayMenuOmitsBeautify(t *testing.T) {
+	menu := (&app{prefs: defaultPrefs()}).trayMenu()
+	var labels []string
+	for _, item := range menu.Items() {
+		if item.Label != "" {
+			labels = append(labels, item.Label)
+		}
+		if strings.Contains(item.Label, "截图美化") {
+			t.Fatalf("tray menu should not contain beautify item, got labels: %v", labels)
+		}
+	}
+	for _, want := range []string{"截图", "图片工作台…", "设置…"} {
+		if !slices.Contains(labels, want) {
+			t.Fatalf("tray menu missing %q: %v", want, labels)
+		}
+	}
+}
+
+func TestSettingsSaveButtonDirtyState(t *testing.T) {
+	// Even with non-canonical initial prefs (empty map, nil pointer), opening
+	// settings must start clean with "保存全部" disabled and gray.
+	initial := defaultPrefs()
+	initial.Shortcuts = map[string]string{}
+	initial.AutoCheckUpdate = nil
+	a := &app{prefs: initial}
+	s := newSettings(a)
+	tester := ui.NewTester(s.view, 760, 600)
+
+	saveInfo := func() ui.AccessInfo {
+		t.Helper()
+		info, ok := tester.AccessByRole(ui.RoleButton, "保存全部")
+		if !ok {
+			t.Fatal("save button not found")
+		}
+		return info
+	}
+
+	cleanInfo := saveInfo()
+	if !cleanInfo.Disabled {
+		t.Fatal("save button should be disabled before any changes")
+	}
+	if tester.HasText("已保存") {
+		t.Fatal("saved indicator should not appear before saving")
+	}
+	cleanPixel := tester.Image().RGBAAt(int(cleanInfo.Bounds.X+4), int(cleanInfo.Bounds.Y+4))
+	if int(cleanPixel.B) > int(cleanPixel.R)+30 {
+		t.Fatalf("disabled save button should be gray, got pixel %+v", cleanPixel)
+	}
+
+	// Making a change enables and lights up the save button without shifting it.
+	if err := tester.Click("开机自启动"); err != nil {
+		t.Fatal(err)
+	}
+	dirtyInfo := saveInfo()
+	if dirtyInfo.Disabled {
+		t.Fatal("save button should be enabled after changing a setting")
+	}
+	dirtyPixel := tester.Image().RGBAAt(int(dirtyInfo.Bounds.X+4), int(dirtyInfo.Bounds.Y+4))
+	if int(dirtyPixel.B) <= int(dirtyPixel.R)+30 {
+		t.Fatalf("enabled save button should light up in accent color, got pixel %+v", dirtyPixel)
+	}
+	if dirtyInfo.Bounds != cleanInfo.Bounds {
+		t.Fatalf("save button bounds shifted between disabled %+v and enabled %+v", cleanInfo.Bounds, dirtyInfo.Bounds)
+	}
+
+	// Reverting the change returns the save button to disabled.
+	if err := tester.Click("开机自启动"); err != nil {
+		t.Fatal(err)
+	}
+	if !saveInfo().Disabled {
+		t.Fatal("save button should return to disabled when changes are reverted")
+	}
+
+	// Modifying another page's draft enables save; committing the save keeps
+	// the view usable, shows "已保存", and disables save until the next edit.
+	if err := tester.Click("截图与拾取"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tester.Click("截图包含鼠标指针"); err != nil {
+		t.Fatal(err)
+	}
+	if saveInfo().Disabled {
+		t.Fatal("save button should be enabled after toggling include-cursor")
+	}
+	next, page, err := s.pending()
+	if err != nil {
+		t.Fatalf("pending failed on page %q: %v", page, err)
+	}
+	s.app.prefs = next
+	s.syncSavedDraft(next, s.openAtLogin)
+	tester.Frame()
+
+	if !saveInfo().Disabled {
+		t.Fatal("save button should return to disabled right after saving")
+	}
+	if !tester.HasText("已保存") {
+		t.Fatalf("expected saved indicator after saving, texts: %q", tester.Texts())
+	}
+
+	// Another edit clears the saved indicator and re-enables save.
+	if err := tester.Click("截图包含鼠标指针"); err != nil {
+		t.Fatal(err)
+	}
+	if saveInfo().Disabled {
+		t.Fatal("save button should re-enable after another edit")
+	}
+	if tester.HasText("已保存") {
+		t.Fatal("saved indicator should clear once another edit is made")
 	}
 }
