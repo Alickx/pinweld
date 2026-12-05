@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How to take a scrolling screenshot on macOS, Windows and Linux</title>
+  <meta name="description" content="How scrolling capture works, the four-step Pinweld workflow, horizontal capture, and the four reasons stitched images come out broken.">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta name="author" content="Alickx">
+  <meta name="theme-color" content="#f7f4ed">
+  <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+  <link rel="canonical" href="https://pinweld.alickx.dev/en/guides/scrolling-screenshot/">
+  <link rel="alternate" hreflang="zh-CN" href="https://pinweld.alickx.dev/guides/scrolling-screenshot/">
+  <link rel="alternate" hreflang="en" href="https://pinweld.alickx.dev/en/guides/scrolling-screenshot/">
+  <link rel="alternate" hreflang="x-default" href="https://pinweld.alickx.dev/en/guides/scrolling-screenshot/">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Pinweld">
+  <meta property="og:title" content="How to take a scrolling screenshot">
+  <meta property="og:description" content="Four steps, plus the reasons stitching fails.">
+  <meta property="og:url" content="https://pinweld.alickx.dev/en/guides/scrolling-screenshot/">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:image" content="https://pinweld.alickx.dev/assets/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:type" content="image/png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="How to take a scrolling screenshot">
+  <meta name="twitter:description" content="Four steps, plus the reasons stitching fails.">
+  <meta name="twitter:image" content="https://pinweld.alickx.dev/assets/og.png">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/styles.css?v=10">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "HowTo",
+        "@id": "https://pinweld.alickx.dev/en/guides/scrolling-screenshot/#howto",
+        "name": "How to take a scrolling screenshot",
+        "description": "Capture a long scrolling page as one image with automatic scrolling and stitching.",
+        "inLanguage": "en",
+        "totalTime": "PT1M",
+        "tool": [{ "@type": "SoftwareApplication", "name": "Pinweld", "url": "https://pinweld.alickx.dev/en/" }],
+        "step": [
+          { "@type": "HowToStep", "position": 1, "name": "Frame the scroll container", "text": "Press ⌘⇧A and select only the area that actually scrolls." },
+          { "@type": "HowToStep", "position": 2, "name": "Start scrolling capture", "text": "Press ⌘L; the tool scrolls and stitches frames automatically." },
+          { "@type": "HowToStep", "position": 3, "name": "Finish", "text": "Scroll to the end, or press the shortcut again to stop." },
+          { "@type": "HowToStep", "position": 4, "name": "Check and save", "text": "Check seams and duplicates, then save, pin or run OCR." }
+        ]
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "Pinweld", "item": "https://pinweld.alickx.dev/en/" },
+          { "@type": "ListItem", "position": 2, "name": "Guides", "item": "https://pinweld.alickx.dev/en/guides/scrolling-screenshot/" },
+          { "@type": "ListItem", "position": 3, "name": "Scrolling screenshot", "item": "https://pinweld.alickx.dev/en/guides/scrolling-screenshot/" }
+        ]
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Can macOS capture a scrolling screenshot natively?",
+            "acceptedAnswer": { "@type": "Answer", "text": "No, macOS has no built-in scrolling capture. Pinweld provides the same workflow on macOS, Windows and Linux." }
+          },
+          {
+            "@type": "Question",
+            "name": "How long can the capture be?",
+            "acceptedAnswer": { "@type": "Answer", "text": "Up to 16,000 px per side; longer documents need to be captured in sections." }
+          },
+          {
+            "@type": "Question",
+            "name": "Does it work for horizontally scrolling tables?",
+            "acceptedAnswer": { "@type": "Answer", "text": "Yes. Horizontal and vertical capture start with the same shortcut and stitch along the scroll direction." }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body id="top">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="/en/">
+        <img src="/assets/icon.svg" width="38" height="38" alt="">
+        Pinweld
+      </a>
+      <nav class="nav" aria-label="Main navigation">
+        <a href="/en/#features">Features</a>
+        <a href="/en/#compare">Compare</a>
+        <a href="/en/#shortcuts">Shortcuts</a>
+        <a href="/en/#faq">FAQ</a>
+      </nav>
+      <div class="header-actions">
+        <a class="lang-switch" href="/guides/scrolling-screenshot/" hreflang="zh-CN" lang="zh-CN" aria-label="切换到中文">中文</a>
+        <a class="button button-small" href="/en/#download">Download <span aria-hidden="true">↓</span></a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="wrap article" tabindex="-1">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+      <ol>
+        <li><a href="/en/">Pinweld</a></li>
+        <li><a href="/en/#features">Guides</a></li>
+        <li aria-current="page">Scrolling screenshot</li>
+      </ol>
+    </nav>
+
+    <header class="article-head">
+      <p class="eyebrow">GUIDE / SCROLL CAPTURE</p>
+      <h1>How to take a scrolling screenshot</h1>
+      <p class="article-lede">Scrolling capture is not "capture the whole page". The tool scrolls for you and stitches frames into one image. One rule decides success: select the area that actually scrolls, and keep fixed headers out of it.</p>
+      <p class="article-meta">Updated 2026-12-05 · macOS / Windows / Linux</p>
+    </header>
+
+    <div class="article-body">
+      <div class="callout">
+        <p><strong>Short answer:</strong> hide sticky navigation and floating buttons, frame only the scroll container, then press <kbd>⌘L</kbd>. Selecting the entire screen is the most common cause of misaligned seams.</p>
+      </div>
+
+      <h2 id="before">Three things to check first</h2>
+      <ul>
+        <li><strong>The scroll container.</strong> Chats, code lists and PDF viewers scroll inside one region; your selection must sit inside it.</li>
+        <li><strong>Fixed elements.</strong> Sticky headers, back-to-top buttons and chat widgets appear in every frame and get stitched repeatedly.</li>
+        <li><strong>Lazy loading.</strong> Images load as you scroll; too fast and you capture empty frames.</li>
+      </ul>
+
+      <h2 id="steps">Four steps</h2>
+      <ol>
+        <li>Press <kbd>⌘⇧A</kbd> (Ctrl+Shift+A on Windows) and frame the scrolling area.</li>
+        <li>Press <kbd>⌘L</kbd> to start; the tool scrolls and stitches automatically.</li>
+        <li>Stop at the end of the content, or press the shortcut again.</li>
+        <li>Check seams, duplicate rows and missing images, then save, pin, or press <kbd>⌘R</kbd> for OCR.</li>
+      </ol>
+      <p>Maximum 16,000 px per side. For very long documents, capture by section: nothing gets truncated, and OCR works better on shorter images.</p>
+
+      <h2 id="horizontal">Horizontal captures</h2>
+      <p>Wide tables and timelines start with the same shortcut; stitching follows the actual scroll direction. Keep the header row inside the selection — after scrolling sideways it is the only anchor you have.</p>
+
+      <h2 id="failures">Four reasons stitching fails</h2>
+      <ul>
+        <li><strong>Fixed UI inside the selection.</strong> Sidebars, sticky bars and floating buttons repeat in every frame.</li>
+        <li><strong>Video or animation in the region.</strong> Content changes between frames and the seam tears.</li>
+        <li><strong>Still loading.</strong> Wait for the page to settle, or pre-scroll once.</li>
+        <li><strong>Over the length limit.</strong> Anything beyond 16,000 px per side is truncated.</li>
+      </ul>
+
+      <h2 id="faq">Frequently asked</h2>
+      <div class="faq">
+        <details>
+          <summary>Can macOS capture a scrolling screenshot natively?</summary>
+          <p>No. macOS has no built-in scrolling capture; Pinweld provides the same workflow on macOS, Windows and Linux.</p>
+        </details>
+        <details>
+          <summary>How long can the capture be?</summary>
+          <p>Up to 16,000 px per side; split long documents into sections.</p>
+        </details>
+        <details>
+          <summary>Does it work for horizontally scrolling tables?</summary>
+          <p>Yes, same shortcut, stitched along the scroll direction.</p>
+        </details>
+      </div>
+
+      <div class="cta-box">
+        <h2>Try one capture</h2>
+        <p>Vertical and horizontal scrolling capture, with annotation, pins and OCR right after.</p>
+        <div class="actions">
+          <a class="button button-primary" href="/en/#download">Download Pinweld <span aria-hidden="true">↓</span></a>
+          <a class="button" href="https://github.com/Alickx/pinweld">View source <span aria-hidden="true">↗</span></a>
+        </div>
+      </div>
+
+      <p class="article-foot">Read next: <a href="/en/guides/screenshot-to-table/">Screenshot table to Excel</a> · <a href="/en/vs/snipaste/">Pinweld vs Snipaste</a> · <a href="/en/vs/pixpin/">Pinweld vs PixPin</a> · <a href="https://alickx.dev/en/">Alickx.dev</a></p>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <a class="brand" href="/en/">
+        <img src="/assets/icon.svg" width="32" height="32" alt="">
+        Pinweld
+      </a>
+      <nav aria-label="Footer links">
+        <a href="https://github.com/Alickx/pinweld">GitHub</a>
+        <a href="https://github.com/Alickx/pinweld/releases">Releases</a>
+        <a href="https://github.com/Alickx/pinweld/blob/main/CHANGELOG.md">Changelog</a>
+        <a href="https://github.com/Alickx/pinweld/blob/main/LICENSE">MIT License</a>
+        <a href="https://alickx.dev/en/">Alickx.dev</a>
+        <a href="/guides/scrolling-screenshot/" hreflang="zh-CN" lang="zh-CN">中文</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

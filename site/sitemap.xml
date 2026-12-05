@@ -18,4 +18,76 @@
     <xhtml:link rel="alternate" hreflang="en" href="https://pinweld.alickx.dev/en/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://pinweld.alickx.dev/en/"/>
   </url>
+  <url>
+    <loc>https://pinweld.alickx.dev/vs/snipaste/</loc>
+    <lastmod>2026-12-05</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://pinweld.alickx.dev/vs/snipaste/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://pinweld.alickx.dev/en/vs/snipaste/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://pinweld.alickx.dev/en/vs/snipaste/"/>
+  </url>
+  <url>
+    <loc>https://pinweld.alickx.dev/en/vs/snipaste/</loc>
+    <lastmod>2026-12-05</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://pinweld.alickx.dev/vs/snipaste/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://pinweld.alickx.dev/en/vs/snipaste/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://pinweld.alickx.dev/en/vs/snipaste/"/>
+  </url>
+  <url>
+    <loc>https://pinweld.alickx.dev/vs/pixpin/</loc>
+    <lastmod>2026-12-05</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://pinweld.alickx.dev/vs/pixpin/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://pinweld.alickx.dev/en/vs/pixpin/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://pinweld.alickx.dev/en/vs/pixpin/"/>
+  </url>
+  <url>
+    <loc>https://pinweld.alickx.dev/en/vs/pixpin/</loc>
+    <lastmod>2026-12-05</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://pinweld.alickx.dev/vs/pixpin/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://pinweld.alickx.dev/en/vs/pixpin/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://pinweld.alickx.dev/en/vs/pixpin/"/>
+  </url>
+  <url>
+    <loc>https://pinweld.alickx.dev/guides/screenshot-to-table/</loc>
+    <lastmod>2026-12-05</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://pinweld.alickx.dev/guides/screenshot-to-table/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://pinweld.alickx.dev/en/guides/screenshot-to-table/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://pinweld.alickx.dev/en/guides/screenshot-to-table/"/>
+  </url>
+  <url>
+    <loc>https://pinweld.alickx.dev/en/guides/screenshot-to-table/</loc>
+    <lastmod>2026-12-05</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://pinweld.alickx.dev/guides/screenshot-to-table/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://pinweld.alickx.dev/en/guides/screenshot-to-table/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://pinweld.alickx.dev/en/guides/screenshot-to-table/"/>
+  </url>
+  <url>
+    <loc>https://pinweld.alickx.dev/guides/scrolling-screenshot/</loc>
+    <lastmod>2026-12-05</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://pinweld.alickx.dev/guides/scrolling-screenshot/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://pinweld.alickx.dev/en/guides/scrolling-screenshot/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://pinweld.alickx.dev/en/guides/scrolling-screenshot/"/>
+  </url>
+  <url>
+    <loc>https://pinweld.alickx.dev/en/guides/scrolling-screenshot/</loc>
+    <lastmod>2026-12-05</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://pinweld.alickx.dev/guides/scrolling-screenshot/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://pinweld.alickx.dev/en/guides/scrolling-screenshot/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://pinweld.alickx.dev/en/guides/scrolling-screenshot/"/>
+  </url>
 </urlset>

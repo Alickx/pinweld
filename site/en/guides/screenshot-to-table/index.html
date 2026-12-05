@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How to turn a screenshot table into Excel (without uploading it)</title>
+  <meta name="description" content="Three ways to get a table out of a screenshot: built-in text recognition, online OCR, and local table OCR. Includes the five-step Pinweld workflow and the usual failure cases.">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta name="author" content="Alickx">
+  <meta name="theme-color" content="#f7f4ed">
+  <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+  <link rel="canonical" href="https://pinweld.alickx.dev/en/guides/screenshot-to-table/">
+  <link rel="alternate" hreflang="zh-CN" href="https://pinweld.alickx.dev/guides/screenshot-to-table/">
+  <link rel="alternate" hreflang="en" href="https://pinweld.alickx.dev/en/guides/screenshot-to-table/">
+  <link rel="alternate" hreflang="x-default" href="https://pinweld.alickx.dev/en/guides/screenshot-to-table/">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Pinweld">
+  <meta property="og:title" content="How to turn a screenshot table into Excel">
+  <meta property="og:description" content="Built-in OCR vs online OCR vs local table OCR, with a five-step workflow.">
+  <meta property="og:url" content="https://pinweld.alickx.dev/en/guides/screenshot-to-table/">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:image" content="https://pinweld.alickx.dev/assets/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:type" content="image/png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="How to turn a screenshot table into Excel">
+  <meta name="twitter:description" content="Three approaches and where each one breaks.">
+  <meta name="twitter:image" content="https://pinweld.alickx.dev/assets/og.png">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/styles.css?v=10">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "HowTo",
+        "@id": "https://pinweld.alickx.dev/en/guides/screenshot-to-table/#howto",
+        "name": "How to turn a screenshot table into an editable spreadsheet",
+        "description": "Turn a table in a screenshot into rows and columns, keep merged cells, and export .xlsx locally.",
+        "inLanguage": "en",
+        "totalTime": "PT2M",
+        "tool": [{ "@type": "SoftwareApplication", "name": "Pinweld", "url": "https://pinweld.alickx.dev/en/" }],
+        "step": [
+          { "@type": "HowToStep", "position": 1, "name": "Capture", "text": "Press ⌘⇧A (Ctrl+Shift+A on Windows) and frame the table, keeping the header row." },
+          { "@type": "HowToStep", "position": 2, "name": "Recognise", "text": "Press ⌘R to copy text or table. The system engine works out of the box; download the offline high-accuracy engine when needed." },
+          { "@type": "HowToStep", "position": 3, "name": "Check merged cells", "text": "Merged rows and columns are where recognition most often goes wrong." },
+          { "@type": "HowToStep", "position": 4, "name": "Export or paste", "text": "Paste into Excel or Numbers, or export .xlsx, TSV or Markdown." }
+        ]
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "Pinweld", "item": "https://pinweld.alickx.dev/en/" },
+          { "@type": "ListItem", "position": 2, "name": "Guides", "item": "https://pinweld.alickx.dev/en/guides/screenshot-to-table/" },
+          { "@type": "ListItem", "position": 3, "name": "Screenshot table to Excel", "item": "https://pinweld.alickx.dev/en/guides/screenshot-to-table/" }
+        ]
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Does recognition upload my screenshot?",
+            "acceptedAnswer": { "@type": "Answer", "text": "No. Both the system engine and the high-accuracy engine run on your machine. The high-accuracy engine is a one-time download and works offline." }
+          },
+          {
+            "@type": "Question",
+            "name": "What formats can it export?",
+            "acceptedAnswer": { "@type": "Answer", "text": "TSV, HTML, Markdown or .xlsx, or copy and paste straight into Excel and Numbers." }
+          },
+          {
+            "@type": "Question",
+            "name": "Does it handle Chinese and English?",
+            "acceptedAnswer": { "@type": "Answer", "text": "The system engine covers mixed Chinese and English; the high-accuracy engine adds more languages and complex layouts." }
+          },
+          {
+            "@type": "Question",
+            "name": "Is this feature paid?",
+            "acceptedAnswer": { "@type": "Answer", "text": "No. Table recognition, export and formula-to-LaTeX are all part of the free MIT-licensed build." }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body id="top">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="/en/">
+        <img src="/assets/icon.svg" width="38" height="38" alt="">
+        Pinweld
+      </a>
+      <nav class="nav" aria-label="Main navigation">
+        <a href="/en/#features">Features</a>
+        <a href="/en/#compare">Compare</a>
+        <a href="/en/#shortcuts">Shortcuts</a>
+        <a href="/en/#faq">FAQ</a>
+      </nav>
+      <div class="header-actions">
+        <a class="lang-switch" href="/guides/screenshot-to-table/" hreflang="zh-CN" lang="zh-CN" aria-label="切换到中文">中文</a>
+        <a class="button button-small" href="/en/#download">Download <span aria-hidden="true">↓</span></a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="wrap article" tabindex="-1">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+      <ol>
+        <li><a href="/en/">Pinweld</a></li>
+        <li><a href="/en/#features">Guides</a></li>
+        <li aria-current="page">Screenshot table to Excel</li>
+      </ol>
+    </nav>
+
+    <header class="article-head">
+      <p class="eyebrow">GUIDE / TABLE OCR</p>
+      <h1>How to turn a screenshot table into Excel</h1>
+      <p class="article-lede">Check where the table came from first: if it is a PDF or a web page, export it directly. Only images need OCR, and there are two kinds — plain text recognition and table recognition that keeps rows and columns. The first is fine for reading; the second is what you can keep calculating with.</p>
+      <p class="article-meta">Updated 2026-12-05 · macOS / Windows / Linux</p>
+    </header>
+
+    <div class="article-body">
+      <div class="callout">
+        <p><strong>Short answer:</strong> use the built-in recognition if you only need to read the numbers. Use local table OCR if the result has to become a spreadsheet — and avoid online OCR for anything sensitive.</p>
+      </div>
+
+      <h2 id="method-1">Option 1: built-in text recognition</h2>
+      <p>macOS Live Text, the Windows Snipping Tool, and messaging apps can all extract characters from an image. Free and already installed, but they return plain text: the row and column relationships are gone, and you will re-split columns by hand.</p>
+      <p>Good for copying a paragraph or a single column of numbers.</p>
+
+      <h2 id="method-2">Option 2: online OCR</h2>
+      <p>Browser OCR needs no install, but the screenshot leaves your machine. Financial figures, customer lists and contract terms should not go through it, even when the vendor promises not to store anything.</p>
+
+      <h2 id="method-3">Option 3: local table OCR (recommended)</h2>
+      <p>The difference is structure: rows, columns and merged cells come back as a real table, written to TSV, HTML, Markdown or .xlsx. With Pinweld the whole flow takes about two minutes:</p>
+      <ol>
+        <li><strong>Capture.</strong> Press <kbd>⌘⇧A</kbd> (Ctrl+Shift+A on Windows) and frame the table, header included.</li>
+        <li><strong>Recognise.</strong> Press <kbd>⌘R</kbd> to copy text or table. The system engine works immediately.</li>
+        <li><strong>Switch engines when needed.</strong> Download the high-accuracy engine in settings for dense small type; it also runs offline.</li>
+        <li><strong>Check merged cells.</strong> Ten seconds of checking saves five minutes of fixing.</li>
+        <li><strong>Export or paste.</strong> Paste into Excel / Numbers, or export .xlsx, TSV or Markdown.</li>
+      </ol>
+      <p>For dark-theme screenshots, raise the contrast before recognising; light grey on grey is the most reliable way to fail.</p>
+
+      <h2 id="failures">Five reasons recognition fails</h2>
+      <ul>
+        <li><strong>Too little resolution.</strong> The image was compressed or downscaled and the glyph edges are gone.</li>
+        <li><strong>Photographed at an angle.</strong> Perspective distortion bends rows and columns.</li>
+        <li><strong>Low contrast.</strong> Light text on light backgrounds, or a translucent overlay.</li>
+        <li><strong>Merged cells and multi-page tables.</strong> Without a regular grid, structure recovery can only do so much.</li>
+        <li><strong>Handwriting.</strong> Printed text is solid; handwriting is still hit and miss.</li>
+      </ul>
+
+      <h2 id="faq">Frequently asked</h2>
+      <div class="faq">
+        <details>
+          <summary>Does recognition upload my screenshot?</summary>
+          <p>No. Both engines run locally; the high-accuracy engine is a one-time download and works offline.</p>
+        </details>
+        <details>
+          <summary>What formats can it export?</summary>
+          <p>TSV, HTML, Markdown or .xlsx, plus plain paste into Excel and Numbers.</p>
+        </details>
+        <details>
+          <summary>Does it handle Chinese and English?</summary>
+          <p>The system engine covers mixed Chinese and English; the high-accuracy engine adds languages and complex layouts.</p>
+        </details>
+        <details>
+          <summary>Is this feature paid?</summary>
+          <p>No, it is part of the free MIT-licensed build.</p>
+        </details>
+      </div>
+
+      <div class="cta-box">
+        <h2>Try it on one table</h2>
+        <p>Capture, recognise and export without sending anything off your machine.</p>
+        <div class="actions">
+          <a class="button button-primary" href="/en/#download">Download Pinweld <span aria-hidden="true">↓</span></a>
+          <a class="button" href="https://github.com/Alickx/pinweld">View source <span aria-hidden="true">↗</span></a>
+        </div>
+      </div>
+
+      <p class="article-foot">Read next: <a href="/en/guides/scrolling-screenshot/">Scrolling screenshots</a> · <a href="/en/vs/snipaste/">Pinweld vs Snipaste</a> · <a href="/en/vs/pixpin/">Pinweld vs PixPin</a> · <a href="https://alickx.dev/en/">Alickx.dev</a></p>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <a class="brand" href="/en/">
+        <img src="/assets/icon.svg" width="32" height="32" alt="">
+        Pinweld
+      </a>
+      <nav aria-label="Footer links">
+        <a href="https://github.com/Alickx/pinweld">GitHub</a>
+        <a href="https://github.com/Alickx/pinweld/releases">Releases</a>
+        <a href="https://github.com/Alickx/pinweld/blob/main/CHANGELOG.md">Changelog</a>
+        <a href="https://github.com/Alickx/pinweld/blob/main/LICENSE">MIT License</a>
+        <a href="https://alickx.dev/en/">Alickx.dev</a>
+        <a href="/guides/screenshot-to-table/" hreflang="zh-CN" lang="zh-CN">中文</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

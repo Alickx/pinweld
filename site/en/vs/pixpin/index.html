@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pinweld vs PixPin: open source or membership?</title>
+  <meta name="description" content="Pinweld vs PixPin on license, platform support, pin workspace, offline OCR, table reconstruction and formula to LaTeX, with a recommendation for each workflow.">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta name="author" content="Alickx">
+  <meta name="theme-color" content="#f7f4ed">
+  <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+  <link rel="canonical" href="https://pinweld.alickx.dev/en/vs/pixpin/">
+  <link rel="alternate" hreflang="zh-CN" href="https://pinweld.alickx.dev/vs/pixpin/">
+  <link rel="alternate" hreflang="en" href="https://pinweld.alickx.dev/en/vs/pixpin/">
+  <link rel="alternate" hreflang="x-default" href="https://pinweld.alickx.dev/en/vs/pixpin/">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Pinweld">
+  <meta property="og:title" content="Pinweld vs PixPin: open source or membership?">
+  <meta property="og:description" content="License, platforms, pin workspace, table OCR and LaTeX compared.">
+  <meta property="og:url" content="https://pinweld.alickx.dev/en/vs/pixpin/">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:image" content="https://pinweld.alickx.dev/assets/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:type" content="image/png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Pinweld vs PixPin">
+  <meta name="twitter:description" content="License, platforms, pin workspace and table OCR compared.">
+  <meta name="twitter:image" content="https://pinweld.alickx.dev/assets/og.png">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/styles.css?v=10">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Article",
+        "@id": "https://pinweld.alickx.dev/en/vs/pixpin/#article",
+        "headline": "Pinweld vs PixPin: open source or membership?",
+        "description": "Pinweld and PixPin compared on license, platforms, pin workspace, offline OCR, table reconstruction and formula to LaTeX.",
+        "inLanguage": "en",
+        "datePublished": "2026-12-05",
+        "dateModified": "2026-12-05",
+        "mainEntityOfPage": "https://pinweld.alickx.dev/en/vs/pixpin/",
+        "image": "https://pinweld.alickx.dev/assets/og.png",
+        "author": { "@type": "Person", "name": "Alickx", "url": "https://alickx.dev/" },
+        "publisher": { "@type": "Person", "name": "Alickx", "url": "https://alickx.dev/" },
+        "about": { "@type": "SoftwareApplication", "name": "Pinweld", "url": "https://pinweld.alickx.dev/en/" },
+        "mentions": { "@type": "SoftwareApplication", "name": "PixPin", "url": "https://pixpin.cn/" }
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "Pinweld", "item": "https://pinweld.alickx.dev/en/" },
+          { "@type": "ListItem", "position": 2, "name": "Compare", "item": "https://pinweld.alickx.dev/en/#compare" },
+          { "@type": "ListItem", "position": 3, "name": "Pinweld vs PixPin", "item": "https://pinweld.alickx.dev/en/vs/pixpin/" }
+        ]
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Both tools do OCR. What is different?",
+            "acceptedAnswer": { "@type": "Answer", "text": "Structure and licensing. Pinweld reconstructs rows, columns and merged cells into TSV, HTML, Markdown or .xlsx, and converts formulas to LaTeX, all without a subscription. PixPin gates advanced table work behind membership." }
+          },
+          {
+            "@type": "Question",
+            "name": "Does Pinweld run on Linux?",
+            "acceptedAnswer": { "@type": "Answer", "text": "Yes, as tar.gz, deb and rpm for x86_64 and ARM64. PixPin ships Windows and macOS builds only." }
+          },
+          {
+            "@type": "Question",
+            "name": "How does the pin workspace differ?",
+            "acceptedAnswer": { "@type": "Answer", "text": "Pinweld keeps pins in up to 32 sets and 100 pins, restores them after a restart, allows in-place annotation and click-through with L." }
+          },
+          {
+            "@type": "Question",
+            "name": "Does Pinweld record video or GIFs?",
+            "acceptedAnswer": { "@type": "Answer", "text": "No. Pinweld focuses on capture, annotation, desktop pins and offline recognition; use a dedicated recorder for video." }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body id="top">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="/en/">
+        <img src="/assets/icon.svg" width="38" height="38" alt="">
+        Pinweld
+      </a>
+      <nav class="nav" aria-label="Main navigation">
+        <a href="/en/#features">Features</a>
+        <a href="/en/#compare">Compare</a>
+        <a href="/en/#shortcuts">Shortcuts</a>
+        <a href="/en/#faq">FAQ</a>
+      </nav>
+      <div class="header-actions">
+        <a class="lang-switch" href="/vs/pixpin/" hreflang="zh-CN" lang="zh-CN" aria-label="切换到中文">中文</a>
+        <a class="button button-small" href="/en/#download">Download <span aria-hidden="true">↓</span></a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="wrap article" tabindex="-1">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+      <ol>
+        <li><a href="/en/">Pinweld</a></li>
+        <li><a href="/en/#compare">Compare</a></li>
+        <li aria-current="page">vs PixPin</li>
+      </ol>
+    </nav>
+
+    <header class="article-head">
+      <p class="eyebrow">COMPARE / PIXPIN</p>
+      <h1>Pinweld vs PixPin</h1>
+      <p class="article-lede">Both are strong at capture, pinning and OCR. The difference is licensing and scope: Pinweld is MIT licensed, ships on macOS, Windows and Linux, and keeps table reconstruction and formula-to-LaTeX free. PixPin is closed source with a wider feature surface and a membership tier for the advanced parts.</p>
+      <p class="article-meta">Updated 2026-12-05 · public builds · check the vendor pages for current plans</p>
+    </header>
+
+    <div class="article-body">
+      <div class="callout">
+        <p><strong>Short answer:</strong> pick Pinweld for auditable source, Linux support, and screenshots that become editable tables. Pick PixPin if you want the wider feature set, do not mind a membership, and work only on Windows or macOS.</p>
+      </div>
+
+      <h2 id="table">Key differences</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Pinweld and PixPin capability comparison">
+        <table>
+          <thead>
+            <tr><th scope="col">Capability</th><th scope="col" class="pinweld-col">Pinweld</th><th scope="col">PixPin</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">License</th><td class="pinweld-col">MIT, free</td><td>Closed, free tier / membership</td></tr>
+            <tr><th scope="row">Platforms</th><td class="pinweld-col">macOS 14+, Windows 10/11, Linux</td><td>Windows, macOS</td></tr>
+            <tr><th scope="row">Scrolling capture</th><td class="pinweld-col">Vertical + horizontal</td><td>Supported</td></tr>
+            <tr><th scope="row">Pin workspace</th><td class="pinweld-col">32 sets / 100 pins, restored on restart</td><td>Pins and pin groups</td></tr>
+            <tr><th scope="row">Offline text OCR</th><td class="pinweld-col">Vision + ONNX engines</td><td>Supported, advanced parts gated</td></tr>
+            <tr><th scope="row">Table reconstruction</th><td class="pinweld-col">TSV / HTML / Markdown / .xlsx</td><td>Membership</td></tr>
+            <tr><th scope="row">Formula to LaTeX</th><td class="pinweld-col">On device</td><td>Membership</td></tr>
+            <tr><th scope="row">Screen recording / GIF</th><td class="pinweld-col">Not offered; capture and pins only</td><td>Supported</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="footnote">Based on public builds as of December 2026. PixPin feature tiers and pricing are defined by its vendor.</p>
+
+      <h2 id="choose-pinweld">When to pick Pinweld</h2>
+      <ul>
+        <li><strong>You need Linux.</strong> PixPin ships Windows and macOS only; Pinweld covers all three.</li>
+        <li><strong>Tables must stay usable.</strong> Rows, columns and merged cells survive into .xlsx without reformatting.</li>
+        <li><strong>You avoid subscriptions.</strong> Table OCR, LaTeX conversion and the pin workspace are not paywalled.</li>
+        <li><strong>You care about the implementation.</strong> MIT source you can audit and build.</li>
+      </ul>
+
+      <h2 id="choose-pixpin">When to stay with PixPin</h2>
+      <ul>
+        <li><strong>You record video or GIFs.</strong> Pinweld does not do this; keep a recorder or PixPin for it.</li>
+        <li><strong>You are settled in its workflow.</strong> Its Chinese-language polish and interaction details are real advantages.</li>
+        <li><strong>You are happy to pay for a wider feature set.</strong> More features and faster iteration are what the membership buys.</li>
+      </ul>
+
+      <h2 id="pins">How the pin experience differs</h2>
+      <p>Pinweld treats pins as a workspace: up to 32 sets and 100 pins, restored after a restart, annotatable in place, with click-through on <kbd>L</kbd>. That suits "keep a reference visible while editing" work.</p>
+      <p>PixPin treats pins more like quick stickies, paired with its long capture and OCR. Neither approach is better; it depends on whether pins are a scratchpad or a desk.</p>
+
+      <h2 id="faq">Frequently asked</h2>
+      <div class="faq">
+        <details>
+          <summary>Both tools do OCR. What is different?</summary>
+          <p>Structure and licensing. Pinweld reconstructs rows, columns and merged cells into TSV, HTML, Markdown or .xlsx and converts formulas to LaTeX, without a subscription. PixPin gates advanced table work behind membership.</p>
+        </details>
+        <details>
+          <summary>Does Pinweld run on Linux?</summary>
+          <p>Yes, as tar.gz, deb and rpm for x86_64 and ARM64.</p>
+        </details>
+        <details>
+          <summary>How does the pin workspace differ?</summary>
+          <p>Pinweld keeps up to 32 sets and 100 pins, restores them on restart, and supports click-through with <kbd>L</kbd>.</p>
+        </details>
+        <details>
+          <summary>Does Pinweld record video or GIFs?</summary>
+          <p>No. It focuses on capture, annotation, pins and offline recognition.</p>
+        </details>
+      </div>
+
+      <div class="cta-box">
+        <h2>Try Pinweld</h2>
+        <p>macOS 14+ / Windows 10 / 11 / Linux, MIT licensed, with SHA256 checksums.</p>
+        <div class="actions">
+          <a class="button button-primary" href="/en/#download">Download Pinweld <span aria-hidden="true">↓</span></a>
+          <a class="button" href="https://github.com/Alickx/pinweld">View source <span aria-hidden="true">↗</span></a>
+        </div>
+      </div>
+
+      <p class="article-foot">Read next: <a href="/en/vs/snipaste/">Pinweld vs Snipaste</a> · <a href="/en/guides/screenshot-to-table/">Turn a screenshot table into Excel</a> · <a href="/en/guides/scrolling-screenshot/">Scrolling screenshots</a> · <a href="https://alickx.dev/en/">Alickx.dev</a></p>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <a class="brand" href="/en/">
+        <img src="/assets/icon.svg" width="32" height="32" alt="">
+        Pinweld
+      </a>
+      <nav aria-label="Footer links">
+        <a href="https://github.com/Alickx/pinweld">GitHub</a>
+        <a href="https://github.com/Alickx/pinweld/releases">Releases</a>
+        <a href="https://github.com/Alickx/pinweld/blob/main/CHANGELOG.md">Changelog</a>
+        <a href="https://github.com/Alickx/pinweld/blob/main/LICENSE">MIT License</a>
+        <a href="https://alickx.dev/en/">Alickx.dev</a>
+        <a href="/vs/pixpin/" hreflang="zh-CN" lang="zh-CN">中文</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

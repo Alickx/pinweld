@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pinweld 和 Snipaste 怎么选：开源截图贴图工具对比</title>
+  <meta name="description" content="Pinweld 与 Snipaste 的实测对比：授权、平台、跨屏截图、滚动长截图、置顶贴图、离线 OCR 与表格还原。附选择建议和迁移成本说明。">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta name="author" content="Alickx">
+  <meta name="theme-color" content="#f7f4ed">
+  <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+  <link rel="canonical" href="https://pinweld.alickx.dev/vs/snipaste/">
+  <link rel="alternate" hreflang="zh-CN" href="https://pinweld.alickx.dev/vs/snipaste/">
+  <link rel="alternate" hreflang="en" href="https://pinweld.alickx.dev/en/vs/snipaste/">
+  <link rel="alternate" hreflang="x-default" href="https://pinweld.alickx.dev/en/vs/snipaste/">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Pinweld">
+  <meta property="og:title" content="Pinweld 和 Snipaste 怎么选：开源截图贴图工具对比">
+  <meta property="og:description" content="授权、平台、长截图、表格 OCR 四个维度对比 Pinweld 与 Snipaste，并给出选择建议。">
+  <meta property="og:url" content="https://pinweld.alickx.dev/vs/snipaste/">
+  <meta property="og:locale" content="zh_CN">
+  <meta property="og:image" content="https://pinweld.alickx.dev/assets/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:type" content="image/png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Pinweld 和 Snipaste 怎么选">
+  <meta name="twitter:description" content="授权、平台、长截图、表格 OCR 四个维度对比，附选择建议。">
+  <meta name="twitter:image" content="https://pinweld.alickx.dev/assets/og.png">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/styles.css?v=10">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Article",
+        "@id": "https://pinweld.alickx.dev/vs/snipaste/#article",
+        "headline": "Pinweld 和 Snipaste 怎么选：开源截图贴图工具对比",
+        "description": "从授权、平台、滚动长截图、置顶贴图与离线表格 OCR 对比 Pinweld 与 Snipaste，并给出选择建议。",
+        "inLanguage": "zh-CN",
+        "datePublished": "2026-12-05",
+        "dateModified": "2026-12-05",
+        "mainEntityOfPage": "https://pinweld.alickx.dev/vs/snipaste/",
+        "image": "https://pinweld.alickx.dev/assets/og.png",
+        "author": { "@type": "Person", "name": "Alickx", "url": "https://alickx.dev/" },
+        "publisher": { "@type": "Person", "name": "Alickx", "url": "https://alickx.dev/" },
+        "about": { "@type": "SoftwareApplication", "name": "Pinweld", "url": "https://pinweld.alickx.dev/" },
+        "mentions": { "@type": "SoftwareApplication", "name": "Snipaste", "url": "https://www.snipaste.com/" }
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "Pinweld", "item": "https://pinweld.alickx.dev/" },
+          { "@type": "ListItem", "position": 2, "name": "对比", "item": "https://pinweld.alickx.dev/#compare" },
+          { "@type": "ListItem", "position": 3, "name": "Pinweld vs Snipaste", "item": "https://pinweld.alickx.dev/vs/snipaste/" }
+        ]
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Snipaste 能把截图里的表格导出成 Excel 吗？",
+            "acceptedAnswer": { "@type": "Answer", "text": "Snipaste 的文字识别属于 PRO 能力，不提供表格结构还原。Pinweld 会把行列与合并单元格还原成 TSV、HTML、Markdown 或 .xlsx，可以直接粘进 Excel 或 Numbers。" }
+          },
+          {
+            "@type": "Question",
+            "name": "Pinweld 有 Windows 版吗？",
+            "acceptedAnswer": { "@type": "Answer", "text": "有。Pinweld 提供 Windows 10 / 11 的 x64 与 ARM64 安装器，也有 x64 便携版。" }
+          },
+          {
+            "@type": "Question",
+            "name": "两个都能贴图，区别在哪？",
+            "acceptedAnswer": { "@type": "Answer", "text": "贴图本身都支持。Pinweld 的贴图可以直接标注、按 L 让鼠标点击穿透，并提供重启后仍会恢复的多组贴图工作区。" }
+          },
+          {
+            "@type": "Question",
+            "name": "Pinweld 收费吗？",
+            "acceptedAnswer": { "@type": "Answer", "text": "免费。项目以 MIT 协议开源，没有账号与订阅，也可以自己从源码构建。" }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body id="top">
+  <a class="skip-link" href="#main">跳到正文</a>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="/">
+        <img src="/assets/icon.svg" width="38" height="38" alt="">
+        Pinweld
+      </a>
+      <nav class="nav" aria-label="主导航">
+        <a href="/#features">功能</a>
+        <a href="/#compare">对比</a>
+        <a href="/#shortcuts">快捷键</a>
+        <a href="/#faq">问答</a>
+      </nav>
+      <div class="header-actions">
+        <a class="lang-switch" href="/en/vs/snipaste/" hreflang="en" lang="en" aria-label="Read in English">EN</a>
+        <a class="button button-small" href="/#download">下载 <span aria-hidden="true">↓</span></a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="wrap article" tabindex="-1">
+    <nav class="breadcrumb" aria-label="面包屑">
+      <ol>
+        <li><a href="/">Pinweld</a></li>
+        <li><a href="/#compare">对比</a></li>
+        <li aria-current="page">vs Snipaste</li>
+      </ol>
+    </nav>
+
+    <header class="article-head">
+      <p class="eyebrow">COMPARE / SNIPASTE</p>
+      <h1>Pinweld 和 Snipaste 怎么选？</h1>
+      <p class="article-lede">两者都做截图和贴图，差别在边界：Pinweld 把跨屏控件级截图、贴图工作区、离线表格 OCR 和公式转 LaTeX 放进一个 MIT 开源的应用，覆盖 macOS、Windows 与 Linux；Snipaste 更早成熟，在 Windows 上口碑很好，但闭源，长截图与文字识别属于付费版能力。</p>
+      <p class="article-meta">更新于 2026-12-05 · 基于公开版本 · 以官方说明为准</p>
+    </header>
+
+    <div class="article-body">
+      <div class="callout">
+        <p><strong>一句话结论：</strong>需要 Linux、需要把截图里的表格变成可编辑表格、或者想审计并自行构建，选 Pinweld；只在 Windows 上要一个稳定的截图贴图工具、不想换习惯，继续用 Snipaste 完全没问题。</p>
+      </div>
+
+      <h2 id="table">一张表看清差别</h2>
+      <p>下表只列会和迁移决策相关的项目，完整能力清单见 <a href="/#compare">首页对比表</a>。</p>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Pinweld 与 Snipaste 能力对比">
+        <table>
+          <thead>
+            <tr><th scope="col">能力</th><th scope="col" class="pinweld-col">Pinweld</th><th scope="col">Snipaste</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">授权</th><td class="pinweld-col">MIT 开源，免费</td><td>闭源，基础免费 / PRO 付费</td></tr>
+            <tr><th scope="row">平台</th><td class="pinweld-col">macOS 14+、Windows 10/11、Linux</td><td>Windows、macOS</td></tr>
+            <tr><th scope="row">控件级拾取</th><td class="pinweld-col">支持，可微调层级</td><td>支持</td></tr>
+            <tr><th scope="row">混合 Retina 跨屏框选</th><td class="pinweld-col">支持</td><td>支持</td></tr>
+            <tr><th scope="row">滚动长截图</th><td class="pinweld-col">纵向 + 横向</td><td>PRO 版</td></tr>
+            <tr><th scope="row">置顶贴图与鼠标穿透</th><td class="pinweld-col">支持，可原地标注</td><td>支持贴图</td></tr>
+            <tr><th scope="row">贴图工作区</th><td class="pinweld-col">32 组 / 100 张，重启恢复</td><td>贴图组</td></tr>
+            <tr><th scope="row">离线文字 OCR</th><td class="pinweld-col">Vision + ONNX 双引擎</td><td>PRO 版</td></tr>
+            <tr><th scope="row">表格结构还原</th><td class="pinweld-col">TSV / HTML / Markdown / .xlsx</td><td>不支持</td></tr>
+            <tr><th scope="row">公式转 LaTeX</th><td class="pinweld-col">本机离线</td><td>不支持</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="footnote">对比基于 2026 年 12 月的公开版本；Snipaste 的功能划分与价格请以其官方页面为准。</p>
+
+      <h2 id="choose-pinweld">什么情况下选 Pinweld</h2>
+      <ul>
+        <li><strong>你在用 Linux。</strong>Snipaste 目前没有 Linux 版，Pinweld 提供 x86_64 与 ARM64 的 tar.gz、deb 与 rpm。</li>
+        <li><strong>截图里的表格要能编辑。</strong>Pinweld 会保留行列与合并单元格，直接导出 .xlsx 或粘进 Excel、Numbers。</li>
+        <li><strong>你要拍公式。</strong>识别后的公式可以在本机转成 LaTeX，不用联网。</li>
+        <li><strong>你介意闭源或订阅。</strong>Pinweld 是 MIT 协议，源码可审计，也可以自己构建。</li>
+      </ul>
+
+      <h2 id="choose-snipaste">什么情况下继续用 Snipaste</h2>
+      <ul>
+        <li><strong>你长期在 Windows 上工作。</strong>Snipaste 的交互打磨了很多年，快捷键与贴图习惯已经顺手。</li>
+        <li><strong>你只需要基础截图和贴图。</strong>这两件事 Snipaste 做得足够好，换工具收益不高。</li>
+        <li><strong>你需要商业支持。</strong>闭源商业产品在支持与更新节奏上更有承诺。</li>
+      </ul>
+
+      <h2 id="migration">迁移成本有多高</h2>
+      <p>默认快捷键不同：Pinweld 用 <kbd>⌘⇧A</kbd> 开始截图、<kbd>⌘T</kbd> 把选区焊成贴图、<kbd>F3</kbd> 从剪贴板贴图；Windows 上会自动换成 Ctrl 组合，也可以在「设置 → 快捷键」里改成 Snipaste 的 F1 / F3 习惯。</p>
+      <p>贴图不用重建：Pinweld 的贴图工作区支持多组共 100 张，重启后恢复。可以先并行装两个工具用两周，再决定留哪个。</p>
+
+      <h2 id="faq">常见问题</h2>
+      <div class="faq">
+        <details>
+          <summary>Snipaste 能把截图里的表格导出成 Excel 吗？</summary>
+          <p>Snipaste 的文字识别属于 PRO 能力，不提供表格结构还原。Pinweld 会把行列与合并单元格还原成 TSV、HTML、Markdown 或 .xlsx。</p>
+        </details>
+        <details>
+          <summary>Pinweld 有 Windows 版吗？</summary>
+          <p>有，提供 Windows 10 / 11 的 x64 与 ARM64 安装器，也有 x64 便携版。</p>
+        </details>
+        <details>
+          <summary>两个都能贴图，区别在哪？</summary>
+          <p>贴图本身都支持。Pinweld 的贴图可以直接标注、按 <kbd>L</kbd> 让鼠标点击穿透，并且有重启后仍会恢复的多组工作区。</p>
+        </details>
+        <details>
+          <summary>Pinweld 收费吗？</summary>
+          <p>免费，MIT 开源，没有账号与订阅，也可以自己从源码构建。</p>
+        </details>
+      </div>
+
+      <div class="cta-box">
+        <h2>试试 Pinweld</h2>
+        <p>macOS 14+ / Windows 10 / 11 / Linux，安装包带 SHA256 校验值。</p>
+        <div class="actions">
+          <a class="button button-primary" href="/#download">下载 Pinweld <span aria-hidden="true">↓</span></a>
+          <a class="button" href="https://github.com/Alickx/pinweld">查看源码 <span aria-hidden="true">↗</span></a>
+        </div>
+      </div>
+
+      <p class="article-foot">相关阅读：<a href="/vs/pixpin/">Pinweld vs PixPin</a> · <a href="/guides/screenshot-to-table/">怎么把截图里的表格变成 Excel</a> · <a href="/guides/scrolling-screenshot/">滚动长截图怎么做</a> · <a href="https://alickx.dev/">Alickx.dev</a></p>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <a class="brand" href="/">
+        <img src="/assets/icon.svg" width="32" height="32" alt="">
+        Pinweld
+      </a>
+      <nav aria-label="页脚链接">
+        <a href="https://github.com/Alickx/pinweld">GitHub</a>
+        <a href="https://github.com/Alickx/pinweld/releases">Releases</a>
+        <a href="https://github.com/Alickx/pinweld/blob/main/CHANGELOG.md">更新日志</a>
+        <a href="https://github.com/Alickx/pinweld/blob/main/LICENSE">MIT License</a>
+        <a href="https://alickx.dev/">Alickx.dev</a>
+        <a href="/en/vs/snipaste/" hreflang="en" lang="en">English</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

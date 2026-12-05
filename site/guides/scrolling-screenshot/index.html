@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>怎么截滚动长图：macOS、Windows、Linux 的通用做法</title>
+  <meta name="description" content="滚动长截图的原理、Pinweld 的四步操作、横向长图与拼接失败的四个常见原因。支持 macOS、Windows 与 Linux，单边最高 16,000 px。">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta name="author" content="Alickx">
+  <meta name="theme-color" content="#f7f4ed">
+  <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+  <link rel="canonical" href="https://pinweld.alickx.dev/guides/scrolling-screenshot/">
+  <link rel="alternate" hreflang="zh-CN" href="https://pinweld.alickx.dev/guides/scrolling-screenshot/">
+  <link rel="alternate" hreflang="en" href="https://pinweld.alickx.dev/en/guides/scrolling-screenshot/">
+  <link rel="alternate" hreflang="x-default" href="https://pinweld.alickx.dev/en/guides/scrolling-screenshot/">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Pinweld">
+  <meta property="og:title" content="怎么截滚动长图">
+  <meta property="og:description" content="滚动截图的四步操作，以及拼接失败的常见原因。">
+  <meta property="og:url" content="https://pinweld.alickx.dev/guides/scrolling-screenshot/">
+  <meta property="og:locale" content="zh_CN">
+  <meta property="og:image" content="https://pinweld.alickx.dev/assets/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:type" content="image/png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="怎么截滚动长图">
+  <meta name="twitter:description" content="四步操作与拼接失败原因。">
+  <meta name="twitter:image" content="https://pinweld.alickx.dev/assets/og.png">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/styles.css?v=10">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "HowTo",
+        "@id": "https://pinweld.alickx.dev/guides/scrolling-screenshot/#howto",
+        "name": "怎么截滚动长图",
+        "description": "用滚动截图把长页面拼成一张图的操作步骤。",
+        "inLanguage": "zh-CN",
+        "totalTime": "PT1M",
+        "tool": [{ "@type": "SoftwareApplication", "name": "Pinweld", "url": "https://pinweld.alickx.dev/" }],
+        "step": [
+          { "@type": "HowToStep", "position": 1, "name": "框选滚动区域", "text": "按 ⌘⇧A 进入截图，只框住会滚动的那块区域，不要框整屏。" },
+          { "@type": "HowToStep", "position": 2, "name": "开始滚动捕获", "text": "按 ⌘L 开始，工具会自动滚动并拼接各帧。" },
+          { "@type": "HowToStep", "position": 3, "name": "结束", "text": "滚到内容末尾，或再次按快捷键结束。" },
+          { "@type": "HowToStep", "position": 4, "name": "检查并保存", "text": "检查接缝与重复内容，然后保存、贴图或直接识别文字。" }
+        ]
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "Pinweld", "item": "https://pinweld.alickx.dev/" },
+          { "@type": "ListItem", "position": 2, "name": "教程", "item": "https://pinweld.alickx.dev/guides/scrolling-screenshot/" },
+          { "@type": "ListItem", "position": 3, "name": "滚动长截图", "item": "https://pinweld.alickx.dev/guides/scrolling-screenshot/" }
+        ]
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Mac 能直接截滚动长图吗？",
+            "acceptedAnswer": { "@type": "Answer", "text": "macOS 本身没有内建的滚动长截图功能，需要第三方工具。Pinweld 在 macOS、Windows 与 Linux 上提供同一套滚动捕获。" }
+          },
+          {
+            "@type": "Question",
+            "name": "能截多长？",
+            "acceptedAnswer": { "@type": "Answer", "text": "单边最高 16,000 px，超出部分会被截断。长文档建议分段截取。" }
+          },
+          {
+            "@type": "Question",
+            "name": "横向滚动的表格也能截吗？",
+            "acceptedAnswer": { "@type": "Answer", "text": "可以。横向和纵向用同一个快捷键启动，工具会按滚动方向拼接。" }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body id="top">
+  <a class="skip-link" href="#main">跳到正文</a>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="/">
+        <img src="/assets/icon.svg" width="38" height="38" alt="">
+        Pinweld
+      </a>
+      <nav class="nav" aria-label="主导航">
+        <a href="/#features">功能</a>
+        <a href="/#compare">对比</a>
+        <a href="/#shortcuts">快捷键</a>
+        <a href="/#faq">问答</a>
+      </nav>
+      <div class="header-actions">
+        <a class="lang-switch" href="/en/guides/scrolling-screenshot/" hreflang="en" lang="en" aria-label="Read in English">EN</a>
+        <a class="button button-small" href="/#download">下载 <span aria-hidden="true">↓</span></a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="wrap article" tabindex="-1">
+    <nav class="breadcrumb" aria-label="面包屑">
+      <ol>
+        <li><a href="/">Pinweld</a></li>
+        <li><a href="/#features">教程</a></li>
+        <li aria-current="page">滚动长截图</li>
+      </ol>
+    </nav>
+
+    <header class="article-head">
+      <p class="eyebrow">GUIDE / SCROLL CAPTURE</p>
+      <h1>怎么截滚动长图？</h1>
+      <p class="article-lede">滚动长截图不是「截全页」，而是让工具自动滚动、把多帧拼成一张。要成功只有一条原则：框住真正会滚动的那块区域，并让固定头尾不要出现在截图里。</p>
+      <p class="article-meta">更新于 2026-12-05 · macOS / Windows / Linux</p>
+    </header>
+
+    <div class="article-body">
+      <div class="callout">
+        <p><strong>一句话结论：</strong>先隐藏吸顶导航和悬浮按钮，只框滚动容器，再按 <kbd>⌘L</kbd> 让它自己滚。整屏框选是接缝错位最常见的原因。</p>
+      </div>
+
+      <h2 id="before">开始之前看三件事</h2>
+      <ul>
+        <li><strong>滚动容器。</strong>聊天记录、代码列表、PDF 阅读器都只在一个区域内滚动，框选范围要落在这个区域内。</li>
+        <li><strong>固定元素。</strong>吸顶导航、返回顶部按钮、悬浮客服会出现在每一帧里，被拼成重复内容。</li>
+        <li><strong>懒加载。</strong>图片和列表在滚动时才加载，滚动速度过快可能留下空白帧。</li>
+      </ul>
+
+      <h2 id="steps">四步截完</h2>
+      <ol>
+        <li>按 <kbd>⌘⇧A</kbd>（Windows 为 Ctrl+Shift+A）进入截图，框住滚动区域。</li>
+        <li>按 <kbd>⌘L</kbd> 开始滚动捕获，工具自动滚动并拼接帧。</li>
+        <li>滚到内容末尾，或再次按快捷键结束。</li>
+        <li>检查接缝、重复行与缺失图片，然后保存、贴图或直接 <kbd>⌘R</kbd> 识别文字。</li>
+      </ol>
+      <p>单边最高 16,000 px；超长的文档建议按章节分段截取，既不会截断，也方便后续识别。</p>
+
+      <h2 id="horizontal">横向长图</h2>
+      <p>宽表格和横向时间轴用同一个快捷键启动，工具按实际滚动方向拼接。框选时注意把表头行一起框进去，横滚之后它才是唯一定位参照。</p>
+
+      <h2 id="failures">拼接失败的四个原因</h2>
+      <ul>
+        <li><strong>框到了固定界面。</strong>侧边栏、吸顶栏、悬浮按钮每帧都在，必然重复。</li>
+        <li><strong>滚动区里有视频或动图。</strong>帧之间内容变化，拼接会出现撕裂。</li>
+        <li><strong>内容仍在加载。</strong>等页面稳定，或先滚一遍预加载。</li>
+        <li><strong>超出长度上限。</strong>单边超过 16,000 px 会被截断，需要分段。</li>
+      </ul>
+
+      <h2 id="faq">常见问题</h2>
+      <div class="faq">
+        <details>
+          <summary>Mac 能直接截滚动长图吗？</summary>
+          <p>macOS 本身没有内建的滚动长截图，需要第三方工具。Pinweld 在 macOS、Windows 与 Linux 上是同一套操作。</p>
+        </details>
+        <details>
+          <summary>能截多长？</summary>
+          <p>单边最高 16,000 px，超出会被截断，长文档建议分段。</p>
+        </details>
+        <details>
+          <summary>横向滚动的表格也能截吗？</summary>
+          <p>可以，用同一个快捷键启动，工具按滚动方向拼接。</p>
+        </details>
+      </div>
+
+      <div class="cta-box">
+        <h2>截一张试试</h2>
+        <p>纵向、横向滚动捕获，截图后可直接标注、贴图或识别文字。</p>
+        <div class="actions">
+          <a class="button button-primary" href="/#download">下载 Pinweld <span aria-hidden="true">↓</span></a>
+          <a class="button" href="https://github.com/Alickx/pinweld">查看源码 <span aria-hidden="true">↗</span></a>
+        </div>
+      </div>
+
+      <p class="article-foot">相关阅读：<a href="/guides/screenshot-to-table/">截图表格转 Excel</a> · <a href="/vs/snipaste/">Pinweld vs Snipaste</a> · <a href="/vs/pixpin/">Pinweld vs PixPin</a> · <a href="https://alickx.dev/">Alickx.dev</a></p>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <a class="brand" href="/">
+        <img src="/assets/icon.svg" width="32" height="32" alt="">
+        Pinweld
+      </a>
+      <nav aria-label="页脚链接">
+        <a href="https://github.com/Alickx/pinweld">GitHub</a>
+        <a href="https://github.com/Alickx/pinweld/releases">Releases</a>
+        <a href="https://github.com/Alickx/pinweld/blob/main/CHANGELOG.md">更新日志</a>
+        <a href="https://github.com/Alickx/pinweld/blob/main/LICENSE">MIT License</a>
+        <a href="https://alickx.dev/">Alickx.dev</a>
+        <a href="/en/guides/scrolling-screenshot/" hreflang="en" lang="en">English</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

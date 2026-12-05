@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pinweld 和 PixPin 怎么选：开源与会员制的差别</title>
+  <meta name="description" content="Pinweld 与 PixPin 对比：授权方式、平台覆盖、贴图工作区、离线 OCR、表格结构还原与公式转 LaTeX。附选择建议与各自的适用场景。">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta name="author" content="Alickx">
+  <meta name="theme-color" content="#f7f4ed">
+  <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+  <link rel="canonical" href="https://pinweld.alickx.dev/vs/pixpin/">
+  <link rel="alternate" hreflang="zh-CN" href="https://pinweld.alickx.dev/vs/pixpin/">
+  <link rel="alternate" hreflang="en" href="https://pinweld.alickx.dev/en/vs/pixpin/">
+  <link rel="alternate" hreflang="x-default" href="https://pinweld.alickx.dev/en/vs/pixpin/">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Pinweld">
+  <meta property="og:title" content="Pinweld 和 PixPin 怎么选：开源与会员制的差别">
+  <meta property="og:description" content="授权、平台、贴图工作区、表格 OCR 四个维度对比 Pinweld 与 PixPin。">
+  <meta property="og:url" content="https://pinweld.alickx.dev/vs/pixpin/">
+  <meta property="og:locale" content="zh_CN">
+  <meta property="og:image" content="https://pinweld.alickx.dev/assets/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:type" content="image/png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Pinweld 和 PixPin 怎么选">
+  <meta name="twitter:description" content="授权、平台、贴图工作区与表格 OCR 对比。">
+  <meta name="twitter:image" content="https://pinweld.alickx.dev/assets/og.png">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <link rel="stylesheet" href="/styles.css?v=10">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Article",
+        "@id": "https://pinweld.alickx.dev/vs/pixpin/#article",
+        "headline": "Pinweld 和 PixPin 怎么选：开源与会员制的差别",
+        "description": "从授权、平台、贴图工作区、离线 OCR 与表格结构还原对比 Pinweld 与 PixPin。",
+        "inLanguage": "zh-CN",
+        "datePublished": "2026-12-05",
+        "dateModified": "2026-12-05",
+        "mainEntityOfPage": "https://pinweld.alickx.dev/vs/pixpin/",
+        "image": "https://pinweld.alickx.dev/assets/og.png",
+        "author": { "@type": "Person", "name": "Alickx", "url": "https://alickx.dev/" },
+        "publisher": { "@type": "Person", "name": "Alickx", "url": "https://alickx.dev/" },
+        "about": { "@type": "SoftwareApplication", "name": "Pinweld", "url": "https://pinweld.alickx.dev/" },
+        "mentions": { "@type": "SoftwareApplication", "name": "PixPin", "url": "https://pixpin.cn/" }
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "Pinweld", "item": "https://pinweld.alickx.dev/" },
+          { "@type": "ListItem", "position": 2, "name": "对比", "item": "https://pinweld.alickx.dev/#compare" },
+          { "@type": "ListItem", "position": 3, "name": "Pinweld vs PixPin", "item": "https://pinweld.alickx.dev/vs/pixpin/" }
+        ]
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "PixPin 和 Pinweld 都能 OCR，区别在哪？",
+            "acceptedAnswer": { "@type": "Answer", "text": "区别在结构还原与授权。Pinweld 会把表格的行列和合并单元格还原成 TSV、HTML、Markdown 或 .xlsx，并支持公式转 LaTeX，这些都在免费范围内；PixPin 的进阶表格能力属于会员功能。" }
+          },
+          {
+            "@type": "Question",
+            "name": "Pinweld 支持 Linux 吗？",
+            "acceptedAnswer": { "@type": "Answer", "text": "支持。提供 x86_64 与 ARM64 的 tar.gz、deb 与 rpm。PixPin 目前只有 Windows 与 macOS 版本。" }
+          },
+          {
+            "@type": "Question",
+            "name": "两者都能贴图，工作区有什么不同？",
+            "acceptedAnswer": { "@type": "Answer", "text": "Pinweld 的贴图工作区分组保存，最多 32 组 100 张，重启后恢复，并支持按 L 让鼠标点击穿透；贴图本身可以直接标注。" }
+          },
+          {
+            "@type": "Question",
+            "name": "Pinweld 有录屏或 GIF 吗？",
+            "acceptedAnswer": { "@type": "Answer", "text": "没有。Pinweld 专注截图、标注、桌面贴图与离线识别，不做录屏和 GIF 录制；需要录屏时建议继续搭配专门的录屏工具。" }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body id="top">
+  <a class="skip-link" href="#main">跳到正文</a>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="/">
+        <img src="/assets/icon.svg" width="38" height="38" alt="">
+        Pinweld
+      </a>
+      <nav class="nav" aria-label="主导航">
+        <a href="/#features">功能</a>
+        <a href="/#compare">对比</a>
+        <a href="/#shortcuts">快捷键</a>
+        <a href="/#faq">问答</a>
+      </nav>
+      <div class="header-actions">
+        <a class="lang-switch" href="/en/vs/pixpin/" hreflang="en" lang="en" aria-label="Read in English">EN</a>
+        <a class="button button-small" href="/#download">下载 <span aria-hidden="true">↓</span></a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="wrap article" tabindex="-1">
+    <nav class="breadcrumb" aria-label="面包屑">
+      <ol>
+        <li><a href="/">Pinweld</a></li>
+        <li><a href="/#compare">对比</a></li>
+        <li aria-current="page">vs PixPin</li>
+      </ol>
+    </nav>
+
+    <header class="article-head">
+      <p class="eyebrow">COMPARE / PIXPIN</p>
+      <h1>Pinweld 和 PixPin 怎么选？</h1>
+      <p class="article-lede">两者都强在「截图 + 贴图 + OCR」，差别在授权和功能边界：Pinweld 是 MIT 开源、覆盖 macOS / Windows / Linux，表格结构还原与公式转 LaTeX 都在免费范围；PixPin 闭源、功能线更宽（长截图、贴图、录屏类能力），进阶能力需要会员。</p>
+      <p class="article-meta">更新于 2026-12-05 · 基于公开版本 · 以官方说明为准</p>
+    </header>
+
+    <div class="article-body">
+      <div class="callout">
+        <p><strong>一句话结论：</strong>要开源可审计、要 Linux、要把截图里的表格变成可编辑文件，选 Pinweld；想要更宽的功能面、愿意为会员付费、只用 Windows 或 macOS，PixPin 也很合适。</p>
+      </div>
+
+      <h2 id="table">关键差异</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Pinweld 与 PixPin 能力对比">
+        <table>
+          <thead>
+            <tr><th scope="col">能力</th><th scope="col" class="pinweld-col">Pinweld</th><th scope="col">PixPin</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">授权</th><td class="pinweld-col">MIT 开源，免费</td><td>闭源，基础免费 / 会员</td></tr>
+            <tr><th scope="row">平台</th><td class="pinweld-col">macOS 14+、Windows 10/11、Linux</td><td>Windows、macOS</td></tr>
+            <tr><th scope="row">滚动长截图</th><td class="pinweld-col">纵向 + 横向</td><td>支持</td></tr>
+            <tr><th scope="row">贴图工作区</th><td class="pinweld-col">32 组 / 100 张，重启恢复</td><td>支持贴图与贴图组</td></tr>
+            <tr><th scope="row">离线文字 OCR</th><td class="pinweld-col">Vision + ONNX 双引擎</td><td>支持，进阶能力需会员</td></tr>
+            <tr><th scope="row">表格结构还原</th><td class="pinweld-col">TSV / HTML / Markdown / .xlsx</td><td>需会员</td></tr>
+            <tr><th scope="row">公式转 LaTeX</th><td class="pinweld-col">本机离线</td><td>需会员</td></tr>
+            <tr><th scope="row">录屏 / GIF</th><td class="pinweld-col">不做，专注截图与贴图</td><td>提供</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="footnote">对比基于 2026 年 12 月的公开版本；PixPin 的功能划分与价格请以其官方页面为准。</p>
+
+      <h2 id="choose-pinweld">什么情况下选 Pinweld</h2>
+      <ul>
+        <li><strong>你要 Linux 版。</strong>PixPin 目前只有 Windows 与 macOS，Pinweld 三个平台都有安装包。</li>
+        <li><strong>表格要能继续算。</strong>行列、合并单元格会保留，导出 .xlsx 后公式和格式不用重排。</li>
+        <li><strong>你不想订阅。</strong>表格识别、公式转 LaTeX、贴图工作区都不在付费墙后面。</li>
+        <li><strong>你关心实现。</strong>MIT 源码可审计，也能自己构建，不依赖单一厂商的更新节奏。</li>
+      </ul>
+
+      <h2 id="choose-pixpin">什么情况下继续用 PixPin</h2>
+      <ul>
+        <li><strong>你需要录屏或 GIF。</strong>Pinweld 不做这件事，这类需求应该交给专门的录屏工具或 PixPin。</li>
+        <li><strong>你只用 Windows / macOS，且习惯它的交互。</strong>PixPin 在中文场景下打磨得细，切换成本不低。</li>
+        <li><strong>你愿意为会员付费换功能面。</strong>功能更多、更新更频繁是它的优势。</li>
+      </ul>
+
+      <h2 id="pins">贴图体验的差别</h2>
+      <p>Pinweld 把贴图当成工作区：最多 32 组、100 张，重启后恢复，贴图可以直接标注，按 <kbd>L</kbd> 让鼠标点击穿透到下面的窗口。适合「一边看参考图一边改稿」的流程。</p>
+      <p>PixPin 的贴图更偏「快速取用」，配合它的长截图与 OCR 一起用比较顺手。两者的取舍不是谁更强，而是你把贴图当临时便签还是当工作台。</p>
+
+      <h2 id="faq">常见问题</h2>
+      <div class="faq">
+        <details>
+          <summary>PixPin 和 Pinweld 都能 OCR，区别在哪？</summary>
+          <p>区别在结构还原与授权。Pinweld 会把行列和合并单元格还原成 TSV、HTML、Markdown 或 .xlsx，并支持公式转 LaTeX，且都在免费范围；PixPin 的进阶表格能力属于会员功能。</p>
+        </details>
+        <details>
+          <summary>Pinweld 支持 Linux 吗？</summary>
+          <p>支持，提供 x86_64 与 ARM64 的 tar.gz、deb 与 rpm。</p>
+        </details>
+        <details>
+          <summary>两者都能贴图，工作区有什么不同？</summary>
+          <p>Pinweld 的贴图分组保存，最多 32 组 100 张，重启后恢复，并支持鼠标点击穿透。</p>
+        </details>
+        <details>
+          <summary>Pinweld 有录屏或 GIF 吗？</summary>
+          <p>没有。Pinweld 专注截图、标注、桌面贴图与离线识别，不做录屏；这类需求建议搭配专门的录屏工具。</p>
+        </details>
+      </div>
+
+      <div class="cta-box">
+        <h2>试试 Pinweld</h2>
+        <p>macOS 14+ / Windows 10 / 11 / Linux，MIT 开源，安装包附 SHA256 校验值。</p>
+        <div class="actions">
+          <a class="button button-primary" href="/#download">下载 Pinweld <span aria-hidden="true">↓</span></a>
+          <a class="button" href="https://github.com/Alickx/pinweld">查看源码 <span aria-hidden="true">↗</span></a>
+        </div>
+      </div>
+
+      <p class="article-foot">相关阅读：<a href="/vs/snipaste/">Pinweld vs Snipaste</a> · <a href="/guides/screenshot-to-table/">怎么把截图里的表格变成 Excel</a> · <a href="/guides/scrolling-screenshot/">滚动长截图怎么做</a> · <a href="https://alickx.dev/">Alickx.dev</a></p>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <a class="brand" href="/">
+        <img src="/assets/icon.svg" width="32" height="32" alt="">
+        Pinweld
+      </a>
+      <nav aria-label="页脚链接">
+        <a href="https://github.com/Alickx/pinweld">GitHub</a>
+        <a href="https://github.com/Alickx/pinweld/releases">Releases</a>
+        <a href="https://github.com/Alickx/pinweld/blob/main/CHANGELOG.md">更新日志</a>
+        <a href="https://github.com/Alickx/pinweld/blob/main/LICENSE">MIT License</a>
+        <a href="https://alickx.dev/">Alickx.dev</a>
+        <a href="/en/vs/pixpin/" hreflang="en" lang="en">English</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>
