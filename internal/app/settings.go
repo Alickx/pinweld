@@ -59,6 +59,7 @@ type prefs struct {
 	OCREngine       string            `json:"ocrEngine,omitempty"`
 	ModelMirror     string            `json:"modelMirror,omitempty"`
 	Privacy         privacyPrefs      `json:"privacy"`
+	Beautify        beautifyPrefs     `json:"beautify"`
 	AutoCheckUpdate *bool             `json:"autoCheckUpdate,omitempty"`
 	// RunAsAdmin starts the app with administrator rights, so that global
 	// hotkeys work while a window running as administrator is in front.
@@ -85,7 +86,7 @@ func defaultOCREngine() string {
 func defaultPrefs() prefs {
 	return prefs{CaptureShortcut: defaultCaptureShortcut, PinShortcut: defaultPinShortcut, RepeatShortcut: defaultRepeatShortcut,
 		WindowShortcut: defaultWindowShortcut, ControlPick: true, HistoryLimit: history.DefaultLimit, OutputFormat: "PNG", Filename: defaultFilename,
-		OCREngine: defaultOCREngine(), Privacy: defaultPrivacyPrefs(), AutoCheckUpdate: boolPtr(true)}
+		OCREngine: defaultOCREngine(), Privacy: defaultPrivacyPrefs(), Beautify: defaultBeautifyPrefs(), AutoCheckUpdate: boolPtr(true)}
 }
 
 func ocrModelsDir() string {
@@ -147,6 +148,17 @@ func loadPrefs() prefs {
 	if err := json.Unmarshal(data, &p); err != nil {
 		log.Println("prefs:", err)
 		return defaultPrefs()
+	}
+	// Settings written before screenshot beautification existed keep the
+	// plain output they had; only a fresh install starts with it on.
+	var stored struct {
+		Beautify json.RawMessage `json:"beautify"`
+	}
+	if json.Unmarshal(data, &stored) == nil && len(stored.Beautify) == 0 {
+		p.Beautify = defaultBeautifyPrefs()
+		p.Beautify.Enabled = false
+	} else {
+		p.Beautify = normalizeBeautifyPrefs(p.Beautify)
 	}
 	delete(p.Shortcuts, "pin-recognize")
 	if p.CaptureShortcut == "" {
@@ -429,6 +441,14 @@ func (s *settings) save() {
 		s.page, s.err = page, err.Error()
 		return
 	}
+	if next.Beautify.Background == beautifyBackgroundCustom {
+		if _, ok := parseHexColor(strings.TrimSpace(next.Beautify.Color)); !ok {
+			s.page = pageBeautify
+			s.err = "自定义背景色无效，请填写 #RGB 或 #RRGGBB。"
+			return
+		}
+	}
+	next.Beautify = normalizeBeautifyPrefs(next.Beautify)
 	next.Filename = strings.TrimSpace(next.Filename)
 	if !validFilename(next.Filename) {
 		s.page = pageOutput

@@ -180,7 +180,7 @@ func TestSmartRepairRebuildsBackgroundAndRedactionFlattens(t *testing.T) {
 	}
 	zone := redactions[0]
 	job.annots = append(job.annots, annot{tool: toolRedact, from: pt{X: zone.X, Y: zone.Y}, to: pt{X: zone.maxX(), Y: zone.maxY()}})
-	img, project := job.output()
+	img, project := job.output(false)
 	data, err := project.encode()
 	if img.RGBAAt(center.X, center.Y) != (color.RGBA{A: 255}) || project.base != img || len(data) != 0 || err != nil || len(project.marks) != 0 {
 		t.Fatalf("privacy output must contain only the irreversibly masked raster: %v", err)

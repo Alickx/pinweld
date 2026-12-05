@@ -13,15 +13,16 @@ import (
 )
 
 const (
-	pageGeneral = "general"
-	pageCapture = "capture"
-	pageToolbar = "toolbar"
-	pageOutput  = "output"
-	pageOCR     = "ocr"
-	pagePrivacy = "privacy"
-	pageHistory = "history"
-	pagePalette = "palette"
-	pageUpdate  = "update"
+	pageGeneral  = "general"
+	pageCapture  = "capture"
+	pageBeautify = "beautify"
+	pageToolbar  = "toolbar"
+	pageOutput   = "output"
+	pageOCR      = "ocr"
+	pagePrivacy  = "privacy"
+	pageHistory  = "history"
+	pagePalette  = "palette"
+	pageUpdate   = "update"
 )
 
 const (
@@ -32,6 +33,7 @@ const (
 var settingsPages = [...]struct{ id, section, title, description string }{
 	{pageGeneral, sectionFeature, "通用", ""},
 	{pageCapture, sectionFeature, "截图与拾取", "选择截图中包含的内容，以及悬停时的拾取方式。"},
+	{pageBeautify, sectionFeature, "截图美化", "为复制和保存的截图加上留白、圆角、柔和阴影与渐变背景，适合直接分享与演示。"},
 	{pageToolbar, sectionFeature, "截图工具栏", "勾选主栏工具并拖拽或点上下键调整顺序；未勾选的项自动收入「更多」。"},
 	{pageOutput, sectionFeature, "保存与导出", "设置保存位置、图像格式和文件名。"},
 	{pageOCR, sectionFeature, "文字与表格识别", "选择本地识别方式，管理高精度离线识别文件。"},
@@ -151,6 +153,8 @@ func (s *settings) view(c *ui.Context) {
 						s.generalPage(c)
 					case pageCapture:
 						s.capturePage(c)
+					case pageBeautify:
+						s.beautifyPage(c)
 					case pageToolbar:
 						s.toolbarPage(c)
 					case pageOutput:
@@ -225,6 +229,137 @@ func (s *settings) capturePage(c *ui.Context) {
 			settingsNote(c, "未授予辅助功能权限，目前只能拾取整个窗口。")
 			ui.Button(c.Key("grant-accessibility"), "去授权…").Disabled(s.saving).OnClick(askAccessibility)
 		}
+	})
+}
+
+func (s *settings) beautifyPage(c *ui.Context) {
+	b := &s.draft.Beautify
+	settingsCard(c, "beautify-toggle", "截图美化", func() {
+		ui.Checkbox(c.Key("beautify-enabled"), &b.Enabled, "复制与保存时自动添加背景和阴影").Disabled(s.saving)
+		settingsNote(c, "只影响复制、保存的成品图和它们的历史记录；贴图、打印、长截图和白板保持原样。")
+	})
+	settingsCard(c, "beautify-preview", "预览", func() {
+		s.beautifyPreview(c, *b)
+	})
+	settingsCard(c, "beautify-layout", "留白、圆角与阴影", func() {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "留白").Width(64)
+			ui.StepSlider(c.Key("beautify-padding"), &b.Padding, beautifyMinPadding, beautifyMaxPadding, 2).Label("留白").Grow(1)
+			ui.Text(c, fmt.Sprintf("%d pt", int(b.Padding))).Width(52).FontSize(12).TextColor(c.Theme().TextMuted)
+		})
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "圆角").Width(64)
+			ui.StepSlider(c.Key("beautify-radius"), &b.Radius, beautifyMinRadius, beautifyMaxRadius, 1).Label("圆角").Grow(1)
+			ui.Text(c, fmt.Sprintf("%d pt", int(b.Radius))).Width(52).FontSize(12).TextColor(c.Theme().TextMuted)
+		})
+		shadow := (*float64)(&b.Shadow)
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "阴影").Width(64)
+			ui.StepSlider(c.Key("beautify-shadow"), shadow, beautifyMinShadow, beautifyMaxShadow, 1).Label("阴影").Grow(1)
+			ui.Text(c, fmt.Sprintf("%d%%", int(b.Shadow))).Width(52).FontSize(12).TextColor(c.Theme().TextMuted)
+		})
+		settingsNote(c, "留白与圆角按点计算；阴影越深，图片下方留出的过渡空间也越大。")
+	})
+	settingsCard(c, "beautify-background", "背景", func() {
+		for offset := 0; offset < len(beautifyPresets); offset += 5 {
+			ui.Row(c.Key(fmt.Sprintf("beautify-presets-%d", offset))).Gap(8).Children(func() {
+				for index := offset; index < offset+5; index++ {
+					if index >= len(beautifyPresets) {
+						ui.Box(c.Key(fmt.Sprintf("beautify-preset-filler-%d", index))).Grow(1)
+						continue
+					}
+					preset := beautifyPresets[index]
+					selected := b.Background == preset.id
+					border, width := c.Theme().Border, float32(1)
+					if selected {
+						border, width = c.Theme().Accent, 2
+					}
+					ui.Column(c.Key("beautify-preset-" + preset.id)).Gap(4).Grow(1).MinWidth(0).Children(func() {
+						ui.Box(c.Key("beautify-swatch-"+preset.id)).Height(38).Radius(6).Gradient(preset.from, preset.to, 135).
+							Border(width, border).Label(preset.name).Cursor(ui.CursorPointer).
+							OnClick(func() {
+								b.Background, b.Enabled = preset.id, true
+							})
+						ui.Text(c, preset.name).FontSize(11).TextColor(c.Theme().TextMuted)
+					})
+				}
+			})
+		}
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			swatch := ui.Color{R: 0xEF, G: 0xF2, B: 0xF7, A: 255}
+			if parsed, ok := parseHexColor(b.Color); ok {
+				swatch = parsed
+			}
+			selected := b.Background == beautifyBackgroundCustom
+			border, width := c.Theme().Border, float32(1)
+			if selected {
+				border, width = c.Theme().Accent, 2
+			}
+			ui.Box(c.Key("beautify-swatch-custom")).Size(38, 38).Radius(6).Background(swatch).Border(width, border).
+				Label("自定义背景色").Cursor(ui.CursorPointer).OnClick(func() {
+				b.Background, b.Enabled = beautifyBackgroundCustom, true
+				if _, ok := parseHexColor(b.Color); !ok {
+					b.Color = "#EAF2FE"
+				}
+			})
+			ui.TextInput(c.Key("beautify-color"), &b.Color).Label("自定义背景色").Placeholder("#EAF2FE").Grow(1).Disabled(s.saving).
+				OnChange(func() { b.Background, b.Enabled = beautifyBackgroundCustom, true })
+		})
+		settingsNote(c, "点击色块即可启用对应的渐变；自定义背景支持 #RGB 与 #RRGGBB。")
+	})
+}
+
+// The miniature of the beautify settings preview: a fixed height, and the
+// least room the stand-in window needs inside its frame.
+const (
+	beautifyPreviewHeight  float32 = 190
+	beautifyPreviewMinCard float32 = 106
+)
+
+// beautifyPreviewPadding keeps the preview's margin inside its fixed frame:
+// however large a padding the draft asks for, the stand-in window shrinks
+// rather than spilling out of its card.
+func beautifyPreviewPadding(padding float64) float32 {
+	available := max((beautifyPreviewHeight-beautifyPreviewMinCard)/2, 2)
+	return min(max(float32(padding)*0.45, 4), available)
+}
+
+// beautifyPreview draws a miniature of the output: the same paper, margin,
+// rounded corners and shadow, around a stand-in window.
+func (s *settings) beautifyPreview(c *ui.Context, b beautifyPrefs) {
+	from, to := b.colors()
+	padding := beautifyPreviewPadding(b.Padding)
+	radius := min(max(float32(b.Radius)*0.7, 0), 22)
+	level := min(max(float64(b.Shadow)/beautifyMaxShadow, 0), 1)
+	ui.Box(c.Key("beautify-preview-canvas")).Height(beautifyPreviewHeight).Radius(8).Clip().Gradient(from, to, 135).Children(func() {
+		ui.Column(c).Fill().Padding(padding).Children(func() {
+			card := ui.Box(c.Key("beautify-preview-card")).Fill().Radius(radius).Background(ui.RGB(255, 255, 255))
+			if level > 0 {
+				card.Shadow(0, max(3, 2+float32(level)*6), max(8, 6+float32(level)*20), 0, ui.RGBA(0, 0, 0, 0.12+0.34*float32(level)))
+			}
+			card.Children(func() {
+				// The window's contents stay inside the rounded corners, however
+				// small the frame leaves the card.
+				ui.Box(c.Key("beautify-preview-inner")).Fill().ClipInset(0, 0, 0, 0, radius).Children(func() {
+					ui.Column(c).Fill().Padding(12).Gap(7).Children(func() {
+						ui.Row(c).Gap(5).Children(func() {
+							ui.Box(c).Size(7, 7).Radius(4).Background(ui.RGB(0xF2, 0x6B, 0x5E))
+							ui.Box(c).Size(7, 7).Radius(4).Background(ui.RGB(0xF5, 0xBE, 0x4F))
+							ui.Box(c).Size(7, 7).Radius(4).Background(ui.RGB(0x5F, 0xC4, 0x54))
+						})
+						ui.Box(c).Height(6).WidthPercent(46).Radius(3).Background(ui.RGB(0xDC, 0xE3, 0xEE))
+						ui.Box(c).Height(6).WidthPercent(82).Radius(3).Background(ui.RGB(0xEC, 0xF0, 0xF6))
+						ui.Box(c).Height(6).WidthPercent(68).Radius(3).Background(ui.RGB(0xEC, 0xF0, 0xF6))
+						ui.Box(c).Grow(1).MinHeight(0)
+						ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+							ui.Box(c).Height(18).WidthPercent(28).Radius(5).Background(ui.RGB(0xE8, 0xF0, 0xFE))
+							ui.Box(c).Grow(1)
+							ui.Box(c).Height(18).WidthPercent(20).Radius(5).Background(ui.RGB(0x12, 0x7B, 0xEE))
+						})
+					})
+				})
+			})
+		})
 	})
 }
 
@@ -691,6 +826,8 @@ func (s *settings) resetPage() {
 		s.draft.RunAsAdmin = defaults.RunAsAdmin
 	case pageCapture:
 		s.draft.IncludeCursor, s.draft.ControlPick = defaults.IncludeCursor, defaults.ControlPick
+	case pageBeautify:
+		s.draft.Beautify = defaults.Beautify
 	case pageToolbar:
 		s.toolbarOrder = defaultToolbarOrder()
 	case pageOutput:

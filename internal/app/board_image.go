@@ -334,7 +334,7 @@ func (s *session) copyBoardImage() {
 	s.flash("正在复制白板…")
 	s.refresh(nil)
 	go func() {
-		img, _ := job.output()
+		img, _ := job.output(false)
 		var err error
 		var data []byte
 		if img == nil {

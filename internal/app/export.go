@@ -24,6 +24,7 @@ type renderJob struct {
 	replayed   *image.RGBA
 	base       *image.RGBA
 	background *boardBackground
+	beautify   *beautifyStyle
 	skipRegion bool
 	rounded    bool
 }
@@ -75,24 +76,39 @@ func (s *session) renderJob() *renderJob {
 	if !s.hasSel || s.sel.empty() {
 		return nil
 	}
-	return &renderJob{
+	job := &renderJob{
 		sel:    s.sel,
 		scale:  scale,
 		shots:  s.shots(),
 		annots: append([]annot(nil), s.annots.list...),
 		base:   s.projectBase(), background: background, skipRegion: s.windowCapture, rounded: s.rounded,
 	}
+	// A picture already rendered on a beautified background is done; adding
+	// another margin around it would frame the frame.
+	if s.project == nil || !s.project.beautified {
+		job.beautify = s.app.beautifyFor(float64(scale))
+	}
+	return job
 }
 
-// render draws the job as the picture to copy, save or pin: the frozen
-// pixels of every display it covers, at the scale of the display it starts
-// on, with what was drawn on them.
+// beautifyFor resolves the global screenshot look for an output at scale.
+func (a *app) beautifyFor(scale float64) *beautifyStyle {
+	if a == nil {
+		return nil
+	}
+	return a.prefs.Beautify.resolve(scale)
+}
+
+// render draws the job without the global screenshot frame: the plain pixels
+// used for printing, recognition and content understanding.
 func (j *renderJob) render() *image.RGBA {
-	img, _ := j.output()
+	img, _ := j.output(false)
 	return img
 }
 
-func (j *renderJob) output() (*image.RGBA, *captureProject) {
+// output draws the job. beautify adds the global background and shadow, for
+// the outputs that leave the app as a finished picture: copying and saving.
+func (j *renderJob) output(beautify bool) (*image.RGBA, *captureProject) {
 	if j.replayed != nil {
 		return j.replayed, flatProject(j.replayed, float64(j.scale))
 	}
@@ -112,10 +128,43 @@ func (j *renderJob) output() (*image.RGBA, *captureProject) {
 		project.radius = 16
 	}
 	img := project.render()
+	if beautify && j.beautify != nil {
+		if styled, err := j.beautify.apply(img); err == nil {
+			return styled, j.beautifiedProject(project, styled)
+		}
+	}
 	if hasRedaction(project.marks) {
 		return img, flatProject(img, float64(j.scale))
 	}
 	return img, project
+}
+
+// beautifiedProject keeps the annotations editable on the framed picture: the
+// base becomes the rendered frame, the marks move with the margin, and the
+// project remembers that it is already beautified.
+func (j *renderJob) beautifiedProject(source *captureProject, styled *image.RGBA) *captureProject {
+	scale := float64(j.scale)
+	if scale < 0.25 {
+		scale = 0.25
+	}
+	margin := float32(j.beautify.margin()) / float32(scale)
+	if hasRedaction(source.marks) {
+		// The frame already carries the redaction, and the project must not
+		// keep the pixels under it: store the finished picture alone.
+		project := flatProject(styled, scale)
+		project.beautified = true
+		return project
+	}
+	project := &captureProject{
+		base:       styled,
+		size:       box{W: float32(float64(styled.Bounds().Dx()) / scale), H: float32(float64(styled.Bounds().Dy()) / scale)},
+		scale:      float32(scale),
+		beautified: true,
+	}
+	for _, mark := range source.marks {
+		project.marks = append(project.marks, mark.moved(margin, margin))
+	}
+	return project
 }
 
 // shots returns the frozen picture of every display, as the capture holds
@@ -165,7 +214,7 @@ func (s *session) copyAndClose() {
 	out := a.localOutput()
 	s.close()
 	go func() {
-		img, project := job.output()
+		img, project := job.output(true)
 		if img == nil {
 			a.notify("复制失败", "选区是空的")
 			return
@@ -205,7 +254,7 @@ func (s *session) saveAndClose(quick bool) {
 	out, instant := a.localOutput(), time.Now()
 	s.close()
 	go func() {
-		img, project := job.output()
+		img, project := job.output(true)
 		if img == nil {
 			return
 		}
@@ -240,7 +289,7 @@ func (s *session) pinAndClose() {
 	out := a.localOutput()
 	s.close()
 	go func() {
-		img, project := job.output()
+		img, project := job.output(false)
 		if img == nil {
 			a.notify("贴图失败", "选区是空的")
 			return
@@ -352,7 +401,7 @@ func (s *session) saveBoard(quick bool) {
 	s.flash("正在保存白板…")
 	s.refresh(nil)
 	go func() {
-		img, project := job.output()
+		img, project := job.output(false)
 		var path string
 		var err error
 		if img == nil {
@@ -395,7 +444,7 @@ func (s *session) pinBoard() {
 	s.flash("正在生成贴图…")
 	s.refresh(nil)
 	go func() {
-		img, project := job.output()
+		img, project := job.output(false)
 		var err error
 		if img == nil {
 			err = errBoardImageEmpty

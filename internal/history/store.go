@@ -32,15 +32,16 @@ var validID = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
 // Entry describes the final, annotated pixels, rather than a whole desktop.
 type Entry struct {
-	ID        string    `json:"id"`
-	CreatedAt time.Time `json:"createdAt"`
-	Width     int       `json:"width"`
-	Height    int       `json:"height"`
-	Scale     float64   `json:"scale"`
-	Action    string    `json:"action"`
-	Bytes     int64     `json:"bytes"`
-	Project   bool      `json:"project,omitempty"`
-	Favorite  bool      `json:"favorite,omitempty"`
+	ID         string    `json:"id"`
+	CreatedAt  time.Time `json:"createdAt"`
+	Width      int       `json:"width"`
+	Height     int       `json:"height"`
+	Scale      float64   `json:"scale"`
+	Action     string    `json:"action"`
+	Bytes      int64     `json:"bytes"`
+	Project    bool      `json:"project,omitempty"`
+	Beautified bool      `json:"beautified,omitempty"`
+	Favorite   bool      `json:"favorite,omitempty"`
 }
 
 type manifest struct {
@@ -133,10 +134,10 @@ func thumbnail(img image.Image) image.Image {
 // It keeps the newest limit images, with at most 256 MiB of encoded pixels.
 // A zero limit disables recording and leaves existing images available.
 func (s *Store) Add(img image.Image, scale float64, action string, limit int) (Entry, error) {
-	return s.AddProject(img, scale, action, limit, nil)
+	return s.AddProject(img, scale, action, limit, nil, false)
 }
 
-func (s *Store) AddProject(img image.Image, scale float64, action string, limit int, project []byte) (Entry, error) {
+func (s *Store) AddProject(img image.Image, scale float64, action string, limit int, project []byte, beautified bool) (Entry, error) {
 	if limit == 0 {
 		return Entry{}, nil
 	}
@@ -146,7 +147,7 @@ func (s *Store) AddProject(img image.Image, scale float64, action string, limit 
 	if scale <= 0 || math.IsInf(scale, 0) || math.IsNaN(scale) {
 		scale = 1
 	}
-	e := Entry{CreatedAt: time.Now(), Width: img.Bounds().Dx(), Height: img.Bounds().Dy(), Scale: scale, Action: action}
+	e := Entry{CreatedAt: time.Now(), Width: img.Bounds().Dx(), Height: img.Bounds().Dy(), Scale: scale, Action: action, Beautified: beautified}
 	id := make([]byte, 16)
 	if _, err := rand.Read(id); err != nil {
 		return Entry{}, err

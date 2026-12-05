@@ -81,7 +81,7 @@ func (s *session) applyProject(action string) {
 	redacted := hasRedaction(job.annots)
 	win := p.win
 	go func() {
-		img, project := job.output()
+		img, project := job.output(action == "复制" || action == "保存")
 		bitmap := ui.NewBitmap(img)
 		win.Update(func() {
 			if p.win != win || p.editor == nil || p.editor.sess != s {

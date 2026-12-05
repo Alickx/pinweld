@@ -112,7 +112,7 @@ func TestRedactedCaptureCanRemoveOneMask(t *testing.T) {
 		t.Fatal(err)
 	}
 	job := &renderJob{sel: o.sel, base: base, scale: 1, annots: o.annots.list}
-	img, project := job.output()
+	img, project := job.output(false)
 	if len(o.annots.list) != 1 || img.RGBAAt(70, 70) != white || img.RGBAAt(240, 110) != black || project.base != img {
 		t.Fatal("removing one mask changed another mask or retained an editable project")
 	}

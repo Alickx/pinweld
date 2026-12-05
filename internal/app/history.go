@@ -27,7 +27,7 @@ func (a *app) rememberProject(img *image.RGBA, project *captureProject, action s
 			data, err = project.encode()
 		}
 		if err == nil {
-			_, err = store.AddProject(img, float64(project.scale), action, limit, data)
+			_, err = store.AddProject(img, float64(project.scale), action, limit, data, project.beautified)
 		}
 		a.historyJobs.Done()
 		mygo.RunOnMain(func() {
@@ -376,6 +376,13 @@ func (h *historyWindow) openPinned(edit bool) {
 	e, _ := h.current()
 	at := mygo.Screen.CursorScreenPoint()
 	open := func(img *image.RGBA, project *captureProject) {
+		if project == nil && e.Beautified {
+			// A framed capture without a stored annotation layer was already
+			// beautified: its picture is finished, and copying it again must
+			// not add another frame.
+			project = flatProject(img, e.Scale)
+			project.beautified = true
+		}
 		var pinned *pin
 		if e.Action == "长截图" {
 			pinned = h.app.pinLongImage(img, image.Pt(at.X, at.Y), project)

@@ -1,0 +1,260 @@
+package app
+
+import (
+	"fmt"
+	"image"
+	"image/color"
+	"image/draw"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+)
+
+func TestBeautifyAddsMarginGradientAndShadow(t *testing.T) {
+	source := image.NewRGBA(image.Rect(0, 0, 200, 120))
+	draw.Draw(source, source.Bounds(), image.NewUniform(color.RGBA{R: 250, G: 250, B: 250, A: 255}), image.Point{}, draw.Src)
+	style := defaultBeautifyPrefs().resolve(2)
+	if style == nil {
+		t.Fatal("default beautify style is off")
+	}
+	styled, err := style.apply(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	padding := int(defaultBeautifyPrefs().Padding * 2)
+	if styled.Bounds().Size() != image.Pt(200+2*padding, 120+2*padding) {
+		t.Fatalf("styled size = %v", styled.Bounds().Size())
+	}
+	if got := styled.RGBAAt(padding+100, padding+60); got.R != 250 || got.G != 250 || got.B != 250 || got.A != 255 {
+		t.Errorf("source pixels changed: %+v", got)
+	}
+	if got := styled.RGBAAt(0, 0); got.A != 255 || got == (color.RGBA{}) {
+		t.Errorf("background corner = %+v", got)
+	}
+	plain := *style
+	plain.shadow = false
+	flat, err := plain.apply(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := image.Pt(styled.Bounds().Dx()/2, padding+120+20)
+	withShadow, without := styled.RGBAAt(at.X, at.Y), flat.RGBAAt(at.X, at.Y)
+	if withShadow.R >= without.R || withShadow.G >= without.G || withShadow.B >= without.B {
+		t.Errorf("shadow did not darken the background: %+v vs %+v", withShadow, without)
+	}
+}
+
+func TestBeautifyAppliesToCopyAndSaveJobsOnly(t *testing.T) {
+	source := image.NewRGBA(image.Rect(0, 0, 80, 40))
+	draw.Draw(source, source.Bounds(), image.NewUniform(color.White), image.Point{}, draw.Src)
+	mark := annot{tool: toolRect, color: ui.RGB(255, 0, 0), width: 2, from: pt{X: 8, Y: 6}, to: pt{X: 40, Y: 30}}
+	job := &renderJob{sel: box{W: 80, H: 40}, scale: 1, base: source, annots: []annot{mark}, beautify: defaultBeautifyPrefs().resolve(1)}
+	raw, _ := job.output(false)
+	if raw.Bounds().Size() != image.Pt(80, 40) {
+		t.Fatalf("plain output = %v", raw.Bounds().Size())
+	}
+	styled, project := job.output(true)
+	if styled.Bounds().Size() == raw.Bounds().Size() || project == nil || !project.beautified {
+		t.Fatalf("beautified output = %v, project = %+v", styled.Bounds().Size(), project)
+	}
+	margin := float32(defaultBeautifyPrefs().resolve(1).margin())
+	if len(project.marks) != 1 || project.marks[0].from.X != mark.from.X+margin || project.marks[0].to.Y != mark.to.Y+margin {
+		t.Fatalf("marks did not move with the margin: %+v", project.marks)
+	}
+	if project.size.W != float32(styled.Bounds().Dx()) {
+		t.Fatalf("project size = %+v for %v", project.size, styled.Bounds().Size())
+	}
+	data, err := project.encode()
+	if err != nil || len(data) == 0 {
+		t.Fatalf("beautified project was not saved: %v", err)
+	}
+	decoded, err := decodeProject(data)
+	if err != nil || !decoded.beautified || len(decoded.marks) != 1 || decoded.marks[0].from != project.marks[0].from {
+		t.Fatalf("reopened beautified project = %+v, %v", decoded, err)
+	}
+	if decoded.render().Bounds().Size() != styled.Bounds().Size() {
+		t.Fatal("reopened project changed the framed size")
+	}
+	if again, _ := job.output(false); again.Bounds().Size() != raw.Bounds().Size() {
+		t.Fatal("a plain output after a beautified one kept the margin")
+	}
+}
+
+func TestBeautifyPrefsOnlyTurnOnForFreshInstall(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("MYGO_ENV", "development")
+	t.Setenv("PINWELD_DATA_DIR", dir)
+	if p := loadPrefs(); !p.Beautify.Enabled || p.Beautify.Background == "" {
+		t.Fatalf("fresh install prefs = %+v", p.Beautify)
+	}
+	path := filepath.Join(dir, "prefs.json")
+	if err := os.WriteFile(path, []byte(`{"captureShortcut":"F4","pinShortcut":"F3"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if p := loadPrefs(); p.Beautify.Enabled {
+		t.Fatalf("legacy prefs turned beautification on: %+v", p.Beautify)
+	}
+	if err := os.WriteFile(path, []byte(`{"beautify":{"enabled":true,"padding":72,"radius":8,"shadow":true,"background":"sunrise"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p := loadPrefs()
+	if !p.Beautify.Enabled || p.Beautify.Padding != 72 || p.Beautify.Background != "sunrise" {
+		t.Fatalf("stored beautify prefs = %+v", p.Beautify)
+	}
+	if err := p.save(); err != nil {
+		t.Fatal(err)
+	}
+	if got := loadPrefs(); got.Beautify != p.Beautify {
+		t.Fatalf("saved beautify prefs = %+v, want %+v", got.Beautify, p.Beautify)
+	}
+}
+
+func TestBeautifyCustomColorFallback(t *testing.T) {
+	b := normalizeBeautifyPrefs(beautifyPrefs{Enabled: true, Padding: -4, Radius: 900, Background: beautifyBackgroundCustom, Color: "oops"})
+	if b.Background != defaultBeautifyPrefs().Background || b.Color != "" || b.Padding != defaultBeautifyPrefs().Padding || b.Radius != defaultBeautifyPrefs().Radius {
+		t.Fatalf("invalid custom background was kept: %+v", b)
+	}
+	b = normalizeBeautifyPrefs(beautifyPrefs{Enabled: true, Padding: 52, Radius: 10, Background: beautifyBackgroundCustom, Color: "#FF8800"})
+	from, to := b.colors()
+	if from != to || from.R != 0xFF || from.G != 0x88 || from.B != 0x00 {
+		t.Fatalf("custom colors = %+v, %+v", from, to)
+	}
+}
+
+func TestBeautifySettingsPage(t *testing.T) {
+	s := newSettings(&app{prefs: defaultPrefs()})
+	tester := ui.NewTester(s.view, 760, 600)
+	if err := tester.Click("截图美化"); err != nil {
+		t.Fatal(err)
+	}
+	if s.page != pageBeautify || !tester.HasText("预览") || !tester.HasText("留白") || !tester.HasText("柔和阴影") {
+		t.Fatalf("beautify page missing controls: %q", tester.Texts())
+	}
+	tester.SetSize(760, 1200)
+	if err := tester.Click("晨曦"); err != nil {
+		t.Fatal(err)
+	}
+	if s.draft.Beautify.Background != "sunrise" || !s.draft.Beautify.Enabled {
+		t.Fatalf("picking a preset changed %+v", s.draft.Beautify)
+	}
+}
+
+func TestBeautifyBakesRedaction(t *testing.T) {
+	source := image.NewRGBA(image.Rect(0, 0, 120, 60))
+	draw.Draw(source, source.Bounds(), image.NewUniform(color.White), image.Point{}, draw.Src)
+	mark := annot{tool: toolRedact, from: pt{X: 10, Y: 10}, to: pt{X: 60, Y: 40}}
+	job := &renderJob{sel: box{W: 120, H: 60}, scale: 1, base: source, annots: []annot{mark}, beautify: defaultBeautifyPrefs().resolve(1)}
+	_, project := job.output(true)
+	if project == nil || !project.beautified || len(project.marks) != 0 {
+		t.Fatalf("redacted beautified project = %+v", project)
+	}
+	if data, err := project.encode(); err != nil || len(data) != 0 {
+		t.Fatalf("redacted frame should keep only its finished picture: %v, %d bytes", err, len(data))
+	}
+}
+
+func TestBeautifyShadowLevel(t *testing.T) {
+	source := image.NewRGBA(image.Rect(0, 0, 120, 80))
+	draw.Draw(source, source.Bounds(), image.NewUniform(color.White), image.Point{}, draw.Src)
+	style := func(level float64) *beautifyStyle {
+		b := defaultBeautifyPrefs()
+		b.Padding, b.Radius, b.Shadow = 32, 8, shadowLevel(level)
+		return b.resolve(1)
+	}
+	if off := style(0); off == nil || off.shadow {
+		t.Fatalf("level 0 still draws a shadow: %+v", off)
+	}
+	soft, hard := style(20), style(90)
+	if !soft.shadow || !hard.shadow {
+		t.Fatal("levels above 0 must draw a shadow")
+	}
+	if hard.opacity <= soft.opacity || hard.blur <= soft.blur || hard.margin() <= soft.margin() {
+		t.Fatalf("higher levels must be deeper and wider: %+v vs %+v", soft, hard)
+	}
+	if usual := defaultBeautifyPrefs().resolve(1); usual.opacity < 0.2 || usual.opacity > 0.32 {
+		t.Fatalf("default shadow looks different: %+v", usual)
+	}
+	// A softer shadow leaves a bigger margin around the picture.
+	imageOf := func(s *beautifyStyle) *image.RGBA {
+		img, err := s.apply(source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return img
+	}
+	if imageOf(hard).Bounds() == imageOf(soft).Bounds() {
+		t.Fatal("deeper shadows need more room around the picture")
+	}
+}
+
+func TestBeautifyReadsLegacyShadowFlag(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("MYGO_ENV", "development")
+	t.Setenv("PINWELD_DATA_DIR", dir)
+	path := filepath.Join(dir, "prefs.json")
+	for _, test := range []struct {
+		value string
+		want  shadowLevel
+	}{
+		{`{"beautify":{"enabled":true,"padding":40,"radius":10,"background":"mist"}}`, defaultBeautifyPrefs().Shadow},
+		{`{"beautify":{"enabled":true,"padding":40,"radius":10,"shadow":true,"background":"mist"}}`, defaultBeautifyPrefs().Shadow},
+		{`{"beautify":{"enabled":true,"padding":40,"radius":10,"shadow":false,"background":"mist"}}`, 0},
+		{`{"beautify":{"enabled":true,"padding":40,"radius":10,"shadow":72,"background":"mist"}}`, 72},
+		{`{"beautify":{"enabled":true,"padding":40,"radius":10,"shadow":168,"background":"mist"}}`, defaultBeautifyPrefs().Shadow},
+	} {
+		if err := os.WriteFile(path, []byte(test.value), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		p := loadPrefs()
+		if p.Beautify.Shadow != test.want || p.Beautify.Padding != 40 || p.Beautify.Background != "mist" {
+			t.Errorf("%s: shadow = %v, want %v (prefs %+v)", test.value, p.Beautify.Shadow, test.want, p.Beautify)
+		}
+		if err := p.save(); err != nil {
+			t.Fatal(err)
+		}
+		if got := loadPrefs(); got.Beautify != p.Beautify {
+			t.Errorf("%s: saved level changed to %v", test.value, got.Beautify.Shadow)
+		}
+	}
+}
+
+func TestBeautifyShadowSliderUpdatesDraft(t *testing.T) {
+	s := newSettings(&app{prefs: defaultPrefs()})
+	s.page = pageBeautify
+	tester := ui.NewTester(s.view, 760, 1200)
+	slider, ok := tester.AccessByRole(ui.RoleSlider, "阴影")
+	if !ok {
+		t.Fatalf("no shadow slider among %q", tester.Texts())
+	}
+	tester.ClickAt(slider.Bounds.X+slider.Bounds.W/2, slider.Bounds.Y+slider.Bounds.H/2)
+	level := float64(s.draft.Beautify.Shadow)
+	if level < 40 || level > 60 {
+		t.Fatalf("clicking the middle of the shadow slider = %v", level)
+	}
+	if !tester.HasText(fmt.Sprintf("%d%%", int(level))) {
+		t.Fatalf("the level readout did not follow: %q", tester.Texts())
+	}
+	// Zero leaves the picture without a shadow at all.
+	s.draft.Beautify.Shadow = 0
+	tester.Frame()
+	if !tester.HasText("0%") || defaultBeautifyPrefs().resolve(1) == nil {
+		t.Fatal("a zero level is not shown or resolved")
+	}
+}
+
+func TestBeautifyPreviewKeepsItsContentInside(t *testing.T) {
+	// The stand-in window needs a little over a hundred points of height;
+	// no padding may take that away, or its contents spill out of the card.
+	const minCard float32 = 102
+	for padding := float64(0); padding <= beautifyMaxPadding; padding += 2 {
+		shown := beautifyPreviewPadding(padding)
+		if card := beautifyPreviewHeight - 2*shown; card < minCard {
+			t.Fatalf("padding %v leaves the card %v points, less than %v", padding, card, minCard)
+		}
+	}
+	if beautifyPreviewPadding(0) <= 0 || beautifyPreviewPadding(48) <= beautifyPreviewPadding(24) {
+		t.Fatal("the preview margin does not follow the padding")
+	}
+}

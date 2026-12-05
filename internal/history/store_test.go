@@ -173,7 +173,7 @@ func TestHistoryProjectFavoriteAndLegacyPNG(t *testing.T) {
 		t.Fatal(err)
 	}
 	data := []byte(`{"Version":1}`)
-	saved, err := store.AddProject(picture(), 2, "再编辑", 5, data)
+	saved, err := store.AddProject(picture(), 2, "再编辑", 5, data, false)
 	if err != nil || !saved.Project || saved.Bytes != legacy.Bytes+int64(len(data)) {
 		t.Fatalf("attachment not counted: %+v, %v", saved, err)
 	}
@@ -199,5 +199,18 @@ func TestHistoryProjectFavoriteAndLegacyPNG(t *testing.T) {
 	}
 	if _, err := os.Stat(store.projectPath(saved.ID)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("deleted entry left its attachment: %v", err)
+	}
+}
+
+func TestHistoryKeepsBeautifiedFlag(t *testing.T) {
+	dir := t.TempDir()
+	store := New(dir)
+	saved, err := store.AddProject(picture(), 2, "复制", 5, nil, true)
+	if err != nil || !saved.Beautified || saved.Project || saved.Bytes <= 0 {
+		t.Fatalf("beautified entry = %+v, %v", saved, err)
+	}
+	entries, err := New(dir).List()
+	if err != nil || len(entries) != 1 || !entries[0].Beautified {
+		t.Fatalf("beautified flag was not persisted: %+v, %v", entries, err)
 	}
 }

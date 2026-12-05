@@ -37,6 +37,10 @@ func (a *app) workbenchItem() *mygo.MenuItem {
 	return &mygo.MenuItem{Label: "图片工作台…", Click: func(*mygo.MenuItem, *mygo.Window) { a.openWorkbench(nil) }}
 }
 
+func (a *app) beautifyItem() *mygo.MenuItem {
+	return &mygo.MenuItem{Label: "截图美化…", Click: func(*mygo.MenuItem, *mygo.Window) { a.openSettingsOnPage(pageBeautify) }}
+}
+
 func (a *app) windowStyleItem() *mygo.MenuItem {
 	items := make([]*mygo.MenuItem, 0, len(windowStyles))
 	for _, style := range windowStyles {
@@ -217,7 +221,7 @@ func activeWindow(windows []screen.Window, pid int) (screen.Window, bool) {
 }
 
 func (a *app) captureWindow(rounded, copyResult bool, target func() (screen.Window, error)) {
-	style, out, cursor := a.windowStyle, a.localOutput(), a.prefs.IncludeCursor
+	style, beautifyPrefs, out, cursor := a.windowStyle, a.prefs.Beautify, a.localOutput(), a.prefs.IncludeCursor
 	a.capturing = true
 	go func() {
 		var img *image.RGBA
@@ -228,18 +232,32 @@ func (a *app) captureWindow(rounded, copyResult bool, target func() (screen.Wind
 			img, scale, err = screen.CaptureWindow(window, cursor)
 		}
 		if err == nil {
-			if style.shadow || style.background.A > 0 {
-				radius := 0
-				if rounded {
-					radius = int(16 * scale)
+			// The window styles chosen from the menu are explicit, and win over
+			// the global screenshot look; the plain desktop background gets it.
+			explicit := style.isolate || style.shadow || style.background.A > 0
+			if !explicit {
+				if b := beautifyPrefs.resolve(scale); b != nil {
+					if styled, applyErr := b.apply(img); applyErr == nil {
+						img = styled
+						project = flatProject(img, scale)
+						project.beautified = true
+					}
 				}
-				img, err = buildCanvas([]*image.RGBA{img}, canvasOptions{radius: radius, shadow: style.shadow, background: style.background})
 			}
-			if err == nil {
-				project = flatProject(img, scale)
-				if rounded && !style.shadow && style.background.A == 0 {
-					project.radius = 16
-					img = project.render()
+			if project == nil {
+				if style.shadow || style.background.A > 0 {
+					radius := 0
+					if rounded {
+						radius = int(16 * scale)
+					}
+					img, err = buildCanvas([]*image.RGBA{img}, canvasOptions{radius: radius, shadow: style.shadow, background: style.background})
+				}
+				if err == nil {
+					project = flatProject(img, scale)
+					if rounded && !style.shadow && style.background.A == 0 {
+						project.radius = 16
+						img = project.render()
+					}
 				}
 			}
 		}

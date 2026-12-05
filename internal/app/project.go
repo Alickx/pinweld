@@ -24,6 +24,9 @@ type captureProject struct {
 	// Background is a whiteboard's paper. It is nil for a capture, whose
 	// pixels are its own background.
 	Background *boardBackground
+	// beautified marks a base that already carries the global background and
+	// shadow, so that copying it again does not frame the frame.
+	beautified bool
 }
 
 func flatProject(img *image.RGBA, scale float64) *captureProject {
@@ -82,6 +85,7 @@ type projectFile struct {
 	Base                 []byte
 	Marks                []projectMark
 	Background           *boardBackground `json:",omitempty"`
+	Beautified           bool             `json:",omitempty"`
 }
 
 type projectMark struct {
@@ -113,7 +117,8 @@ func (p *captureProject) encode() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	file := projectFile{Version: 1, Width: p.size.W, Height: p.size.H, Scale: p.scale, Radius: p.radius, Base: base, Background: p.Background}
+	file := projectFile{Version: 1, Width: p.size.W, Height: p.size.H, Scale: p.scale, Radius: p.radius, Base: base, Background: p.Background,
+		Beautified: p.beautified}
 	for _, mark := range p.marks {
 		text := mark.text()
 		item := projectMark{Tool: mark.tool, Color: mark.color, Width: mark.width, Rotation: mark.rot,
@@ -158,7 +163,7 @@ func decodeProject(data []byte) (*captureProject, error) {
 		return nil, invalid
 	}
 	result := &captureProject{base: base, size: box{W: file.Width, H: file.Height}, scale: file.Scale, radius: file.Radius,
-		Background: file.Background}
+		Background: file.Background, beautified: file.Beautified}
 	effectPixels := 0
 	for _, item := range file.Marks {
 		if item.Tool <= toolSelect || item.Tool >= toolCount || item.Tool == toolEraser || item.Tool == toolRedact || item.Width < 0 || item.Width > 128 ||

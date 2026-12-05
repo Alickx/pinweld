@@ -42,7 +42,7 @@ func TestEditableProjectRestoresExactPixelsAndEffects(t *testing.T) {
 		job.annots = append(job.annots, mark)
 	}
 	job.annots = append(job.annots, arrow)
-	flat, project := job.output()
+	flat, project := job.output(false)
 	data, err := project.encode()
 	if err != nil {
 		t.Fatal(err)
