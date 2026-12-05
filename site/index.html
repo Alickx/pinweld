@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Pinweld — 原生截图与桌面贴图工具</title>
-  <meta name="description" content="Pinweld 是开源的原生截图与桌面贴图工具，支持 macOS、Windows 与 Linux。精准截取窗口与区域，复制时自动加上留白、圆角与渐变背景，把参考图固定在桌面，用离线 OCR 把截图变成可编辑的表格。">
+  <meta name="description" content="Pinweld 是开源的原生截图与桌面贴图工具，支持 macOS、Windows 与 Linux。精准截取窗口与控件，复制即自带留白、圆角与渐变背景，支持桌面贴图与离线表格 OCR。">
   <meta name="robots" content="index, follow, max-image-preview:large">
   <meta name="author" content="Alickx">
   <meta name="theme-color" content="#f7f4ed">
@@ -103,7 +103,7 @@
   }
   </script>
   <!-- Bump the version when styles.css changes so returning browsers get the matching layout. -->
-  <link rel="stylesheet" href="styles.css?v=11">
+  <link rel="stylesheet" href="styles.css?v=12">
   <script src="downloads.js?v=4" defer></script>
 </head>
 <body id="top">
@@ -227,13 +227,13 @@
         <article class="feature feature-wide" id="beautify">
           <div class="feature-copy">
             <p class="eyebrow">05 / BEAUTIFY</p>
-            <h3>复制出来的截图，直接就能用</h3>
-            <p>复制或保存时自动加上留白、圆角和柔和阴影，背景从 10 套渐变里挑，也可以填自己的色值。标注依旧可编辑，截完不用再进修图软件，直接贴进文档、演示或群聊。</p>
+            <h3>复制即成品，截完直接发</h3>
+            <p>复制或保存时自动套上留白、圆角、柔和投影与渐变画框，10 套预设随手切换，也支持自定义色值。标注层依旧可二次编辑，截完直接贴进文档、演示或群聊。</p>
             <ul class="feature-tags" aria-label="截图美化功能">
-              <li>复制与保存自动套用</li><li>10 套渐变 + 自定义色</li><li>留白 / 圆角 / 阴影</li><li>贴图与长截图不套用</li>
+              <li>复制与保存自动套用</li><li>10 套渐变 + 自定义色</li><li>留白 / 圆角 / 阴影微调</li><li>贴图与长截图保持原样</li>
             </ul>
           </div>
-          <div class="feature-art">
+          <div class="feature-art feature-art-wide">
             <img src="assets/card-beautify.svg" width="1200" height="360" alt="" loading="lazy" decoding="async">
           </div>
         </article>
@@ -265,7 +265,7 @@
             <tr><th scope="row">离线表格还原</th><td class="pinweld-col">TSV / HTML / MD / .xlsx</td><td>不支持</td><td>需会员</td><td>不支持</td></tr>
             <tr><th scope="row">公式转 LaTeX</th><td class="pinweld-col">本机离线</td><td>不支持</td><td>需会员</td><td>不支持</td></tr>
             <tr><th scope="row">隐私打码</th><td class="pinweld-col">自动识别并覆盖</td><td>手动马赛克</td><td>手动马赛克</td><td>手动模糊</td></tr>
-            <tr><th scope="row">截图美化（背景 / 留白 / 圆角 / 阴影）</th><td class="pinweld-col">复制与保存自动套用</td><td>不支持</td><td>手动加圆角与阴影</td><td>背景工具（手动）</td></tr>
+            <tr><th scope="row">截图美化</th><td class="pinweld-col">复制与保存自动套用</td><td>不支持</td><td>手动加圆角与阴影</td><td>背景工具（手动）</td></tr>
           </tbody>
         </table>
       </div>

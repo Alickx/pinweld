@@ -320,29 +320,19 @@ h3 { font-size: clamp(1.13rem, 2vw, 1.4rem); line-height: 1.38; letter-spacing: 
   white-space: nowrap;
 }
 
-/* The beautify card runs the full width, so its poster keeps the whole stage. */
+/* The beautify card runs the full width: copy on the left, the illustrated
+   stage on the right, cropped by .feature-art-wide like the other posters. */
 .feature-wide {
   grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.95fr);
   align-items: center;
   gap: clamp(0.9rem, 2.6vw, 1.9rem);
 }
 
 .feature-wide .feature-copy > p { color: var(--muted); font-size: 0.94rem; }
 .feature-wide .feature-copy .feature-tags { margin-top: 0.85rem; }
-
-/* Same trick as the other posters: the site shows the illustrated stage on the
-   right of the 1200×360 card, cropped at the panel's edge so no paper shows. */
-.feature-wide .feature-art { aspect-ratio: 644 / 360; margin-top: 0; }
-.feature-wide .feature-art img {
-  position: absolute;
-  top: 0;
-  left: -86.34%;
-  width: 186.34%;
-  max-width: none;
-  height: auto;
-}
+.feature-wide .feature-art { margin-top: 0; }
 
 /* Comparison and shortcut reference */
 

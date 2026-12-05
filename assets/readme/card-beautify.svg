@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360" role="img" aria-labelledby="title desc">
-  <title id="title">Pinweld 截图美化：复制与保存的截图自带留白、圆角、阴影与渐变背景</title>
-  <desc id="desc">展示 Pinweld 的截图美化展示卡：左侧概括复制与保存时自动加框、10 套渐变背景与自定义色值，右侧取景画台呈现一张带柔和投影和圆角的截图浮在渐变背景上，旁边是留白、圆角、阴影的外观摩调面板与背景色板。</desc>
+  <title id="title">Pinweld 截图美化：复制即成品，自带留白、圆角、阴影与渐变背景</title>
+  <desc id="desc">展示 Pinweld 的截图美化展示卡：左侧概括复制与保存时自动套用留白、圆角、阴影与渐变背景，右侧取景画台呈现一张带柔和投影和圆角的 macOS 窗口截图浮在渐变背景上，旁边是留白、圆角、阴影的外观微调面板与渐变色板。</desc>
 
   <defs>
     <linearGradient id="paper-bg3" x1="0" y1="0" x2="1" y2="1">
@@ -10,14 +10,39 @@
     <pattern id="stage-dots3" width="20" height="20" patternUnits="userSpaceOnUse">
       <circle cx="2" cy="2" r="1" fill="#D4CFC4"/>
     </pattern>
-    <radialGradient id="beautify-aura" cx="46%" cy="52%" r="50%">
-      <stop offset="0%" stop-color="#6D5AE6" stop-opacity="0.10"/>
+    <radialGradient id="beautify-aura" cx="44%" cy="50%" r="52%">
+      <stop offset="0%" stop-color="#6D5AE6" stop-opacity="0.11"/>
       <stop offset="100%" stop-color="#6D5AE6" stop-opacity="0"/>
     </radialGradient>
-    <linearGradient id="beautify-mist" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#EAF2FE"/>
-      <stop offset="100%" stop-color="#C2D6F4"/>
+    <linearGradient id="beautify-backdrop" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#DCEBFF"/>
+      <stop offset="52%" stop-color="#DFDCFC"/>
+      <stop offset="100%" stop-color="#F5DCF2"/>
     </linearGradient>
+    <linearGradient id="swatch-mist" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#DCEBFF"/>
+      <stop offset="100%" stop-color="#B9CEF5"/>
+    </linearGradient>
+    <linearGradient id="swatch-aurora" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#D7F3EC"/>
+      <stop offset="100%" stop-color="#A7D8F0"/>
+    </linearGradient>
+    <linearGradient id="swatch-sunrise" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFE4D4"/>
+      <stop offset="100%" stop-color="#F9C5D1"/>
+    </linearGradient>
+    <linearGradient id="swatch-violet" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#E4DCFF"/>
+      <stop offset="100%" stop-color="#C2B5F8"/>
+    </linearGradient>
+    <linearGradient id="swatch-space" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#3E475B"/>
+      <stop offset="100%" stop-color="#1E2433"/>
+    </linearGradient>
+    <filter id="shot-shadow" x="-16%" y="-16%" width="132%" height="148%">
+      <feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#1E2540" flood-opacity="0.22"/>
+      <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#1E2540" flood-opacity="0.10"/>
+    </filter>
   </defs>
 
   <!-- Crisp studio paper card -->
@@ -30,35 +55,35 @@
       <text x="20" y="13" fill="#5B4BD6" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13.5" font-weight="700" letter-spacing="1.4">BEAUTIFY · 截图美化</text>
     </g>
 
-    <text x="0" y="64" fill="#141925" font-size="34" font-weight="800" letter-spacing="-0.8">复制或保存的截图</text>
+    <text x="0" y="64" fill="#141925" font-size="34" font-weight="800" letter-spacing="-0.8">复制即成品，截完直接发</text>
     <text x="0" y="106" fill="#141925" font-size="34" font-weight="800" letter-spacing="-0.8">自带留白、圆角与渐变背景</text>
 
     <rect x="0" y="124" width="48" height="4.5" rx="2.25" fill="#6D5AE6"/>
 
-    <text x="0" y="160" fill="#525A66" font-size="18" font-weight="450">复制与保存时自动套上留白、圆角与柔和投影，</text>
-    <text x="0" y="188" fill="#525A66" font-size="18" font-weight="450">10 套渐变背景一键切换，也能填自己的色值。</text>
+    <text x="0" y="160" fill="#525A66" font-size="18" font-weight="450">复制与保存自动套用柔和阴影与渐变画框，</text>
+    <text x="0" y="188" fill="#525A66" font-size="18" font-weight="450">10 套精选渐变一键切换，也支持自定义色值。</text>
 
     <!-- Pills row -->
     <g transform="translate(0 214)">
       <rect x="0" y="0" width="164" height="36" rx="10" fill="#141925"/>
       <circle cx="18" cy="18" r="3.8" fill="#6D5AE6"/>
       <text x="32" y="23" fill="#F8F6F1" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13.5" font-weight="700">⌘C / ⌘S</text>
-      <text x="100" y="23" fill="#CBD5E1" font-size="13" font-weight="600">自动加框</text>
+      <text x="100" y="23" fill="#CBD5E1" font-size="13" font-weight="600">自动套用</text>
 
       <rect x="176" y="0" width="136" height="36" rx="10" fill="#EEF1FD" stroke="#C7C3F2" stroke-width="1.2"/>
-      <text x="244" y="23" text-anchor="middle" fill="#5B4BD6" font-size="13.5" font-weight="700">10 套渐变背景</text>
+      <text x="244" y="23" text-anchor="middle" fill="#5B4BD6" font-size="13.5" font-weight="700">10 套精选渐变</text>
 
       <rect x="322" y="0" width="134" height="36" rx="10" fill="#FFFFFF" stroke="#DCD6CA" stroke-width="1.2"/>
       <text x="389" y="23" text-anchor="middle" fill="#334155" font-size="13.5" font-weight="700">自定义色值</text>
     </g>
 
     <path d="M0 268H456" stroke="#E5E0D6" stroke-width="1"/>
-    <text x="0" y="294" fill="#6F7682" font-family="ui-monospace, SFMono-Regular, Menlo, 'PingFang SC', monospace" font-size="13" font-weight="600">新装默认开启 · 升级保留原样 · 贴图与长截图不套用</text>
+    <text x="0" y="294" fill="#6F7682" font-family="ui-monospace, SFMono-Regular, Menlo, 'PingFang SC', monospace" font-size="13" font-weight="600">留白 · 圆角 · 阴影实时预览 · Retina 观感一致 · 贴图保持原样</text>
   </g>
 
   <!-- RIGHT STAGE: gradient frame preview + appearance panel -->
   <g transform="translate(556 22)" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', sans-serif">
-    <rect x="0" y="0" width="614" height="316" rx="18" fill="#FFFFFF" fill-opacity="0.9" stroke="#E4DFD5" stroke-width="1.4"/>
+    <rect x="0" y="0" width="614" height="316" rx="18" fill="#FFFFFF" fill-opacity="0.92" stroke="#E4DFD5" stroke-width="1.4"/>
     <rect x="16" y="16" width="582" height="284" rx="12" fill="url(#stage-dots3)" opacity="0.5"/>
     <rect x="16" y="16" width="582" height="284" rx="12" fill="url(#beautify-aura)"/>
 
@@ -71,106 +96,104 @@
     </g>
 
     <!-- Stage top chrome -->
-    <text x="46" y="36" fill="#7D7A72" font-size="12.5" font-weight="700">复制 · 保存 · 直接分享</text>
+    <text x="42" y="36" fill="#7D7A72" font-size="12.5" font-weight="700">复制即出图 · 实时预览</text>
     <g transform="translate(466 19)">
       <rect x="0" y="0" width="102" height="24" rx="12" fill="#EEF1FD" stroke="#C7C3F2" stroke-width="1"/>
       <circle cx="15" cy="12" r="4" fill="#6D5AE6"/>
       <text x="27" y="16" fill="#5B4BD6" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="700">BEAUTIFY</text>
     </g>
 
-    <!-- Gradiented output canvas with a floating framed screenshot -->
-    <g transform="translate(46 56)">
-      <rect x="0" y="0" width="372" height="168" rx="12" fill="url(#beautify-mist)" stroke="#D5DDEA" stroke-width="1.4"/>
+    <!-- Gradient output canvas with floating framed macOS capture -->
+    <g transform="translate(34 52)">
+      <rect x="0" y="0" width="382" height="192" rx="14" fill="url(#beautify-backdrop)" stroke="#D4D9EB" stroke-width="1.4"/>
 
-      <!-- Soft shadow, then the rounded capture card -->
-      <rect x="28" y="32" width="316" height="118" rx="10" fill="#1F2A44" opacity="0.08"/>
-      <rect x="27" y="28" width="318" height="118" rx="10" fill="#1F2A44" opacity="0.10"/>
-      <rect x="26" y="24" width="320" height="120" rx="9" fill="#FFFFFF"/>
+      <!-- Floating rounded capture card with soft drop shadow -->
+      <g transform="translate(32 26)" filter="url(#shot-shadow)">
+        <rect x="0" y="0" width="318" height="140" rx="11" fill="#FFFFFF" stroke="#E5E9F2" stroke-width="1"/>
 
-      <!-- Mini app window inside the capture -->
-      <g transform="translate(26 24)">
-        <circle cx="14" cy="12" r="2.9" fill="#DDE2EA"/>
-        <circle cx="26" cy="12" r="2.9" fill="#DDE2EA"/>
-        <circle cx="38" cy="12" r="2.9" fill="#DDE2EA"/>
-        <path d="M0 24 H320" stroke="#EDF0F5" stroke-width="1.2"/>
+        <!-- macOS window titlebar -->
+        <circle cx="15" cy="13" r="3.4" fill="#FF5F57"/>
+        <circle cx="27" cy="13" r="3.4" fill="#FEBC2E"/>
+        <circle cx="39" cy="13" r="3.4" fill="#28C840"/>
+        <rect x="116" y="9" width="86" height="8" rx="4" fill="#EDF1F7"/>
+        <path d="M0 26 H318" stroke="#EEF1F6" stroke-width="1.2"/>
 
-        <rect x="14" y="34" width="58" height="7" rx="3.5" fill="#DDE3EE"/>
-        <rect x="14" y="50" width="122" height="9" rx="4.5" fill="#C9D2E2"/>
+        <!-- Left column: mini metric & chart -->
+        <rect x="16" y="38" width="54" height="7" rx="3.5" fill="#DCE3F0"/>
+        <rect x="16" y="52" width="114" height="9" rx="4.5" fill="#C4CEE2"/>
 
-        <!-- Bars -->
         <g fill="#6D5AE6">
-          <rect x="14" y="82" width="16" height="22" rx="4" opacity="0.35"/>
-          <rect x="38" y="70" width="16" height="34" rx="4" opacity="0.5"/>
-          <rect x="62" y="76" width="16" height="28" rx="4" opacity="0.65"/>
-          <rect x="86" y="60" width="16" height="44" rx="4" opacity="0.8"/>
-          <rect x="110" y="66" width="16" height="38" rx="4" opacity="0.9"/>
-          <rect x="134" y="56" width="16" height="48" rx="4"/>
+          <rect x="16" y="96" width="15" height="26" rx="4" opacity="0.30"/>
+          <rect x="38" y="84" width="15" height="38" rx="4" opacity="0.46"/>
+          <rect x="60" y="90" width="15" height="32" rx="4" opacity="0.62"/>
+          <rect x="82" y="74" width="15" height="48" rx="4" opacity="0.78"/>
+          <rect x="104" y="80" width="15" height="42" rx="4" opacity="0.90"/>
+          <rect x="126" y="68" width="15" height="54" rx="4"/>
         </g>
 
-        <!-- Text column -->
-        <g fill="#DDE3EE">
-          <rect x="170" y="56" width="136" height="7" rx="3.5"/>
-          <rect x="170" y="72" width="112" height="7" rx="3.5"/>
-          <rect x="170" y="88" width="126" height="7" rx="3.5"/>
-          <rect x="170" y="104" width="88" height="7" rx="3.5"/>
-        </g>
+        <!-- Right column: badge + skeleton lines -->
+        <rect x="218" y="36" width="84" height="18" rx="9" fill="#EEF1FD"/>
+        <text x="260" y="48.5" text-anchor="middle" fill="#5B4BD6" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="700">2× Retina</text>
 
-        <!-- Accent tag -->
-        <rect x="216" y="30" width="90" height="18" rx="9" fill="#EEF1FD"/>
-        <text x="261" y="43" text-anchor="middle" fill="#5B4BD6" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="700">README 配图</text>
+        <g fill="#E2E7F2">
+          <rect x="164" y="66" width="138" height="7" rx="3.5"/>
+          <rect x="164" y="82" width="116" height="7" rx="3.5"/>
+          <rect x="164" y="98" width="128" height="7" rx="3.5"/>
+          <rect x="164" y="114" width="90" height="7" rx="3.5"/>
+        </g>
       </g>
-
-      <text x="26" y="160" fill="#4C5A73" font-family="ui-monospace, SFMono-Regular, Menlo, 'PingFang SC', monospace" font-size="10.5" font-weight="600">留白 48pt · 圆角 12pt · 阴影 45</text>
     </g>
 
-    <!-- Appearance panel: padding, radius, shadow sliders + backgrounds -->
-    <g transform="translate(434 56)">
-      <rect x="0" y="0" width="148" height="168" rx="12" fill="#FAF8F4" stroke="#141925" stroke-width="1.6"/>
-      <text x="16" y="22" fill="#141925" font-size="12.5" font-weight="800">外观微调</text>
-      <path d="M14 32 H134" stroke="#E2DDD3" stroke-width="1.2"/>
+    <!-- Appearance panel: padding, radius, shadow sliders + gradient swatches -->
+    <g transform="translate(428 52)">
+      <rect x="0" y="0" width="152" height="192" rx="13" fill="#FAF8F4" stroke="#141925" stroke-width="1.6"/>
+      <text x="15" y="23" fill="#141925" font-size="12.5" font-weight="800">外观微调</text>
+      <circle cx="133" cy="19" r="4" fill="#6D5AE6"/>
+      <path d="M14 33 H138" stroke="#E2DDD3" stroke-width="1.2"/>
 
       <g font-size="11.5" font-weight="600">
-        <text x="16" y="52" fill="#334155">留白</text>
-        <text x="134" y="52" text-anchor="end" fill="#6D5AE6" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5">48pt</text>
-        <rect x="16" y="62" width="116" height="4" rx="2" fill="#E7E3DA"/>
-        <rect x="16" y="62" width="28" height="4" rx="2" fill="#6D5AE6"/>
-        <circle cx="44" cy="64" r="5.4" fill="#FFFFFF" stroke="#6D5AE6" stroke-width="1.8"/>
+        <text x="15" y="53" fill="#334155">留白</text>
+        <text x="137" y="53" text-anchor="end" fill="#6D5AE6" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5">48 pt</text>
+        <rect x="15" y="63" width="122" height="4" rx="2" fill="#E7E3DA"/>
+        <rect x="15" y="63" width="32" height="4" rx="2" fill="#6D5AE6"/>
+        <circle cx="47" cy="65" r="5.4" fill="#FFFFFF" stroke="#6D5AE6" stroke-width="1.8"/>
 
-        <text x="16" y="88" fill="#334155">圆角</text>
-        <text x="134" y="88" text-anchor="end" fill="#6D5AE6" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5">12pt</text>
-        <rect x="16" y="98" width="116" height="4" rx="2" fill="#E7E3DA"/>
-        <rect x="16" y="98" width="22" height="4" rx="2" fill="#6D5AE6"/>
-        <circle cx="38" cy="100" r="5.4" fill="#FFFFFF" stroke="#6D5AE6" stroke-width="1.8"/>
+        <text x="15" y="89" fill="#334155">圆角</text>
+        <text x="137" y="89" text-anchor="end" fill="#6D5AE6" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5">12 pt</text>
+        <rect x="15" y="99" width="122" height="4" rx="2" fill="#E7E3DA"/>
+        <rect x="15" y="99" width="24" height="4" rx="2" fill="#6D5AE6"/>
+        <circle cx="39" cy="101" r="5.4" fill="#FFFFFF" stroke="#6D5AE6" stroke-width="1.8"/>
 
-        <text x="16" y="124" fill="#334155">阴影</text>
-        <text x="134" y="124" text-anchor="end" fill="#6D5AE6" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5">45</text>
-        <rect x="16" y="134" width="116" height="4" rx="2" fill="#E7E3DA"/>
-        <rect x="16" y="134" width="52" height="4" rx="2" fill="#6D5AE6"/>
-        <circle cx="68" cy="136" r="5.4" fill="#FFFFFF" stroke="#6D5AE6" stroke-width="1.8"/>
+        <text x="15" y="125" fill="#334155">阴影</text>
+        <text x="137" y="125" text-anchor="end" fill="#6D5AE6" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5">45</text>
+        <rect x="15" y="135" width="122" height="4" rx="2" fill="#E7E3DA"/>
+        <rect x="15" y="135" width="56" height="4" rx="2" fill="#6D5AE6"/>
+        <circle cx="71" cy="137" r="5.4" fill="#FFFFFF" stroke="#6D5AE6" stroke-width="1.8"/>
       </g>
 
-      <path d="M14 148 H134" stroke="#E2DDD3" stroke-width="1.2"/>
-      <text x="16" y="162" fill="#6F7682" font-size="10.5" font-weight="600">10 套渐变</text>
-      <g transform="translate(74 157)">
-        <circle cx="0" cy="0" r="5.5" fill="#DCE7F9" stroke="#C3D3EC" stroke-width="1"/>
-        <circle cx="16" cy="0" r="5.5" fill="#DDF0EC" stroke="#C7DCD8" stroke-width="1"/>
-        <circle cx="32" cy="0" r="5.5" fill="#FFE2D5" stroke="#EFC9B9" stroke-width="1"/>
-        <circle cx="48" cy="0" r="5.5" fill="#3D424E" stroke="#262A33" stroke-width="1"/>
+      <path d="M14 150 H138" stroke="#E2DDD3" stroke-width="1.2"/>
+      <text x="15" y="164" fill="#6F7682" font-size="10.5" font-weight="600">背景</text>
+      <text x="137" y="164" text-anchor="end" fill="#6F7682" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5">#EAF2FE</text>
+      <g transform="translate(23 177)">
+        <circle cx="0" cy="0" r="8" fill="none" stroke="#6D5AE6" stroke-width="1.6"/>
+        <circle cx="0" cy="0" r="5.5" fill="url(#swatch-mist)"/>
+        <circle cx="24" cy="0" r="6" fill="url(#swatch-aurora)" stroke="#C2DCE0" stroke-width="1"/>
+        <circle cx="48" cy="0" r="6" fill="url(#swatch-sunrise)" stroke="#ECC6C8" stroke-width="1"/>
+        <circle cx="72" cy="0" r="6" fill="url(#swatch-violet)" stroke="#C6BCEF" stroke-width="1"/>
+        <circle cx="96" cy="0" r="6" fill="url(#swatch-space)" stroke="#262C3A" stroke-width="1"/>
       </g>
     </g>
 
-    <!-- Bottom strip: where the frame applies and where it does not -->
+    <!-- Bottom strip -->
     <g font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', sans-serif">
-      <rect x="46" y="238" width="164" height="30" rx="15" fill="#141925"/>
-      <text x="128" y="257" text-anchor="middle" fill="#F8F6F1" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="700">⌘C 复制即成品</text>
+      <rect x="34" y="258" width="166" height="30" rx="15" fill="#141925"/>
+      <text x="117" y="277" text-anchor="middle" fill="#F8F6F1" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="700">⌘C 复制即成品</text>
 
-      <rect x="220" y="238" width="182" height="30" rx="15" fill="#EEF1FD" stroke="#C7C3F2" stroke-width="1.1"/>
-      <text x="311" y="257" text-anchor="middle" fill="#5B4BD6" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="700">⌘S / ⌘⇧S 保存同样套用</text>
+      <rect x="210" y="258" width="184" height="30" rx="15" fill="#EEF1FD" stroke="#C7C3F2" stroke-width="1.1"/>
+      <text x="302" y="277" text-anchor="middle" fill="#5B4BD6" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="700">⌘S / ⌘⇧S 保存同步套用</text>
 
-      <rect x="412" y="238" width="170" height="30" rx="15" fill="#FFFFFF" stroke="#E2DDD3" stroke-width="1.1"/>
-      <text x="497" y="257" text-anchor="middle" fill="#334155" font-size="11.5" font-weight="700">贴图与长截图保持原样</text>
-
-      <text x="46" y="292" fill="#6F7682" font-family="ui-monospace, SFMono-Regular, Menlo, 'PingFang SC', monospace" font-size="11.5" font-weight="600">新安装默认开启；已有设置升级后保留原来的截图效果</text>
+      <rect x="404" y="258" width="176" height="30" rx="15" fill="#FFFFFF" stroke="#E2DDD3" stroke-width="1.1"/>
+      <text x="492" y="277" text-anchor="middle" fill="#334155" font-size="11.5" font-weight="700">贴图与长截图保持原样</text>
     </g>
   </g>
 </svg>
