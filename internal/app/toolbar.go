@@ -32,7 +32,6 @@ const (
 	actOpacity
 	actApplyProject
 	actRoundedCapture
-	actPrint
 	actSticker
 	actPrivacy
 	actScroll
@@ -79,7 +78,7 @@ func (it tbItem) tooltip(keys *prefs) string {
 }
 
 var toolbarShortcuts = [actMore + 1]string{
-	actUndo: "undo", actRedo: "redo", actCopy: "confirm", actSave: "save", actPrint: "print",
+	actUndo: "undo", actRedo: "redo", actCopy: "confirm", actSave: "save",
 	actPrivacy: "privacy", actPin: "pin", actRecognize: "understand", actScroll: "scroll",
 	actDimensions: "dimensions", actQuickSave: "quick-save", actApplyProject: "apply-project",
 	actRoundedCapture: "rounded", actInsertImage: "", actFitBoard: "board-fit",
@@ -97,8 +96,6 @@ func (it tbItem) label() string {
 		return "复制"
 	case actSave:
 		return "保存"
-	case actPrint:
-		return "打印"
 	case actPrivacy:
 		return "一键隐私打码"
 	case actSticker:
@@ -182,8 +179,6 @@ func actionIcon(a tbAction) icon {
 		return iconCopy
 	case actSave:
 		return iconSave
-	case actPrint:
-		return iconPrint
 	case actPrivacy:
 		return iconPrivacy
 	case actQuickSave:
@@ -877,7 +872,7 @@ func (o *overlay) paintToolbar(p *ui.Painter, r ui.Rect) {
 			} else {
 				paintToolbarIcon(p, rr, iconCopy, ink)
 			}
-		case actUndo, actRedo, actSave, actQuickSave, actDimensions, actPin, actRecognize, actScroll, actSnap, actApplyProject, actRoundedCapture, actPrint, actPrivacy, actInsertImage, actFitBoard, actMore:
+		case actUndo, actRedo, actSave, actQuickSave, actDimensions, actPin, actRecognize, actScroll, actSnap, actApplyProject, actRoundedCapture, actPrivacy, actInsertImage, actFitBoard, actMore:
 			paintToolbarIcon(p, rr, actionIcon(it.action), ink)
 		case actSticker:
 			paintToolbarIcon(p, rr, stickers[it.sticker].glyph, ink)
@@ -1082,8 +1077,6 @@ func (o *overlay) act(it tbItem) {
 		} else {
 			o.saveAndClose()
 		}
-	case actPrint:
-		o.sess.printSelection()
 	case actPrivacy:
 		o.sess.assistImage(nil)
 	case actPin:

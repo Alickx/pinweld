@@ -392,7 +392,7 @@ func (s *settings) toolbarPage(c *ui.Context) {
 	}
 	hiddenEntries := make([]toolbarEntry, 0, len(toolbarCatalog))
 	for _, entry := range toolbarCatalog {
-		if entry.settings && entry.supported() && !inMain[entry.id] {
+		if entry.settings && !inMain[entry.id] {
 			hiddenEntries = append(hiddenEntries, entry)
 		}
 	}
@@ -761,7 +761,7 @@ func (s *settings) shortcutPage(c *ui.Context) {
 
 func captureOutputKey(id string) bool {
 	switch id {
-	case "confirm", "cancel", "copy", "save", "quick-save", "pin", "print", "scroll", "understand", "recognize":
+	case "confirm", "cancel", "copy", "save", "quick-save", "pin", "scroll", "understand", "recognize":
 		return true
 	}
 	return false

@@ -8,8 +8,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
-	"pinweld/internal/pdf"
-	"pinweld/internal/platform"
 	"pinweld/internal/screen"
 )
 
@@ -100,7 +98,7 @@ func (a *app) beautifyFor(scale float64) *beautifyStyle {
 }
 
 // render draws the job without the global screenshot frame: the plain pixels
-// used for printing, recognition and content understanding.
+// used for recognition and content understanding.
 func (j *renderJob) render() *image.RGBA {
 	img, _ := j.output(false)
 	return img
@@ -297,48 +295,6 @@ func (s *session) pinAndClose() {
 		mygo.RunOnMain(func() {
 			a.finishOutput(job, img, project, "贴图", out)
 			a.pinImage(img, at, scale, project, "")
-		})
-	}()
-}
-
-func (s *session) printSelection() {
-	if !platform.PrintSupported() {
-		s.flash("当前系统暂不支持直接打印，请先保存为图片或 PDF 后打印")
-		return
-	}
-	job := s.renderJob()
-	if job == nil || s.mode != modeIdle || s.app.printing {
-		return
-	}
-	if s.project == nil {
-		s.close()
-	}
-	s.app.runPrint(job.render)
-}
-
-func (a *app) printImage(img *image.RGBA) {
-	if !platform.PrintSupported() {
-		a.notify("当前系统暂不支持直接打印", "请先保存为图片或 PDF 后使用系统工具打印。")
-		return
-	}
-	a.runPrint(func() *image.RGBA { return img })
-}
-
-func (a *app) runPrint(render func() *image.RGBA) {
-	if a.printing {
-		return
-	}
-	a.printing = true
-	go func() {
-		data, err := pdf.Encode(render())
-		mygo.RunOnMain(func() {
-			defer func() { a.printing = false }()
-			if err == nil {
-				err = platform.PrintPDF(data)
-			}
-			if err != nil {
-				a.notify("打印失败", err.Error())
-			}
 		})
 	}()
 }

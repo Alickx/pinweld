@@ -10,7 +10,6 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"pinweld/internal/platform"
 )
 
 // pin is a picture pinned to the screen: a window of its own, over every
@@ -206,9 +205,6 @@ func (p *pin) input(ev ui.InputEvent) bool {
 		case "pin-save":
 			p.save()
 			return true
-		case "pin-print":
-			p.app.printImage(p.img)
-			return true
 		case "pin-crop":
 			p.beginCrop()
 			return true
@@ -315,11 +311,6 @@ func (p *pin) menu(m *ui.Menu) {
 	}
 	if keys.menuShortcut(m.Item("保存图片…"), "pin-save").Chosen() {
 		p.save()
-	}
-	if platform.PrintSupported() {
-		if keys.menuShortcut(m.Item("打印…"), "pin-print").Chosen() {
-			p.app.printImage(p.img)
-		}
 	}
 	if p.text != "" && m.Item("复制原文").Chosen() {
 		mygo.Clipboard.WriteText(p.text)

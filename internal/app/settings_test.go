@@ -355,7 +355,7 @@ func TestSettingsToolbarPage(t *testing.T) {
 	}
 	click("显示全部")
 	for _, entry := range toolbarCatalog {
-		if entry.settings && entry.supported() && !slices.Contains(s.toolbarOrder, entry.id) {
+		if entry.settings && !slices.Contains(s.toolbarOrder, entry.id) {
 			t.Fatalf("show all missed %s", entry.id)
 		}
 	}

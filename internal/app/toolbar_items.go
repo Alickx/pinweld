@@ -1,10 +1,6 @@
 package app
 
-import (
-	"slices"
-
-	"pinweld/internal/platform"
-)
+import "slices"
 
 // toolbarID stably identifies a configurable capture toolbar item in prefs.json.
 type toolbarID string
@@ -43,7 +39,6 @@ const (
 	tbiPin        toolbarID = "output.pin"
 	tbiSave       toolbarID = "output.save"
 	tbiQuickSave  toolbarID = "output.quick-save"
-	tbiPrint      toolbarID = "output.print"
 	tbiRounded    toolbarID = "output.rounded"
 	tbiCopy       toolbarID = "output.copy"
 	tbiApply      toolbarID = "output.apply-project"
@@ -65,6 +60,7 @@ const (
 // unknown IDs of a future build.
 var retiredToolbarIDs = map[toolbarID]bool{
 	"action.close": true,
+	"output.print": true,
 }
 
 type toolbarEntry struct {
@@ -119,7 +115,6 @@ var toolbarCatalog = [...]toolbarEntry{
 	{id: tbiPin, action: actPin, group: tbGroupOutput, defaultOn: true, settings: true},
 	{id: tbiSave, action: actSave, group: tbGroupOutput, defaultOn: true, settings: true},
 	{id: tbiQuickSave, action: actQuickSave, group: tbGroupOutput, settings: true},
-	{id: tbiPrint, action: actPrint, group: tbGroupOutput, settings: true},
 	{id: tbiRounded, action: actRoundedCapture, group: tbGroupOutput, settings: true},
 	{id: tbiCopy, action: actCopy, group: tbGroupPrimary, defaultOn: true, mandatory: true, settings: true},
 }
@@ -149,17 +144,7 @@ func (e toolbarEntry) icon() icon {
 	return actionIcon(e.action)
 }
 
-func (e toolbarEntry) supported() bool {
-	if e.id == tbiPrint {
-		return platform.PrintSupported()
-	}
-	return true
-}
-
 func (e toolbarEntry) available(ctx toolbarContext) bool {
-	if !e.supported() {
-		return false
-	}
 	switch e.id {
 	case tbiApply:
 		return ctx.pinned
@@ -196,7 +181,7 @@ func defaultToolbarOrder() []toolbarID {
 func allToolbarOrder() []toolbarID {
 	out := make([]toolbarID, 0, len(toolbarCatalog))
 	for _, entry := range toolbarCatalog {
-		if entry.settings && entry.supported() {
+		if entry.settings {
 			out = append(out, entry.id)
 		}
 	}
@@ -242,7 +227,7 @@ func toolbarOrder(raw []string) []toolbarID {
 	seen := make(map[toolbarID]bool, len(raw))
 	for _, value := range raw {
 		id := toolbarID(value)
-		if entry, ok := toolbarEntryByID(id); ok && entry.settings && entry.supported() && !seen[id] {
+		if entry, ok := toolbarEntryByID(id); ok && entry.settings && !seen[id] {
 			seen[id] = true
 			out = append(out, id)
 		}

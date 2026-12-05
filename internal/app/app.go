@@ -51,7 +51,6 @@ type app struct {
 	copiedAnnot    *annot
 	pastedMarks    int
 	workbench      *imageWorkbench
-	printing       bool
 	colorDesk      *colorDesk
 	colorsPicked   []ui.Color
 	pickedWrite    localWrite

@@ -161,6 +161,9 @@ func loadPrefs() prefs {
 		p.Beautify = normalizeBeautifyPrefs(p.Beautify)
 	}
 	delete(p.Shortcuts, "pin-recognize")
+	// Printing left the app; old bindings of it no longer name anything.
+	delete(p.Shortcuts, "print")
+	delete(p.Shortcuts, "pin-print")
 	if p.CaptureShortcut == "" {
 		p.CaptureShortcut = defaultCaptureShortcut
 	}

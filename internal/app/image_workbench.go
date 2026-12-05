@@ -274,9 +274,6 @@ func (w *imageWorkbench) view(c *ui.Context) {
 		})
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.PrimaryButton(c.Key("workbench-save"), "保存…").Disabled(!ready).OnClick(func() { w.export("save") })
-			if platform.PrintSupported() {
-				ui.Button(c.Key("workbench-print"), "打印…").Disabled(!ready).OnClick(func() { w.app.printImage(w.img) })
-			}
 			ui.Button(c.Key("workbench-copy"), "复制图片").Disabled(!ready).OnClick(func() { w.export("copy") })
 			ui.Button(c.Key("workbench-file"), "复制文件").Disabled(!ready).OnClick(func() { w.export("file") })
 			ui.Button(c.Key("workbench-drag"), "拖出图片").Disabled(!ready).OnClick(func() { w.export("drag") })

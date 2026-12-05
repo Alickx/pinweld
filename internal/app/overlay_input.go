@@ -711,8 +711,6 @@ func (s *session) key(o *overlay, ev ui.InputEvent) bool {
 			s.copyAndClose()
 		case "save", "quick-save":
 			s.saveAndClose(action == "quick-save")
-		case "print":
-			s.printSelection()
 		case "pin":
 			s.pinAndClose()
 		}
@@ -774,8 +772,6 @@ func (s *session) key(o *overlay, ev ui.InputEvent) bool {
 		} else {
 			s.saveAndClose(action == "quick-save")
 		}
-	case "print":
-		s.printSelection()
 	case "pin":
 		switch {
 		case s.whiteboard:
