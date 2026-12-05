@@ -302,7 +302,7 @@ func checkGitHubLatestRelease(ctx context.Context, endpoint, current string, cli
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("GitHub API 返回状态 %s", resp.Status)
+		return nil, fmt.Errorf("更新服务返回状态 %s", resp.Status)
 	}
 	var payload githubLatestReleasePayload
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 2<<20)).Decode(&payload); err != nil {
@@ -313,7 +313,7 @@ func checkGitHubLatestRelease(ctx context.Context, endpoint, current string, cli
 	}
 	ver := normalizeVersion(payload.TagName)
 	if ver == "" {
-		return nil, errors.New("GitHub Release 缺少有效版本号")
+		return nil, errors.New("更新信息缺少有效版本号")
 	}
 	if current != "" && compareSemver(ver, current) <= 0 {
 		return nil, nil

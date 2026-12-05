@@ -38,7 +38,7 @@ var settingsPages = [...]struct{ id, section, title, description string }{
 	{pagePrivacy, sectionFeature, "隐私打码", "选择一键隐私打码需要识别和遮挡的内容。"},
 	{pageHistory, sectionFeature, "截图历史", "管理本机截图记录的容量与保存内容。"},
 	{pagePalette, sectionFeature, "标注配色", "定制截图和贴图编辑器的 8 个工具栏色块。"},
-	{pageUpdate, sectionFeature, "检查更新", "自动检测 GitHub 发布的新版本，支持应用内更新或手动前往发布页下载。"},
+	{pageUpdate, sectionFeature, "检查更新", "自动检测新版本，支持应用内直接更新或手动下载安装包。"},
 	{pageAppKeys, sectionKeys, "全局与应用内", "全局快捷键可在其他应用内触发；应用内快捷键仅在 Pinweld 中生效。"},
 	{pageCaptureKeys, sectionKeys, "截图操作", ""},
 	{pageAnnotKeys, sectionKeys, "标注工具", "切换绘图工具、编辑标注及确认文字。"},
@@ -540,7 +540,7 @@ func (s *settings) updatePage(c *ui.Context) {
 		case snap.AvailableVersion != "":
 			settingsNote(c, fmt.Sprintf("发现新版本 %s，可点击下方按钮查看详情并更新。", formatVersionTag(snap.AvailableVersion)))
 		case snap.Checking:
-			settingsNote(c, "正在连接 GitHub 检查更新…")
+			settingsNote(c, "正在检查更新…")
 		case !snap.LastCheckAt.IsZero():
 			settingsNote(c, "上次检查时间："+snap.LastCheckAt.Local().Format("2006-01-02 15:04"))
 		default:
@@ -561,7 +561,7 @@ func (s *settings) updatePage(c *ui.Context) {
 					}
 				})
 			}
-			ui.Button(c.Key("settings-open-releases"), "打开 GitHub Releases").Disabled(s.saving).OnClick(func() {
+			ui.Button(c.Key("settings-open-releases"), "手动下载").Disabled(s.saving).OnClick(func() {
 				if ctrl != nil {
 					s.updateNotice = ctrl.openManualDownload(githubReleasesURL)
 				}
@@ -575,7 +575,7 @@ func (s *settings) updatePage(c *ui.Context) {
 	settingsCard(c, "update-policy", "自动检测策略", func() {
 		ui.Checkbox(c.Key("auto-check-update"), &s.autoCheckUpdates, "启动时与定时自动检查更新（每 24 小时）").Disabled(s.saving)
 		settingsNote(c, "在弹窗中选择「跳过此版本」会等到下个更高版本再提醒；选择「不提示」仅忽略本次运行期间的定时检测，下次重新打开软件时仍会提醒。")
-		settingsNote(c, "如国内网络自动下载失败，更新弹窗会直接提供 GitHub Releases 手动下载入口。")
+		settingsNote(c, "如果自动下载失败，更新窗口会直接提供手动下载入口。")
 	})
 
 	if snap.SkippedVersion != "" {

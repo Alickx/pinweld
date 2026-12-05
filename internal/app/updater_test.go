@@ -255,15 +255,15 @@ func TestUpdateWindowUIActionsAndFallback(t *testing.T) {
 		t.Fatalf("expected skipped 0.2.0, got %q", c.state.SkippedVersion)
 	}
 
-	// Case 2: Error fallback view -> clicking "前往 GitHub 手动下载" opens release page.
+	// Case 2: Error fallback view -> clicking "手动下载" opens release page.
 	w.kind = updateViewError
 	w.errTitle = "自动更新失败"
 	w.errDetail = "dial tcp: i/o timeout"
 	tester = ui.NewTester(w.view, 520, 380)
-	if !tester.HasText("前往 GitHub 手动下载") || !tester.HasText("dial tcp: i/o timeout") {
+	if !tester.HasText("手动下载") || !tester.HasText("dial tcp: i/o timeout") {
 		t.Fatalf("error view missing fallback UI: %q", tester.Texts())
 	}
-	if err := tester.Click("前往 GitHub 手动下载"); err != nil {
+	if err := tester.Click("手动下载"); err != nil {
 		t.Fatal(err)
 	}
 	if openedURL != rel.ReleaseURL {

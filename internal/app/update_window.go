@@ -226,7 +226,7 @@ func (w *updateWindow) view(c *ui.Context) {
 
 func (w *updateWindow) viewChecking(c *ui.Context, theme *ui.Theme) {
 	ui.Text(c, "正在检查更新…").FontSize(19).Bold()
-	ui.Text(c, fmt.Sprintf("当前版本：%s，正在连接 GitHub 获取最新发布信息。", formatVersionTag(w.ctrl.currentVersion()))).
+	ui.Text(c, fmt.Sprintf("当前版本：%s，正在获取最新版本信息。", formatVersionTag(w.ctrl.currentVersion()))).
 		FontSize(13).TextColor(theme.TextMuted)
 	ui.Progress(c.Key("update-checking-bar"), -1)
 	ui.Box(c).Grow(1)
@@ -241,11 +241,11 @@ func (w *updateWindow) viewChecking(c *ui.Context, theme *ui.Theme) {
 
 func (w *updateWindow) viewUpToDate(c *ui.Context, theme *ui.Theme) {
 	ui.Text(c, "当前已是最新版本").FontSize(19).Bold()
-	ui.Text(c, fmt.Sprintf("Pinweld %s 已是 GitHub 上发布的最新版本。", formatVersionTag(w.ctrl.currentVersion()))).
+	ui.Text(c, fmt.Sprintf("Pinweld %s 已是最新版本。", formatVersionTag(w.ctrl.currentVersion()))).
 		FontSize(13).TextColor(theme.TextMuted)
 	ui.Box(c).Grow(1)
 	ui.Row(c).Gap(8).Children(func() {
-		ui.Button(c.Key("update-open-releases"), "查看 GitHub Releases").OnClick(w.openGitHubRelease)
+		ui.Button(c.Key("update-open-releases"), "查看详情").OnClick(w.openGitHubRelease)
 		ui.Spacer(c)
 		ui.PrimaryButton(c.Key("update-ok"), "确定").OnClick(w.closeWindow)
 	})
@@ -262,7 +262,7 @@ func (w *updateWindow) viewAvailable(c *ui.Context, theme *ui.Theme) {
 		notes = strings.TrimSpace(w.release.Notes)
 	}
 	if notes == "" {
-		notes = "该版本未附带更新说明，点击「前往 GitHub 手动下载」可在发布页查看完整变更记录。"
+		notes = "该版本未附带更新说明。"
 	}
 	ui.Column(c.Key("update-notes-card")).Grow(1).MinHeight(0).Padding(12).Gap(6).Radius(8).
 		Background(theme.Surface).Border(1, theme.Border).Children(func() {
@@ -274,10 +274,10 @@ func (w *updateWindow) viewAvailable(c *ui.Context, theme *ui.Theme) {
 
 	canInstall := w.release != nil && w.release.CanInstall && w.release.Install != nil
 	if canInstall {
-		ui.Text(c, "如国内网络自动下载缓慢或失败，可直接前往 GitHub Releases 页面手动下载。").
+		ui.Text(c, "如果自动下载缓慢或失败，可改为手动下载。").
 			FontSize(11).TextColor(theme.TextMuted)
 	} else {
-		ui.Text(c, "当前安装方式不支持应用内直接替换，请前往 GitHub Releases 页面手动下载最新版本。").
+		ui.Text(c, "当前安装方式不支持应用内直接替换，请手动下载最新版本。").
 			FontSize(11).TextColor(theme.TextMuted)
 	}
 
@@ -297,7 +297,7 @@ func (w *updateWindow) viewAvailable(c *ui.Context, theme *ui.Theme) {
 				w.ctrl.install(w.release)
 			})
 		} else {
-			ui.PrimaryButton(c.Key("update-manual-primary"), "前往 GitHub 手动下载").OnClick(w.openGitHubRelease)
+			ui.PrimaryButton(c.Key("update-manual-primary"), "手动下载").OnClick(w.openGitHubRelease)
 		}
 	})
 }
@@ -305,7 +305,7 @@ func (w *updateWindow) viewAvailable(c *ui.Context, theme *ui.Theme) {
 func (w *updateWindow) viewDownloading(c *ui.Context, theme *ui.Theme) {
 	ui.Text(c, fmt.Sprintf("正在更新至 %s", formatVersionTag(w.version))).FontSize(19).Bold()
 	progressVal := -1.0
-	detail := "正在从 GitHub 下载更新包…"
+	detail := "正在下载更新包…"
 	if w.total > 0 {
 		progressVal = min(max(float64(w.downloaded)/float64(w.total), 0), 1)
 		pct := int(progressVal * 100)
@@ -315,10 +315,10 @@ func (w *updateWindow) viewDownloading(c *ui.Context, theme *ui.Theme) {
 	}
 	ui.Text(c.Key("update-download-detail"), detail).FontSize(13).TextColor(theme.TextMuted)
 	ui.Progress(c.Key("update-download-bar"), progressVal)
-	ui.Text(c, "如果长时间无进度，可取消后前往 GitHub Releases 手动下载。").FontSize(12).TextColor(theme.TextMuted)
+	ui.Text(c, "如果长时间无进度，可取消后重试或手动下载。").FontSize(12).TextColor(theme.TextMuted)
 	ui.Box(c).Grow(1)
 	ui.Row(c).Gap(8).Children(func() {
-		ui.Button(c.Key("update-downloading-manual"), "前往 GitHub 手动下载").OnClick(w.openGitHubRelease)
+		ui.Button(c.Key("update-downloading-manual"), "手动下载").OnClick(w.openGitHubRelease)
 		ui.Spacer(c)
 		ui.Button(c.Key("update-cancel-download"), "取消下载").OnClick(func() {
 			w.ctrl.cancelActive()
@@ -352,7 +352,7 @@ func (w *updateWindow) viewError(c *ui.Context, theme *ui.Theme) {
 		title = "自动更新失败"
 	}
 	ui.Text(c, title).FontSize(19).Bold()
-	ui.Text(c, "无法从 GitHub 完成自动更新（国内网络可能连接超时或访问受限）。请手动前往 GitHub Releases 页面下载最新版本安装包。").
+	ui.Text(c, "自动更新未能完成（网络可能连接超时或访问受限），请手动下载最新版本安装包。").
 		FontSize(13).TextColor(theme.TextMuted)
 	if w.errDetail != "" {
 		ui.Column(c.Key("update-error-card")).Grow(1).MinHeight(0).Padding(12).Gap(4).Radius(8).
@@ -375,7 +375,7 @@ func (w *updateWindow) viewError(c *ui.Context, theme *ui.Theme) {
 				w.ctrl.checkManual()
 			}
 		})
-		ui.PrimaryButton(c.Key("update-error-manual"), "前往 GitHub 手动下载").OnClick(w.openGitHubRelease)
+		ui.PrimaryButton(c.Key("update-error-manual"), "手动下载").OnClick(w.openGitHubRelease)
 	})
 }
 
