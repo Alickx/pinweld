@@ -1,3 +1,7 @@
+// The site ships in Chinese and English; the injected labels follow <html lang>.
+const EN = (document.documentElement.lang || "").toLowerCase().startsWith("en");
+const t = (zh, en) => (EN ? en : zh);
+
 function detectOS() {
   const ua = navigator.userAgent;
   const hints = navigator.userAgentData;
@@ -44,11 +48,11 @@ async function recommendDownload(os) {
 
   if (os === "mac") {
     // macOS user-agent strings can say Intel even on Apple Silicon.
-    select("mac-universal", "下载 macOS 通用版", "macOS 14+ · 兼容 Apple Silicon 与 Intel");
+    select("mac-universal", t("下载 macOS 通用版", "Download macOS Universal"), t("macOS 14+ · 兼容 Apple Silicon 与 Intel", "macOS 14+ · runs on Apple Silicon and Intel"));
   } else if (os === "windows") {
-    select("windows-downloads", "选择 Windows 安装器", "Windows 10 / 11 · 请确认 x64 或 ARM64");
+    select("windows-downloads", t("选择 Windows 安装器", "Choose a Windows installer"), t("Windows 10 / 11 · 请确认 x64 或 ARM64", "Windows 10 / 11 · pick x64 or ARM64"));
   } else {
-    select("linux-downloads", "选择 Linux 安装包", "Linux · 请确认 x86_64 或 ARM64");
+    select("linux-downloads", t("选择 Linux 安装包", "Choose a Linux build"), t("Linux · 请确认 x86_64 或 ARM64", "Linux · pick x86_64 or ARM64"));
   }
 
   let arch;
@@ -71,13 +75,13 @@ async function recommendDownload(os) {
 
   if (os === "mac") {
     const chip = arch === "arm64" ? "Apple Silicon" : "Intel";
-    select(`mac-${arch}`, `下载 macOS ${chip} 版`, "macOS 14+ · 如需在两种芯片上使用，请选通用版");
+    select(`mac-${arch}`, t(`下载 macOS ${chip} 版`, `Download macOS ${chip}`), t("macOS 14+ · 如需在两种芯片上使用，请选通用版", "macOS 14+ · pick Universal if you use both chips"));
   } else if (os === "windows") {
     const cpu = arch === "arm64" ? "ARM64" : "x64";
-    select(`windows-${arch}`, `下载 Windows ${cpu} 安装器`, "Windows 10 / 11 · 安装器");
+    select(`windows-${arch}`, t(`下载 Windows ${cpu} 安装器`, `Download Windows ${cpu} installer`), t("Windows 10 / 11 · 安装器", "Windows 10 / 11 · installer"));
   } else {
     const cpu = arch === "arm64" ? "ARM64" : "x86_64";
-    select(`linux-${arch}`, `下载 Linux ${cpu} 压缩包`, "Linux · .tar.gz");
+    select(`linux-${arch}`, t(`下载 Linux ${cpu} 压缩包`, `Download Linux ${cpu} archive`), t("Linux · .tar.gz", "Linux · .tar.gz"));
   }
 }
 

@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pinweld — Native screenshot and desktop pin tool</title>
+  <meta name="description" content="Pinweld is an open-source native screenshot and desktop-pin tool for macOS, Windows and Linux. Capture windows and regions precisely, pin reference images on top, and turn screenshots into editable tables with offline OCR.">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta name="author" content="Alickx">
+  <meta name="theme-color" content="#f7f4ed">
+  <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+  <link rel="canonical" href="https://pinweld.alickx.dev/en/">
+  <link rel="alternate" hreflang="zh-CN" href="https://pinweld.alickx.dev/">
+  <link rel="alternate" hreflang="en" href="https://pinweld.alickx.dev/en/">
+  <link rel="alternate" hreflang="x-default" href="https://pinweld.alickx.dev/en/">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Pinweld">
+  <meta property="og:title" content="Pinweld — Capture it, weld it on screen.">
+  <meta property="og:description" content="Native screenshot, desktop pins and offline table OCR for macOS, Windows and Linux. MIT licensed, processed on your machine.">
+  <meta property="og:url" content="https://pinweld.alickx.dev/en/">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:locale:alternate" content="zh_CN">
+  <meta property="og:image" content="https://pinweld.alickx.dev/assets/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:alt" content="Pinweld: screenshot, annotate, pin to desktop and offline table OCR for macOS, Windows and Linux.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Pinweld — Capture it, weld it on screen.">
+  <meta name="twitter:description" content="Native screenshot, desktop pins and offline table OCR. MIT licensed.">
+  <meta name="twitter:image" content="https://pinweld.alickx.dev/assets/og.png">
+  <meta name="twitter:image:alt" content="Pinweld: screenshot, annotate, pin to desktop and offline table OCR.">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "SoftwareApplication",
+        "@id": "https://pinweld.alickx.dev/#app",
+        "name": "Pinweld",
+        "alternateName": "Pinweld screenshot and desktop pin tool",
+        "description": "Native screenshot, annotation and desktop-pin tool with offline table OCR for macOS, Windows and Linux.",
+        "url": "https://pinweld.alickx.dev/en/",
+        "applicationCategory": "MultimediaApplication",
+        "applicationSubCategory": "Screenshot and annotation tool",
+        "operatingSystem": "macOS 14+, Windows 10, Windows 11, Linux",
+        "softwareVersion": "0.2.0",
+        "license": "https://opensource.org/licenses/MIT",
+        "isAccessibleForFree": true,
+        "inLanguage": ["en", "zh-CN"],
+        "downloadUrl": "https://github.com/Alickx/pinweld/releases",
+        "installUrl": "https://pinweld.alickx.dev/en/#download",
+        "image": "https://pinweld.alickx.dev/assets/og.png",
+        "screenshot": "https://pinweld.alickx.dev/assets/hero-showcase.webp",
+        "author": { "@type": "Person", "name": "Alickx", "url": "https://alickx.dev/" },
+        "sameAs": ["https://github.com/Alickx/pinweld"],
+        "featureList": ["Element-level and cross-display capture", "Scrolling capture", "Vector annotations and privacy redaction", "Always-on-top pins with click-through", "Offline table OCR", "Formula to LaTeX"],
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+      },
+      {
+        "@type": "WebSite",
+        "@id": "https://pinweld.alickx.dev/#website",
+        "url": "https://pinweld.alickx.dev/en/",
+        "name": "Pinweld",
+        "description": "Native screenshot, annotation and desktop-pin tool with offline table OCR.",
+        "inLanguage": ["en", "zh-CN"],
+        "publisher": { "@type": "Person", "name": "Alickx", "url": "https://alickx.dev/" }
+      },
+      {
+        "@type": "FAQPage",
+        "@id": "https://pinweld.alickx.dev/en/#faq",
+        "inLanguage": "en",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "What is Pinweld?",
+            "acceptedAnswer": { "@type": "Answer", "text": "Pinweld is an open-source native screenshot, annotation and desktop-pin tool for macOS 14+, Windows 10/11 and Linux, with offline table OCR. The source is MIT licensed." }
+          },
+          {
+            "@type": "Question",
+            "name": "Is Pinweld free?",
+            "acceptedAnswer": { "@type": "Answer", "text": "Yes. Pinweld is MIT licensed with no accounts, subscriptions or paywalled features. Download the installer from this site or GitHub Releases, or build it from source." }
+          },
+          {
+            "@type": "Question",
+            "name": "Are my screenshots uploaded?",
+            "acceptedAnswer": { "@type": "Answer", "text": "No. Capture, annotation, privacy redaction and OCR all run on your machine. The high-accuracy OCR engine is downloaded on demand and also runs offline." }
+          },
+          {
+            "@type": "Question",
+            "name": "How is it different from Snipaste or PixPin?",
+            "acceptedAnswer": { "@type": "Answer", "text": "Pinweld puts element-level and cross-display capture, an annotatable always-on-top pin workspace, offline table recognition and formula-to-LaTeX conversion in one app, and the source is fully open." }
+          },
+          {
+            "@type": "Question",
+            "name": "Which systems are supported?",
+            "acceptedAnswer": { "@type": "Answer", "text": "macOS 14 and later (Apple Silicon and Intel), Windows 10 and 11 (x64 and ARM64), and Linux (x86_64 and ARM64, as tar.gz, deb and rpm)." }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+  <!-- Bump the version when styles.css changes so returning browsers get the matching layout. -->
+  <link rel="stylesheet" href="../styles.css?v=9">
+  <script src="../downloads.js?v=4" defer></script>
+</head>
+<body id="top">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="#top">
+        <img src="../assets/icon.svg" width="38" height="38" alt="">
+        Pinweld
+      </a>
+      <nav class="nav" aria-label="Main navigation">
+        <a href="#features">Features</a>
+        <a href="#compare">Compare</a>
+        <a href="#shortcuts">Shortcuts</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+      <div class="header-actions">
+        <a class="lang-switch" href="../" hreflang="zh-CN" lang="zh-CN" aria-label="切换到中文">中文</a>
+        <a class="button button-small" href="#download">Download <span aria-hidden="true">↓</span></a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <section class="wrap hero" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <p class="badge"><span class="status-dot" aria-hidden="true"></span><span>macOS · Windows · Linux</span><span><span aria-hidden="true">/</span> MIT licensed</span></p>
+        <h1 id="hero-title">Capture what you need, <wbr><em>weld</em> it on screen.</h1>
+        <p class="hero-lede">Grab the frame, mark the point, and keep the reference pinned above everything else. Compare while you work instead of switching windows.</p>
+        <div class="actions">
+          <a class="button button-primary" data-download-recommendation href="#download"><span>Download Pinweld</span> <span aria-hidden="true">↓</span></a>
+          <a class="button" href="https://github.com/Alickx/pinweld">View source <span aria-hidden="true">↗</span></a>
+        </div>
+        <p class="hero-note"><span>macOS 14+ · Windows 10 / 11 · Linux</span><span><span aria-hidden="true">/</span> No sign-in · recognition and redaction stay on device</span></p>
+      </div>
+
+      <figure class="hero-showcase">
+        <img class="hero-image" src="../assets/hero-showcase.webp" width="2048" height="1088" fetchpriority="high" alt="Left: Pinweld region selection with arrow annotations and its capture toolbar. Right: the same image pinned above a review note.">
+        <figcaption class="hero-caption">
+          <span class="hero-shot-label"><span class="status-dot" aria-hidden="true"></span> Captured on macOS</span>
+          <span>Switch windows and the reference stays on top.</span>
+        </figcaption>
+      </figure>
+    </section>
+
+    <nav class="wrap" aria-label="Feature overview">
+      <ol class="workflow">
+        <li><a href="#capture"><span class="step">01</span><strong>Precise capture</strong><kbd>⌘⇧A</kbd></a></li>
+        <li><a href="#annotate"><span class="step">02</span><strong>Annotate &amp; redact</strong><kbd>⌘⇧R</kbd></a></li>
+        <li><a href="#weld"><span class="step">03</span><strong>Pin to desktop</strong><kbd>⌘T</kbd></a></li>
+        <li><a href="#ocr"><span class="step">04</span><strong>Offline OCR</strong><kbd>⌘R</kbd></a></li>
+      </ol>
+    </nav>
+
+    <section class="wrap section" id="features" aria-labelledby="features-title">
+      <header class="section-head">
+        <div>
+          <p class="eyebrow">01 / FEATURES</p>
+          <h2 id="features-title">From capture to reuse</h2>
+        </div>
+        <p>Select what you need, mark what matters, hide what is private, then pin it for reference or pull the text and tables out.</p>
+      </header>
+      <div class="feature-grid">
+        <article class="feature" id="capture">
+          <div class="feature-copy">
+            <p class="eyebrow">01 / CAPTURE</p>
+            <h3>Pick the exact layer you want</h3>
+            <p>From whole windows down to a single button, field or text block, highlighted as you hover. Mixed-Retina multi-display selection, plus vertical and horizontal scrolling capture.</p>
+          </div>
+          <div class="feature-art">
+            <img src="../assets/capture.webp" width="880" height="453" alt="" loading="lazy" decoding="async">
+          </div>
+          <ul class="feature-tags" aria-label="Capture features">
+            <li>8× pixel zoom</li><li>Up to 16,000 px per side</li><li>Delayed capture</li>
+          </ul>
+        </article>
+
+        <article class="feature" id="annotate">
+          <div class="feature-copy">
+            <p class="eyebrow">02 / ANNOTATE</p>
+            <h3>Make the point, hide the private</h3>
+            <p>Vector arrows, text and highlights stay editable. Faces, QR codes and card numbers are detected on device, and redacted areas keep no recoverable original.</p>
+          </div>
+          <div class="feature-art">
+            <img src="../assets/annotate.webp" width="880" height="453" alt="" loading="lazy" decoding="async">
+          </div>
+          <ul class="feature-tags" aria-label="Annotation features">
+            <li>Retina export</li><li>Snap alignment</li><li>Smart erase</li><li>Local capture history</li>
+          </ul>
+        </article>
+
+        <article class="feature" id="weld">
+          <div class="feature-copy">
+            <p class="eyebrow">03 / WELD</p>
+            <h3>Stop flipping between windows</h3>
+            <p>Turn screenshots, clipboard text or colour swatches into always-on-top pins. Scroll to zoom, and press <kbd>L</kbd> to let clicks pass through to the window underneath.</p>
+          </div>
+          <div class="feature-art feature-art-wide">
+            <img src="../assets/card-weld.svg" width="1200" height="360" alt="" loading="lazy" decoding="async">
+          </div>
+          <ul class="feature-tags" aria-label="Pin features">
+            <li>32 sets · 100 pins</li><li>Restored after restart</li><li>Session-only pins</li>
+          </ul>
+        </article>
+
+        <article class="feature" id="ocr">
+          <div class="feature-copy">
+            <p class="eyebrow">04 / OCR</p>
+            <h3>Tables in screenshots stay editable</h3>
+            <p>The system engine works out of the box; download the high-accuracy engine when you need it. Rows, columns and merged cells are preserved, ready to paste into Excel or Numbers.</p>
+          </div>
+          <div class="feature-art feature-art-wide">
+            <img src="../assets/card-ocr.svg" width="1200" height="360" alt="" loading="lazy" decoding="async">
+          </div>
+          <ul class="feature-tags" aria-label="Recognition and export features">
+            <li>Two offline engines</li><li>.xlsx / .docx</li><li>Formulas to LaTeX</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <section class="wrap section" id="compare" aria-labelledby="compare-title">
+      <header class="section-head">
+        <div>
+          <p class="eyebrow">02 / COMPARE</p>
+          <h2 id="compare-title">How it compares</h2>
+        </div>
+        <p>Pinweld combines cross-display capture, a desktop pin workspace and offline table recognition in one app, with MIT-licensed source.</p>
+      </header>
+      <p class="scroll-hint">Scroll sideways for the full table →</p>
+      <div class="table-wrap" tabindex="0" role="region" aria-labelledby="compare-title">
+        <table>
+          <thead>
+            <tr><th scope="col">Capability</th><th scope="col" class="pinweld-col">Pinweld</th><th scope="col">Snipaste</th><th scope="col">PixPin</th><th scope="col">CleanShot X</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">License</th><td class="pinweld-col">MIT, free</td><td>Closed · free tier / PRO</td><td>Closed · free tier / membership</td><td>Closed, paid</td></tr>
+            <tr><th scope="row">Element-level picking</th><td class="pinweld-col">With layer adjustment</td><td>Yes</td><td>Yes</td><td>Window only</td></tr>
+            <tr><th scope="row">Cross-display selection</th><td class="pinweld-col">Mixed-Retina alignment</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+            <tr><th scope="row">Scrolling capture</th><td class="pinweld-col">Vertical + horizontal</td><td>PRO only</td><td>Yes</td><td>Vertical only</td></tr>
+            <tr><th scope="row">On-top pins &amp; click-through</th><td class="pinweld-col">Yes, annotate in place</td><td>Yes</td><td>Yes</td><td>Pin only</td></tr>
+            <tr><th scope="row">Pin workspace</th><td class="pinweld-col">Multiple sets, restored on restart</td><td>Pin groups</td><td>Yes</td><td>No</td></tr>
+            <tr><th scope="row">Offline text OCR</th><td class="pinweld-col">Vision + ONNX</td><td>PRO only</td><td>Yes</td><td>Yes</td></tr>
+            <tr><th scope="row">Offline table reconstruction</th><td class="pinweld-col">TSV / HTML / MD / .xlsx</td><td>No</td><td>Membership</td><td>No</td></tr>
+            <tr><th scope="row">Formula to LaTeX</th><td class="pinweld-col">On device</td><td>No</td><td>Membership</td><td>No</td></tr>
+            <tr><th scope="row">Privacy redaction</th><td class="pinweld-col">Detects and covers automatically</td><td>Manual mosaic</td><td>Manual mosaic</td><td>Manual blur</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="footnote">Based on publicly available versions; capabilities may change between releases.</p>
+    </section>
+
+    <section class="wrap section" id="shortcuts" aria-labelledby="shortcuts-title">
+      <div class="shortcut-panel">
+        <header>
+          <p class="eyebrow">03 / SHORTCUTS</p>
+          <h2 id="shortcuts-title">Without leaving the keyboard</h2>
+          <p>Change them in Settings → Shortcuts. Open settings with <kbd>⌘,</kbd></p>
+        </header>
+        <dl class="shortcut-list">
+          <div><dt>Start capture</dt><dd><kbd>⌘⇧A</kbd></dd></div>
+          <div><dt>Capture active window</dt><dd><kbd>⌘⌥⇧4</kbd></dd></div>
+          <div><dt>Weld selection into a pin</dt><dd><kbd>⌘T</kbd></dd></div>
+          <div><dt>Pin from clipboard</dt><dd><kbd>F3</kbd></dd></div>
+          <div><dt>Copy text or table</dt><dd><kbd>⌘R</kbd></dd></div>
+          <div><dt>Open content understanding</dt><dd><kbd>⌘⌥R</kbd></dd></div>
+          <div><dt>Scrolling capture</dt><dd><kbd>⌘L</kbd></dd></div>
+          <div><dt>One-key privacy redaction</dt><dd><kbd>⌘⇧R</kbd></dd></div>
+          <div><dt>Toggle click-through</dt><dd><kbd>L</kbd></dd></div>
+          <div><dt>Open pin workspace</dt><dd><kbd>⌘⇧P</kbd></dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="wrap section" id="faq" aria-labelledby="faq-title">
+      <header class="section-head">
+        <div>
+          <p class="eyebrow">04 / FAQ</p>
+          <h2 id="faq-title">Frequently asked</h2>
+        </div>
+        <p>Licensing, privacy, recognition and system support, answered briefly.</p>
+      </header>
+      <div class="faq">
+        <details>
+          <summary>What is Pinweld?</summary>
+          <p>Pinweld is an open-source native screenshot, annotation and desktop-pin tool for macOS 14+, Windows 10 / 11 and Linux, with offline table OCR. The source is MIT licensed.</p>
+        </details>
+        <details>
+          <summary>Is Pinweld free?</summary>
+          <p>Yes. There are no accounts, subscriptions or paywalled features. Download the installer from this page or GitHub Releases, or build it from source.</p>
+        </details>
+        <details>
+          <summary>Are my screenshots uploaded?</summary>
+          <p>No. Capture, annotation, privacy redaction and OCR all run on your machine. The high-accuracy OCR engine is downloaded on demand and also runs offline.</p>
+        </details>
+        <details>
+          <summary>How is it different from Snipaste or PixPin?</summary>
+          <p>Pinweld puts element-level and cross-display capture, an annotatable always-on-top pin workspace, offline table recognition and formula-to-LaTeX conversion in one app, and the source is fully open.</p>
+        </details>
+        <details>
+          <summary>Which systems are supported?</summary>
+          <p>macOS 14 and later (Apple Silicon and Intel), Windows 10 / 11 (x64 and ARM64), and Linux (x86_64 and ARM64, as tar.gz, deb and rpm).</p>
+        </details>
+      </div>
+    </section>
+
+    <section class="wrap section downloads" id="download" aria-labelledby="download-title">
+      <header class="section-head">
+        <div>
+          <p class="eyebrow">05 / DOWNLOAD</p>
+          <h2 id="download-title">Download and install</h2>
+        </div>
+        <p>Every release ships with <code>SHA256SUMS.txt</code> so you can verify the download.</p>
+      </header>
+      <div class="download-panel">
+        <div class="download-main">
+          <img src="../assets/icon.svg" width="70" height="70" alt="">
+          <div>
+            <h3>Recommended download</h3>
+            <p id="download-platform">Choose the build for your computer.</p>
+            <a class="button button-primary" id="download-recommendation" data-download-recommendation href="#download-options"><span>Choose a build</span> <span aria-hidden="true">↓</span></a>
+            <div class="download-links" id="download-options">
+              <span>macOS 14+:</span>
+              <a id="mac-universal" href="https://dl.pinweld.alickx.dev/Pinweld-macos-universal.dmg">Universal</a>
+              <a id="mac-arm64" href="https://dl.pinweld.alickx.dev/Pinweld-macos-arm64.dmg">Apple Silicon</a>
+              <a id="mac-x64" href="https://dl.pinweld.alickx.dev/Pinweld-macos-x64.dmg">Intel</a>
+              <a href="https://dl.pinweld.alickx.dev/SHA256SUMS.txt">Checksums</a>
+            </div>
+          </div>
+        </div>
+        <div class="previews">
+          <div id="windows-downloads">
+            <h3>Windows</h3>
+            <p>Windows 10 / 11 · installer or portable · x64 / ARM64</p>
+            <div class="download-links">
+              <a id="windows-x64" href="https://dl.pinweld.alickx.dev/Pinweld-windows-amd64-setup.exe">x64 installer</a>
+              <a id="windows-arm64" href="https://dl.pinweld.alickx.dev/Pinweld-windows-arm64-setup.exe">ARM64 installer</a>
+              <a href="https://dl.pinweld.alickx.dev/Pinweld-windows-amd64-portable.zip">x64 portable</a>
+            </div>
+          </div>
+          <div id="linux-downloads">
+            <h3>Linux</h3>
+            <p><code>.tar.gz</code> / <code>.deb</code> / <code>.rpm</code> · x86_64 / ARM64</p>
+            <div class="download-links">
+              <a id="linux-x64" href="https://dl.pinweld.alickx.dev/Pinweld-linux-amd64.tar.gz">x86_64 archive</a>
+              <a id="linux-arm64" href="https://dl.pinweld.alickx.dev/Pinweld-linux-arm64.tar.gz">ARM64 archive</a>
+              <a href="https://github.com/Alickx/pinweld/releases/latest">.deb / .rpm</a>
+            </div>
+          </div>
+          <a href="https://github.com/Alickx/pinweld/releases">All versions and past releases <span aria-hidden="true">↗</span></a>
+        </div>
+      </div>
+      <details class="install" id="macos-install" hidden>
+        <summary>macOS install and permissions</summary>
+        <div>
+          <p>Open the DMG and drag <strong>Pinweld.app</strong> into Applications.</p>
+          <p>Grant Screen Recording when prompted during your first capture. Grant Accessibility only if you want element-level picking.</p>
+        </div>
+      </details>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <a class="brand" href="#top">
+        <img src="../assets/icon.svg" width="32" height="32" alt="">
+        Pinweld
+      </a>
+      <nav aria-label="Footer links">
+        <a href="https://github.com/Alickx/pinweld">GitHub</a>
+        <a href="https://github.com/Alickx/pinweld/releases">Releases</a>
+        <a href="https://github.com/Alickx/pinweld/blob/main/CHANGELOG.md">Changelog</a>
+        <a href="https://github.com/Alickx/pinweld/blob/main/LICENSE">MIT License</a>
+        <a href="https://alickx.dev/en/">Alickx.dev</a>
+        <a href="../" hreflang="zh-CN" lang="zh-CN">中文</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>
