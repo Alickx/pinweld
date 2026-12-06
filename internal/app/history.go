@@ -221,6 +221,19 @@ func (h *historyWindow) loadPreview() {
 	}()
 }
 
+func historyRowColors(theme *ui.Theme, row ui.ListRow) (ui.Color, ui.Color) {
+	if row.Selected() {
+		if row.Emphasized() {
+			return theme.Accent, theme.AccentText
+		}
+		return theme.SurfacePressed, theme.Text
+	}
+	if row.Hovered() {
+		return theme.SurfaceHover, theme.TextMuted
+	}
+	return theme.Surface, theme.TextMuted
+}
+
 func historyLabel(e history.Entry) string {
 	return e.CreatedAt.Local().Format("01-02 15:04:05")
 }
@@ -263,14 +276,7 @@ func (h *historyWindow) view(c *ui.Context) {
 				h.loadPreview()
 			}).Rows(func(row ui.ListRow) {
 				e := h.entries[row.Index]
-				bg := t.Surface
-				muted := t.TextMuted
-				if row.Selected() {
-					bg = t.Accent
-					muted = t.AccentText
-				} else if row.Hovered() {
-					bg = t.SurfaceHover
-				}
+				bg, muted := historyRowColors(t, row)
 				ui.Row(row.Context).Padding(8).Gap(10).Background(bg).Radius(8).Children(func() {
 					if bm := h.thumbs[e.ID]; bm != nil {
 						ui.Image(row.Context, bm).Size(84, 60).Fit(ui.Contain)

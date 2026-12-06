@@ -294,7 +294,10 @@ func (d *pinDesk) pinList(c *ui.Context) {
 
 func pinRowColors(theme *ui.Theme, row ui.ListRow) (ui.Color, ui.Color) {
 	if row.Selected() {
-		return theme.Accent, theme.AccentText
+		if row.Emphasized() {
+			return theme.Accent, theme.AccentText
+		}
+		return theme.SurfacePressed, theme.Text
 	}
 	if row.Hovered() {
 		return theme.SurfaceHover, theme.Text

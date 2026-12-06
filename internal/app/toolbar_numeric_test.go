@@ -132,7 +132,7 @@ func TestNumericSliderDragCommitCancelAndUndo(t *testing.T) {
 		t.Fatalf("expected 1 rect, got %d", len(o.annots.list))
 	}
 	tester.Key(0, ui.KeyEscape) // back to select tool
-	tester.ClickAt(120, 170)     // select left edge of rect
+	tester.ClickAt(120, 170)    // select left edge of rect
 	if o.annots.selected() != 0 {
 		t.Fatalf("rect not selected, got %d", o.annots.selected())
 	}

@@ -58,7 +58,7 @@ func (o *overlay) view(c *ui.Context) {
 	}
 	hasToolbar := o.hasSel && o.tb.panel.W > 0
 	if hasToolbar {
-		ui.Box(c).Key("toolbar").
+		ui.Box(c.Key("toolbar")).
 			Role(ui.RoleGroup).Label("截图工具栏").
 			Absolute().Left(o.tb.panel.X).Top(o.tb.panel.Y).
 			Size(o.tb.panel.W, o.tb.panel.H).
