@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Pinweld — 原生截图与桌面贴图工具</title>
-  <meta name="description" content="Pinweld 是开源的原生截图与桌面贴图工具，支持 macOS、Windows 与 Linux。精准截取窗口与控件，复制即自带留白、圆角与渐变背景，支持桌面贴图与离线表格 OCR。">
+  <title>Pinweld — 免费开源截图、标注与桌面贴图工具</title>
+  <meta name="description" content="Pinweld 是 Mac、Windows、Linux 可用的免费开源截图工具，支持滚动长截图、控件拾取、截图标注、截图美化、桌面贴图与离线 OCR。无需登录，图片和文字都在本机处理。">
   <meta name="robots" content="index, follow, max-image-preview:large">
   <meta name="author" content="Alickx">
   <meta name="theme-color" content="#f7f4ed">
@@ -103,7 +103,7 @@
   }
   </script>
   <!-- Bump the version when styles.css changes so returning browsers get the matching layout. -->
-  <link rel="stylesheet" href="styles.css?v=12">
+  <link rel="stylesheet" href="styles.css?v=13">
   <script src="downloads.js?v=4" defer></script>
 </head>
 <body id="top">
@@ -133,6 +133,7 @@
         <p class="badge"><span class="status-dot" aria-hidden="true"></span><span>macOS · Windows · Linux</span><span><span aria-hidden="true">/</span> MIT 开源</span></p>
         <h1 id="hero-title">截下想要的，<wbr><em>焊</em>在屏幕上。</h1>
         <p class="hero-lede">截下画面，标出重点，把参考图贴在最上层。边看边做，不用来回切窗口。</p>
+        <p class="hero-description">免费开源的 Mac / Windows / Linux 截图工具，支持滚动长截图、截图标注、截图美化、桌面贴图与离线 OCR。</p>
         <div class="actions">
           <a class="button button-primary" data-download-recommendation href="#download"><span>下载 Pinweld</span> <span aria-hidden="true">↓</span></a>
           <a class="button" href="https://github.com/Alickx/pinweld">查看源码 <span aria-hidden="true">↗</span></a>
@@ -159,11 +160,19 @@
       </ol>
     </nav>
 
+    <nav class="guide-strip wrap" aria-label="实用教程">
+      <span>实用教程</span>
+      <a href="guides/scrolling-screenshot/">滚动长截图怎么做</a>
+      <a href="guides/screenshot-to-table/">截图表格转 Excel</a>
+      <a href="vs/snipaste/">Pinweld vs Snipaste</a>
+      <a href="vs/pixpin/">Pinweld vs PixPin</a>
+    </nav>
+
     <section class="wrap section" id="features" aria-labelledby="features-title">
       <header class="section-head">
         <div>
           <p class="eyebrow">01 / 功能</p>
-          <h2 id="features-title">从截图到复用</h2>
+          <h2 id="features-title">截图、标注、美化与桌面贴图</h2>
         </div>
         <p>选中想要的内容，标清重点、遮掉隐私，再贴在桌面上对照，或直接提取文字和表格。</p>
       </header>
@@ -171,11 +180,11 @@
         <article class="feature" id="capture">
           <div class="feature-copy">
             <p class="eyebrow">01 / CAPTURE</p>
-            <h3>想截哪一层，就选哪一层</h3>
+            <h3>精准截图、滚动长图与控件级拾取</h3>
             <p>从整窗到按钮、输入框和文本块，悬停即高亮。支持混合 Retina 多屏框选，以及纵向、横向滚动长截图。</p>
           </div>
           <div class="feature-art">
-            <img src="assets/capture.webp" width="880" height="453" alt="" loading="lazy" decoding="async">
+            <img src="assets/capture.webp" width="880" height="453" alt="Pinweld 在 macOS 上进行区域截图与控件级拾取" loading="lazy" decoding="async">
           </div>
           <ul class="feature-tags" aria-label="截图功能">
             <li>8× 像素放大</li><li>单边最高 16,000 px</li><li>延迟截图</li>
@@ -185,11 +194,11 @@
         <article class="feature" id="annotate">
           <div class="feature-copy">
             <p class="eyebrow">02 / ANNOTATE</p>
-            <h3>画清重点，遮掉隐私</h3>
+            <h3>截图标注与隐私打码</h3>
             <p>矢量箭头、文字和高亮可随时调整；本机识别人脸、二维码和银行卡号等敏感信息，打码后不保留可恢复的原图。</p>
           </div>
           <div class="feature-art">
-            <img src="assets/annotate.webp" width="880" height="453" alt="" loading="lazy" decoding="async">
+            <img src="assets/annotate.webp" width="880" height="453" alt="Pinweld 为截图添加箭头、文字与隐私马赛克" loading="lazy" decoding="async">
           </div>
           <ul class="feature-tags" aria-label="标注功能">
             <li>Retina 导出</li><li>磁吸对齐</li><li>智能擦除</li><li>本地截图历史</li>
@@ -199,7 +208,7 @@
         <article class="feature" id="weld">
           <div class="feature-copy">
             <p class="eyebrow">03 / WELD</p>
-            <h3>参考图不用来回切窗口</h3>
+            <h3>桌面贴图与图片置顶</h3>
             <p>把截图、剪贴板文本或色卡变成置顶贴图。滚轮缩放，按 <kbd>L</kbd> 让鼠标点击穿过贴图，继续操作下面的窗口。</p>
           </div>
           <div class="feature-art feature-art-wide">
@@ -213,7 +222,7 @@
         <article class="feature" id="ocr">
           <div class="feature-copy">
             <p class="eyebrow">04 / OCR</p>
-            <h3>截图里的表格还能编辑</h3>
+            <h3>截图 OCR 与表格转 Excel</h3>
             <p>系统引擎开箱即用，高精度引擎可按需下载。识别后保留行列和合并单元格，直接粘贴到 Excel 或 Numbers。</p>
           </div>
           <div class="feature-art feature-art-wide">
@@ -227,7 +236,7 @@
         <article class="feature feature-wide" id="beautify">
           <div class="feature-copy">
             <p class="eyebrow">05 / BEAUTIFY</p>
-            <h3>复制即成品，截完直接发</h3>
+            <h3>截图美化：复制即成品，截完直接发</h3>
             <p>复制或保存时自动套上留白、圆角、柔和投影与渐变画框，10 套预设随手切换，也支持自定义色值。标注层依旧可二次编辑，截完直接贴进文档、演示或群聊。</p>
             <ul class="feature-tags" aria-label="截图美化功能">
               <li>复制与保存自动套用</li><li>10 套渐变 + 自定义色</li><li>留白 / 圆角 / 阴影微调</li><li>贴图与长截图保持原样</li>

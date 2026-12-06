@@ -170,6 +170,7 @@ h1 {
 
 h1 em { color: var(--accent); font-style: normal; }
 .hero-lede { max-width: 34em; margin-inline: auto; color: var(--muted); font-size: clamp(1rem, 1.38vw, 1.1rem); text-wrap: balance; }
+.hero-description { max-width: 42em; margin: 0.7rem auto 0; color: var(--ink); font-size: 0.94rem; text-wrap: balance; }
 .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.6rem; margin-top: 1.6rem; }
 .hero-note { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.1rem 0.45rem; margin-top: 0.85rem; color: var(--muted); font-size: 0.8rem; }
 .hero-note span { white-space: nowrap; }
@@ -246,6 +247,19 @@ h1 em { color: var(--accent); font-style: normal; }
 .workflow a:hover { background: var(--tint); }
 .workflow a:focus-visible { outline-offset: -3px; }
 .workflow kbd { margin-inline-start: auto; }
+
+.guide-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.9rem;
+  margin-top: 0.75rem;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.guide-strip span { color: var(--ink); font-weight: 700; }
+.guide-strip a { color: var(--accent); text-underline-offset: 3px; }
+
 .step, .eyebrow { color: var(--accent); font: 700 0.74rem/1.4 var(--mono); letter-spacing: 0.065em; }
 
 .section { margin-top: clamp(3.6rem, 8vw, 7rem); }

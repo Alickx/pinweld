@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Pinweld — Native screenshot and desktop pin tool</title>
-  <meta name="description" content="Pinweld is an open-source screenshot and desktop-pin tool for macOS, Windows and Linux, with precise capture, instant screenshot beautification, and offline table OCR.">
+  <title>Pinweld — Free open-source screenshot and desktop pin tool</title>
+  <meta name="description" content="Free open-source screenshot tool for macOS, Windows and Linux with scrolling capture, annotation, screenshot beautification, desktop pins and offline OCR.">
   <meta name="robots" content="index, follow, max-image-preview:large">
   <meta name="author" content="Alickx">
   <meta name="theme-color" content="#f7f4ed">
@@ -103,7 +103,7 @@
   }
   </script>
   <!-- Bump the version when styles.css changes so returning browsers get the matching layout. -->
-  <link rel="stylesheet" href="../styles.css?v=12">
+  <link rel="stylesheet" href="../styles.css?v=13">
   <script src="../downloads.js?v=4" defer></script>
 </head>
 <body id="top">
@@ -133,6 +133,7 @@
         <p class="badge"><span class="status-dot" aria-hidden="true"></span><span>macOS · Windows · Linux</span><span><span aria-hidden="true">/</span> MIT licensed</span></p>
         <h1 id="hero-title">Capture what you need, <wbr><em>weld</em> it on screen.</h1>
         <p class="hero-lede">Grab the frame, mark the point, and keep the reference pinned above everything else. Compare while you work instead of switching windows.</p>
+        <p class="hero-description">A free, open-source screenshot tool for macOS, Windows and Linux with scrolling capture, annotation, screenshot beautification, desktop pins and offline OCR.</p>
         <div class="actions">
           <a class="button button-primary" data-download-recommendation href="#download"><span>Download Pinweld</span> <span aria-hidden="true">↓</span></a>
           <a class="button" href="https://github.com/Alickx/pinweld">View source <span aria-hidden="true">↗</span></a>
@@ -159,11 +160,19 @@
       </ol>
     </nav>
 
+    <nav class="guide-strip wrap" aria-label="Practical guides">
+      <span>Guides</span>
+      <a href="guides/scrolling-screenshot/">How to take a scrolling screenshot</a>
+      <a href="guides/screenshot-to-table/">Turn a screenshot table into Excel</a>
+      <a href="vs/snipaste/">Pinweld vs Snipaste</a>
+      <a href="vs/pixpin/">Pinweld vs PixPin</a>
+    </nav>
+
     <section class="wrap section" id="features" aria-labelledby="features-title">
       <header class="section-head">
         <div>
           <p class="eyebrow">01 / FEATURES</p>
-          <h2 id="features-title">From capture to reuse</h2>
+          <h2 id="features-title">Capture, annotate, beautify and pin</h2>
         </div>
         <p>Select what you need, mark what matters, hide what is private, then pin it for reference or pull the text and tables out.</p>
       </header>
@@ -171,11 +180,11 @@
         <article class="feature" id="capture">
           <div class="feature-copy">
             <p class="eyebrow">01 / CAPTURE</p>
-            <h3>Pick the exact layer you want</h3>
+            <h3>Precise capture, scrolling screenshots and element picking</h3>
             <p>From whole windows down to a single button, field or text block, highlighted as you hover. Mixed-Retina multi-display selection, plus vertical and horizontal scrolling capture.</p>
           </div>
           <div class="feature-art">
-            <img src="../assets/capture.webp" width="880" height="453" alt="" loading="lazy" decoding="async">
+            <img src="../assets/capture.webp" width="880" height="453" alt="Pinweld region capture and element picking on macOS" loading="lazy" decoding="async">
           </div>
           <ul class="feature-tags" aria-label="Capture features">
             <li>8× pixel zoom</li><li>Up to 16,000 px per side</li><li>Delayed capture</li>
@@ -185,11 +194,11 @@
         <article class="feature" id="annotate">
           <div class="feature-copy">
             <p class="eyebrow">02 / ANNOTATE</p>
-            <h3>Make the point, hide the private</h3>
+            <h3>Screenshot annotation and privacy redaction</h3>
             <p>Vector arrows, text and highlights stay editable. Faces, QR codes and card numbers are detected on device, and redacted areas keep no recoverable original.</p>
           </div>
           <div class="feature-art">
-            <img src="../assets/annotate.webp" width="880" height="453" alt="" loading="lazy" decoding="async">
+            <img src="../assets/annotate.webp" width="880" height="453" alt="Pinweld adding arrows, text and privacy mosaic to a screenshot" loading="lazy" decoding="async">
           </div>
           <ul class="feature-tags" aria-label="Annotation features">
             <li>Retina export</li><li>Snap alignment</li><li>Smart erase</li><li>Local capture history</li>
@@ -199,7 +208,7 @@
         <article class="feature" id="weld">
           <div class="feature-copy">
             <p class="eyebrow">03 / WELD</p>
-            <h3>Stop flipping between windows</h3>
+            <h3>Desktop pins and always-on-top images</h3>
             <p>Turn screenshots, clipboard text or colour swatches into always-on-top pins. Scroll to zoom, and press <kbd>L</kbd> to let clicks pass through to the window underneath.</p>
           </div>
           <div class="feature-art feature-art-wide">
@@ -213,7 +222,7 @@
         <article class="feature" id="ocr">
           <div class="feature-copy">
             <p class="eyebrow">04 / OCR</p>
-            <h3>Tables in screenshots stay editable</h3>
+            <h3>Screenshot OCR and tables to Excel</h3>
             <p>The system engine works out of the box; download the high-accuracy engine when you need it. Rows, columns and merged cells are preserved, ready to paste into Excel or Numbers.</p>
           </div>
           <div class="feature-art feature-art-wide">
@@ -227,7 +236,7 @@
         <article class="feature feature-wide" id="beautify">
           <div class="feature-copy">
             <p class="eyebrow">05 / BEAUTIFY</p>
-            <h3>Framed on copy, ready to share</h3>
+            <h3>Screenshot beautification, framed on copy</h3>
             <p>Copying or saving automatically frames your capture with padding, rounded corners, a soft shadow and one of ten gradient backdrops, or any custom colour. Annotations remain editable, so shots go straight into docs, slides or chat.</p>
             <ul class="feature-tags" aria-label="Beautify features">
               <li>Auto-framed on copy &amp; save</li><li>10 gradients + custom colour</li><li>Tunable padding, corners &amp; shadow</li><li>Pins &amp; scrolling shots stay raw</li>
