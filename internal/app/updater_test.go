@@ -201,9 +201,9 @@ func TestUpdateWindowUIActionsAndFallback(t *testing.T) {
 	t.Setenv("PINWELD_DATA_DIR", t.TempDir())
 
 	var (
-		openedURL string
-		relaunched bool
+		openedURL  string
 		installed  bool
+		relaunchCh = make(chan struct{}, 1)
 	)
 	a := &app{prefs: defaultPrefs()}
 	c := newUpdateController(a)
@@ -213,7 +213,7 @@ func TestUpdateWindowUIActionsAndFallback(t *testing.T) {
 			openedURL = url
 			return nil
 		},
-		relaunch:       func() { relaunched = true },
+		relaunch:       func() { relaunchCh <- struct{}{} },
 		now:            time.Now,
 		runOnMain:      func(fn func()) { fn() },
 		onStatusChange: func() {},
@@ -235,7 +235,7 @@ func TestUpdateWindowUIActionsAndFallback(t *testing.T) {
 	w.release = rel
 	w.version = rel.Version
 	tester := ui.NewTester(w.view, 520, 380)
-	if !tester.HasText("发现新版本 v0.2.0") || !tester.HasText("跳过此版本") || !tester.HasText("不提示") || !tester.HasText("立即更新") {
+	if !tester.HasText("发现新版本 v0.2.0") || !tester.HasText("跳过此版本") || !tester.HasText("不提示") || !tester.HasText("更新并重启") {
 		t.Fatalf("available view missing expected texts: %q", tester.Texts())
 	}
 
@@ -270,15 +270,26 @@ func TestUpdateWindowUIActionsAndFallback(t *testing.T) {
 		t.Fatalf("openedURL = %q, want %q", openedURL, rel.ReleaseURL)
 	}
 
-	// Case 3: Installed view -> clicking "立即重启" invokes relaunch.
-	w.kind = updateViewInstalled
-	w.version = "0.2.0"
+	// Case 3: Choosing to update installs and relaunches automatically without
+	// showing another dialog that asks whether to restart now or later.
+	w.kind = updateViewAvailable
+	w.release = rel
+	w.version = rel.Version
+	c.win = w
 	tester = ui.NewTester(w.view, 520, 380)
-	if err := tester.Click("立即重启"); err != nil {
+	if err := tester.Click("更新并重启"); err != nil {
 		t.Fatal(err)
 	}
-	if !relaunched {
-		t.Fatalf("expected relaunch to be triggered")
+	select {
+	case <-relaunchCh:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for automatic relaunch after install")
+	}
+	if !installed {
+		t.Fatalf("expected update to be installed")
+	}
+	if got := c.snapshot().InstalledVersion; got != rel.Version {
+		t.Fatalf("installed version = %q, want %q", got, rel.Version)
 	}
 
 	// Case 4: Install failure opens error view with GitHub release fallback.
@@ -291,7 +302,6 @@ func TestUpdateWindowUIActionsAndFallback(t *testing.T) {
 		},
 	}
 	errDone := make(chan struct{})
-	c.win = w
 	c.backend.runOnMain = func(fn func()) {
 		fn()
 		if w.kind == updateViewError {

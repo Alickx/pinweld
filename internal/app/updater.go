@@ -134,8 +134,8 @@ func defaultUpdateBackend(a *app, c *updateController) updateBackend {
 			mygo.Clipboard.WriteText(text)
 			return nil
 		},
-		now:            time.Now,
-		runOnMain:      mygo.RunOnMain,
+		now:       time.Now,
+		runOnMain: mygo.RunOnMain,
 		isBusy: func() bool {
 			return a != nil && (a.sess != nil || a.capturing)
 		},
@@ -504,11 +504,8 @@ func (c *updateController) check(trigger updateTrigger) {
 		c.launchChecked = true
 	}
 	if c.installedVersion != "" {
-		ver := c.installedVersion
 		c.mu.Unlock()
-		if trigger == triggerManual {
-			c.runOnMain(func() { c.openInstalledWindow(ver) })
-		}
+		c.runOnMain(c.relaunch)
 		return
 	}
 	if c.installing {
@@ -782,7 +779,9 @@ func (c *updateController) install(rel *updateRelease) {
 		c.installedVersion = rel.Version
 		c.mu.Unlock()
 		c.notifyStatusChange()
-		c.runOnMain(func() { c.openInstalledWindow(rel.Version) })
+		// Install has replaced the app. Relaunch immediately so the user does
+		// not need another confirmation step after choosing to update.
+		c.runOnMain(c.relaunch)
 	}()
 }
 

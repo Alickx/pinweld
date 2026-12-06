@@ -17,7 +17,6 @@ const (
 	updateViewAvailable
 	updateViewDownloading
 	updateViewInstalling
-	updateViewInstalled
 	updateViewError
 )
 
@@ -147,14 +146,6 @@ func (c *updateController) setWindowInstalling(rel *updateRelease) {
 	w.show(false)
 }
 
-func (c *updateController) openInstalledWindow(version string) {
-	w := c.ensureWindow()
-	w.kind = updateViewInstalled
-	w.version = normalizeVersion(version)
-	w.errTitle, w.errDetail, w.notice = "", "", ""
-	w.show(true)
-}
-
 func (c *updateController) openErrorWindow(rel *updateRelease, title, detail string) {
 	w := c.ensureWindow()
 	w.kind = updateViewError
@@ -213,8 +204,6 @@ func (w *updateWindow) view(c *ui.Context) {
 			w.viewDownloading(c, theme)
 		case updateViewInstalling:
 			w.viewInstalling(c, theme)
-		case updateViewInstalled:
-			w.viewInstalled(c, theme)
 		case updateViewError:
 			w.viewError(c, theme)
 		}
@@ -274,7 +263,7 @@ func (w *updateWindow) viewAvailable(c *ui.Context, theme *ui.Theme) {
 
 	canInstall := w.release != nil && w.release.CanInstall && w.release.Install != nil
 	if canInstall {
-		ui.Text(c, "如果自动下载缓慢或失败，可改为手动下载。").
+		ui.Text(c, "更新完成后将自动安装并重启；如自动下载失败，可改为手动下载。").
 			FontSize(11).TextColor(theme.TextMuted)
 	} else {
 		ui.Text(c, "当前安装方式不支持应用内直接替换，请手动下载最新版本。").
@@ -293,7 +282,7 @@ func (w *updateWindow) viewAvailable(c *ui.Context, theme *ui.Theme) {
 		ui.Spacer(c)
 		if canInstall {
 			ui.Button(c.Key("update-manual-link"), "手动下载").OnClick(w.openGitHubRelease)
-			ui.PrimaryButton(c.Key("update-install"), "立即更新").OnClick(func() {
+			ui.PrimaryButton(c.Key("update-install"), "更新并重启").OnClick(func() {
 				w.ctrl.install(w.release)
 			})
 		} else {
@@ -331,19 +320,6 @@ func (w *updateWindow) viewInstalling(c *ui.Context, theme *ui.Theme) {
 	ui.Text(c, "正在校验数字签名并替换应用文件，请稍候，勿关闭窗口。").FontSize(13).TextColor(theme.TextMuted)
 	ui.Progress(c.Key("update-installing-bar"), -1)
 	ui.Box(c).Grow(1)
-}
-
-func (w *updateWindow) viewInstalled(c *ui.Context, theme *ui.Theme) {
-	ui.Text(c, fmt.Sprintf("已准备好更新至 %s", formatVersionTag(w.version))).FontSize(19).Bold()
-	ui.Text(c, "新版本已下载并完成安装，重启 Pinweld 后立即生效。").FontSize(13).TextColor(theme.TextMuted)
-	ui.Box(c).Grow(1)
-	ui.Row(c).Gap(8).Children(func() {
-		ui.Spacer(c)
-		ui.Button(c.Key("update-relaunch-later"), "稍后重启").OnClick(w.closeWindow)
-		ui.PrimaryButton(c.Key("update-relaunch-now"), "立即重启").OnClick(func() {
-			w.ctrl.relaunch()
-		})
-	})
 }
 
 func (w *updateWindow) viewError(c *ui.Context, theme *ui.Theme) {
