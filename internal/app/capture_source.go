@@ -9,3 +9,5 @@ func captureScreens(options screen.Options) ([]screen.Shot, error) { return scre
 func scrollFrameSource(display screen.Display, region box, windows []screen.Window) (scrollSource, scrollStep) {
 	return liveScrollSource(display, region), liveScrollStep(region, windows)
 }
+
+func configureUpdateController(*updateController) {}

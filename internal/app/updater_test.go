@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -201,9 +202,10 @@ func TestUpdateWindowUIActionsAndFallback(t *testing.T) {
 	t.Setenv("PINWELD_DATA_DIR", t.TempDir())
 
 	var (
-		openedURL  string
-		installed  bool
-		relaunchCh = make(chan struct{}, 1)
+		openedURL    string
+		installed    bool
+		relaunchCh   = make(chan struct{}, 1)
+		allowInstall = make(chan struct{})
 	)
 	a := &app{prefs: defaultPrefs()}
 	c := newUpdateController(a)
@@ -225,7 +227,12 @@ func TestUpdateWindowUIActionsAndFallback(t *testing.T) {
 		Notes:      "- 支持自动检测更新\n- 支持国内失败跳转手动下载",
 		ReleaseURL: "https://github.com/Alickx/pinweld/releases/tag/v0.2.0",
 		CanInstall: true,
-		Install: func(context.Context, func(int64, int64)) error {
+		Install: func(_ context.Context, progress func(int64, int64)) error {
+			<-allowInstall
+			if progress != nil {
+				progress(50, 100)
+				progress(100, 100)
+			}
 			installed = true
 			return nil
 		},
@@ -271,15 +278,24 @@ func TestUpdateWindowUIActionsAndFallback(t *testing.T) {
 	}
 
 	// Case 3: Choosing to update installs and relaunches automatically without
-	// showing another dialog that asks whether to restart now or later.
+	// showing another dialog that asks whether to restart now or later, and the
+	// update window must allow closing so App.Relaunch / App.Quit is not blocked.
 	w.kind = updateViewAvailable
 	w.release = rel
 	w.version = rel.Version
 	c.win = w
+	var closeBlockedOnRelaunch bool
+	c.backend.relaunch = func() {
+		ev := &mygo.CloseEvent{}
+		w.handleClose(ev)
+		closeBlockedOnRelaunch = ev.DefaultPrevented()
+		relaunchCh <- struct{}{}
+	}
 	tester = ui.NewTester(w.view, 520, 380)
 	if err := tester.Click("更新并重启"); err != nil {
 		t.Fatal(err)
 	}
+	close(allowInstall)
 	select {
 	case <-relaunchCh:
 	case <-time.After(2 * time.Second):
@@ -287,6 +303,12 @@ func TestUpdateWindowUIActionsAndFallback(t *testing.T) {
 	}
 	if !installed {
 		t.Fatalf("expected update to be installed")
+	}
+	if closeBlockedOnRelaunch {
+		t.Fatalf("update window blocked OnClose during automatic relaunch (kind=%d)", w.kind)
+	}
+	if w.kind != updateViewRestarting {
+		t.Fatalf("window kind after install = %d, want updateViewRestarting (%d)", w.kind, updateViewRestarting)
 	}
 	if got := c.snapshot().InstalledVersion; got != rel.Version {
 		t.Fatalf("installed version = %q, want %q", got, rel.Version)
@@ -364,5 +386,185 @@ func TestSettingsUpdatePageAndPrefsCompat(t *testing.T) {
 	}
 	if snap := a.updater.snapshot(); snap.SkippedVersion != "" {
 		t.Fatalf("expected skipped version cleared, got %q", snap.SkippedVersion)
+	}
+}
+
+// Regression test: when download reaches 100%, the update window enters
+// updateViewInstalling and prevents accidental closing while files are being
+// verified/replaced. Once Install finishes, the window must leave
+// updateViewInstalling and allow closing before App.Relaunch runs; otherwise
+// MyGo's prepareQuit cancels both App.Relaunch and tray App.Quit, leaving the
+// app stuck on "正在安装..." until force-killed.
+func TestUpdateInstallUnblocksWindowCloseForRelaunchAndQuit(t *testing.T) {
+	t.Setenv("MYGO_ENV", "development")
+	t.Setenv("PINWELD_DATA_DIR", t.TempDir())
+
+	a := &app{prefs: defaultPrefs()}
+	c := newUpdateController(a)
+
+	var (
+		mainMu        sync.Mutex
+		entering      = make(chan struct{})
+		finishInstall = make(chan struct{})
+		relaunchCh    = make(chan bool, 2)
+		savedProgress func(int64, int64)
+	)
+
+	w := newUpdateWindow(c)
+	c.win = w
+	c.backend = updateBackend{
+		currentVersion: func() string { return "0.3.3" },
+		relaunch: func() {
+			// Simulate mygo.App.Relaunch() -> prepareQuit() closing every open window.
+			ev := &mygo.CloseEvent{}
+			w.handleClose(ev)
+			relaunchCh <- !ev.DefaultPrevented()
+		},
+		now: time.Now,
+		runOnMain: func(fn func()) {
+			mainMu.Lock()
+			defer mainMu.Unlock()
+			fn()
+		},
+		onStatusChange: func() {},
+	}
+
+	rel := &updateRelease{
+		Version:    "0.3.4",
+		ReleaseURL: releasePageURL("0.3.4"),
+		CanInstall: true,
+		Install: func(_ context.Context, progress func(int64, int64)) error {
+			savedProgress = progress
+			progress(50, 100)
+			progress(100, 100)
+			close(entering)
+			<-finishInstall
+			return nil
+		},
+	}
+
+	w.kind = updateViewAvailable
+	w.release = rel
+	w.version = rel.Version
+	c.install(rel)
+
+	select {
+	case <-entering:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for updateViewInstalling state")
+	}
+
+	// While installation is actively running, closing the window is prevented.
+	mainMu.Lock()
+	if w.kind != updateViewInstalling {
+		mainMu.Unlock()
+		t.Fatalf("kind during install = %d, want updateViewInstalling (%d)", w.kind, updateViewInstalling)
+	}
+	midClose := &mygo.CloseEvent{}
+	w.handleClose(midClose)
+	mainMu.Unlock()
+	if !midClose.DefaultPrevented() {
+		t.Fatal("expected OnClose to prevent closing while installation is actively running")
+	}
+
+	// Let Install finish: relaunch must run with an unblocked window close.
+	close(finishInstall)
+	select {
+	case allowed := <-relaunchCh:
+		if !allowed {
+			t.Fatal("OnClose prevented closing during automatic relaunch after install completed")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for automatic relaunch")
+	}
+
+	mainMu.Lock()
+	if w.kind != updateViewRestarting {
+		mainMu.Unlock()
+		t.Fatalf("kind after install = %d, want updateViewRestarting (%d)", w.kind, updateViewRestarting)
+	}
+	// A subsequent user quit (e.g. tray "退出") must also not be blocked.
+	quitClose := &mygo.CloseEvent{}
+	w.handleClose(quitClose)
+	mainMu.Unlock()
+	if quitClose.DefaultPrevented() {
+		t.Fatal("OnClose prevented quit after install completed")
+	}
+
+	// A stale progress callback after install completes must not flip the window
+	// back to updateViewInstalling.
+	if savedProgress != nil {
+		savedProgress(100, 100)
+	}
+	mainMu.Lock()
+	if w.kind != updateViewRestarting {
+		mainMu.Unlock()
+		t.Fatalf("stale progress changed kind to %d, want updateViewRestarting (%d)", w.kind, updateViewRestarting)
+	}
+	// Restarting view renders fallback actions and allows manual retry of relaunch.
+	tester := ui.NewTester(w.view, 520, 380)
+	if !tester.HasText("正在重启以完成 v0.3.4 更新…") || !tester.HasText("立即重启") || !tester.HasText("关闭") {
+		mainMu.Unlock()
+		t.Fatalf("restarting view missing expected texts: %q", tester.Texts())
+	}
+	if err := tester.Click("立即重启"); err != nil {
+		mainMu.Unlock()
+		t.Fatal(err)
+	}
+	mainMu.Unlock()
+	select {
+	case allowed := <-relaunchCh:
+		if !allowed {
+			t.Fatal("manual relaunch click was blocked by OnClose")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for manual relaunch click")
+	}
+
+	// Defense-in-depth: even if kind were ever updateViewInstalling after
+	// c.installing became false, OnClose must still not block closing/quitting.
+	mainMu.Lock()
+	w.kind = updateViewInstalling
+	staleClose := &mygo.CloseEvent{}
+	w.handleClose(staleClose)
+	mainMu.Unlock()
+	if staleClose.DefaultPrevented() {
+		t.Fatal("OnClose prevented closing even though controller is no longer installing")
+	}
+
+	// Error after reaching updateViewInstalling must also unblock closing.
+	failDone := make(chan struct{})
+	c.backend.runOnMain = func(fn func()) {
+		mainMu.Lock()
+		defer mainMu.Unlock()
+		fn()
+		if w.kind == updateViewError {
+			select {
+			case failDone <- struct{}{}:
+			default:
+			}
+		}
+	}
+	failRel := &updateRelease{
+		Version:    "0.3.5",
+		ReleaseURL: releasePageURL("0.3.5"),
+		CanInstall: true,
+		Install: func(_ context.Context, progress func(int64, int64)) error {
+			progress(100, 100)
+			return errors.New("signature verify failed")
+		},
+	}
+	c.install(failRel)
+	select {
+	case <-failDone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for install failure view")
+	}
+	mainMu.Lock()
+	errClose := &mygo.CloseEvent{}
+	w.handleClose(errClose)
+	mainMu.Unlock()
+	if errClose.DefaultPrevented() {
+		t.Fatal("OnClose prevented closing after install failed")
 	}
 }

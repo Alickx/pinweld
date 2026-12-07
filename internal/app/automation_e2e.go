@@ -5,10 +5,13 @@ package app
 // The app takes input from mygo-automation and shows its elements, so that a
 // test drives the capture as a user does. Builds without the tag leave it out.
 import (
+	"context"
 	"image"
 	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
+	"time"
 
 	"github.com/egoist/mygo"
 	_ "github.com/egoist/mygo/plugins/automation"
@@ -55,15 +58,15 @@ func scrollFrameSource(display screen.Display, region box, windows []screen.Wind
 	}
 	index := 0
 	return func(screen.Options) (*image.RGBA, error) {
-		return readImageFile(paths[index], imagePixelLimit)
-	}, func(_ bool, points int, _ uint32) error {
-		if points < 0 {
-			index = max(index-1, 0)
-		} else {
-			index = min(index+1, len(paths)-1)
+			return readImageFile(paths[index], imagePixelLimit)
+		}, func(_ bool, points int, _ uint32) error {
+			if points < 0 {
+				index = max(index-1, 0)
+			} else {
+				index = min(index+1, len(paths)-1)
+			}
+			return nil
 		}
-		return nil
-	}
 }
 
 func contentSavePath(win *mygo.Window, dir, ext string) (string, error) {
@@ -71,4 +74,45 @@ func contentSavePath(win *mygo.Window, dir, ext string) (string, error) {
 		return filepath.Join(target, "recognized."+ext), nil
 	}
 	return contentSaveDialog(win, dir, ext)
+}
+
+func configureUpdateController(c *updateController) {
+	version := normalizeVersion(os.Getenv("PINWELD_QA_UPDATE_VERSION"))
+	if version == "" {
+		return
+	}
+	marker := strings.TrimSpace(os.Getenv("PINWELD_QA_UPDATE_MARKER"))
+	c.backend.updaterEnabled = func() bool { return true }
+	c.backend.checkMyGo = func(context.Context) (*updateRelease, error) {
+		return &updateRelease{
+			Version:    version,
+			Notes:      "### 测试更新\n\n- 验证安装完成后自动关闭更新窗口并重启",
+			ReleaseURL: releasePageURL(version),
+			CanInstall: true,
+			Install: func(ctx context.Context, progress func(downloaded, total int64)) error {
+				if progress != nil {
+					progress(50, 100)
+				}
+				select {
+				case <-ctx.Done():
+					return ctx.Err()
+				case <-time.After(60 * time.Millisecond):
+				}
+				if progress != nil {
+					progress(100, 100)
+				}
+				select {
+				case <-ctx.Done():
+					return ctx.Err()
+				case <-time.After(120 * time.Millisecond):
+				}
+				if marker != "" {
+					if err := os.WriteFile(marker, []byte(version+"\n"), 0o600); err != nil {
+						return err
+					}
+				}
+				return nil
+			},
+		}, nil
+	}
 }

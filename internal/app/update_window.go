@@ -17,6 +17,7 @@ const (
 	updateViewAvailable
 	updateViewDownloading
 	updateViewInstalling
+	updateViewRestarting
 	updateViewError
 )
 
@@ -58,15 +59,7 @@ func (c *updateController) ensureWindow() *updateWindow {
 		MinHeight: 300,
 		Content:   ui.View(w.view),
 	})
-	w.win.OnClose(func(e *mygo.CloseEvent) {
-		if w.kind == updateViewInstalling {
-			e.PreventDefault()
-			return
-		}
-		if w.kind == updateViewChecking || w.kind == updateViewDownloading {
-			c.cancelActive()
-		}
-	})
+	w.win.OnClose(w.handleClose)
 	w.win.OnClosed(func() {
 		if c.win == w {
 			c.win = nil
@@ -74,6 +67,31 @@ func (c *updateController) ensureWindow() *updateWindow {
 		w.win = nil
 	})
 	return w
+}
+
+// canClose reports whether the update window may close. Closing is only blocked
+// while signature verification and file replacement are actively running; once
+// installation finishes (or fails), closing and App.Relaunch / App.Quit must
+// never be prevented.
+func (w *updateWindow) canClose() bool {
+	if w == nil || w.kind != updateViewInstalling {
+		return true
+	}
+	return w.ctrl == nil || !w.ctrl.isInstalling()
+}
+
+func (w *updateWindow) handleClose(e *mygo.CloseEvent) {
+	if !w.canClose() {
+		if e != nil {
+			e.PreventDefault()
+		}
+		return
+	}
+	if w.kind == updateViewChecking || w.kind == updateViewDownloading {
+		if w.ctrl != nil {
+			w.ctrl.cancelActive()
+		}
+	}
 }
 
 func (w *updateWindow) show(focus bool) {
@@ -146,6 +164,22 @@ func (c *updateController) setWindowInstalling(rel *updateRelease) {
 	w.show(false)
 }
 
+func (c *updateController) setWindowRestarting(rel *updateRelease, version string) {
+	if c.win == nil {
+		return
+	}
+	w := c.win
+	w.kind = updateViewRestarting
+	if rel != nil {
+		w.release = rel
+		w.version = rel.Version
+	} else if version != "" {
+		w.version = normalizeVersion(version)
+	}
+	w.errTitle, w.errDetail, w.notice = "", "", ""
+	w.show(false)
+}
+
 func (c *updateController) openErrorWindow(rel *updateRelease, title, detail string) {
 	w := c.ensureWindow()
 	w.kind = updateViewError
@@ -184,9 +218,11 @@ func (w *updateWindow) openGitHubRelease() {
 
 func (w *updateWindow) view(c *ui.Context) {
 	theme := c.Theme()
-	if c.Shortcut(0, ui.KeyEscape) && w.kind != updateViewInstalling {
+	if c.Shortcut(0, ui.KeyEscape) && w.canClose() {
 		if w.kind == updateViewChecking || w.kind == updateViewDownloading {
-			w.ctrl.cancelActive()
+			if w.ctrl != nil {
+				w.ctrl.cancelActive()
+			}
 		}
 		w.closeWindow()
 		return
@@ -204,6 +240,8 @@ func (w *updateWindow) view(c *ui.Context) {
 			w.viewDownloading(c, theme)
 		case updateViewInstalling:
 			w.viewInstalling(c, theme)
+		case updateViewRestarting:
+			w.viewRestarting(c, theme)
 		case updateViewError:
 			w.viewError(c, theme)
 		}
@@ -320,6 +358,21 @@ func (w *updateWindow) viewInstalling(c *ui.Context, theme *ui.Theme) {
 	ui.Text(c, "正在校验数字签名并替换应用文件，请稍候，勿关闭窗口。").FontSize(13).TextColor(theme.TextMuted)
 	ui.Progress(c.Key("update-installing-bar"), -1)
 	ui.Box(c).Grow(1)
+}
+
+func (w *updateWindow) viewRestarting(c *ui.Context, theme *ui.Theme) {
+	ui.Text(c, fmt.Sprintf("正在重启以完成 %s 更新…", formatVersionTag(w.version))).FontSize(19).Bold()
+	ui.Text(c, "新版本已安装完成，正在自动重启 Pinweld。如未自动退出，可点击立即重启或手动重新打开。").
+		FontSize(13).TextColor(theme.TextMuted)
+	ui.Progress(c.Key("update-restarting-bar"), -1)
+	ui.Box(c).Grow(1)
+	ui.Row(c).Gap(8).Children(func() {
+		ui.Spacer(c)
+		ui.Button(c.Key("update-restarting-close"), "关闭").OnClick(w.closeWindow)
+		ui.PrimaryButton(c.Key("update-restarting-now"), "立即重启").OnClick(func() {
+			w.ctrl.relaunch()
+		})
+	})
 }
 
 func (w *updateWindow) viewError(c *ui.Context, theme *ui.Theme) {

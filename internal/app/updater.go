@@ -117,6 +117,7 @@ func newUpdateController(a *app) *updateController {
 		busyDelay:   updateBusyRetryDelay,
 	}
 	c.backend = defaultUpdateBackend(a, c)
+	configureUpdateController(c)
 	return c
 }
 
@@ -504,8 +505,13 @@ func (c *updateController) check(trigger updateTrigger) {
 		c.launchChecked = true
 	}
 	if c.installedVersion != "" {
+		rel := c.available
+		ver := c.installedVersion
 		c.mu.Unlock()
-		c.runOnMain(c.relaunch)
+		c.runOnMain(func() {
+			c.setWindowRestarting(rel, ver)
+			c.relaunch()
+		})
 		return
 	}
 	if c.installing {
@@ -743,6 +749,9 @@ func (c *updateController) install(rel *updateRelease) {
 	go func() {
 		if err := rel.Install(ctx, func(downloaded, total int64) {
 			c.runOnMain(func() {
+				if !c.isInstalling() {
+					return
+				}
 				if total > 0 && downloaded >= total {
 					c.setWindowInstalling(rel)
 				} else {
@@ -777,11 +786,18 @@ func (c *updateController) install(rel *updateRelease) {
 		c.installing = false
 		c.installCancel = nil
 		c.installedVersion = rel.Version
+		stopped := c.stopped
 		c.mu.Unlock()
 		c.notifyStatusChange()
-		// Install has replaced the app. Relaunch immediately so the user does
-		// not need another confirmation step after choosing to update.
-		c.runOnMain(c.relaunch)
+		if stopped {
+			return
+		}
+		// Install has replaced the app. Leave updateViewInstalling before
+		// relaunching so the window's OnClose guard does not cancel App.Relaunch.
+		c.runOnMain(func() {
+			c.setWindowRestarting(rel, rel.Version)
+			c.relaunch()
+		})
 	}()
 }
 
@@ -802,6 +818,12 @@ func (c *updateController) openManualDownload(targetURL string) string {
 		}
 	}
 	return "无法自动打开浏览器，请手动访问：" + targetURL
+}
+
+func (c *updateController) isInstalling() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.installing
 }
 
 func (c *updateController) relaunch() {
