@@ -40,6 +40,7 @@ const (
 	tbiSave       toolbarID = "output.save"
 	tbiQuickSave  toolbarID = "output.quick-save"
 	tbiRounded    toolbarID = "output.rounded"
+	tbiBeautify   toolbarID = "output.beautify"
 	tbiCopy       toolbarID = "output.copy"
 	tbiApply      toolbarID = "output.apply-project"
 )
@@ -116,6 +117,7 @@ var toolbarCatalog = [...]toolbarEntry{
 	{id: tbiSave, action: actSave, group: tbGroupOutput, defaultOn: true, settings: true},
 	{id: tbiQuickSave, action: actQuickSave, group: tbGroupOutput, settings: true},
 	{id: tbiRounded, action: actRoundedCapture, group: tbGroupOutput, settings: true},
+	{id: tbiBeautify, action: actBeautify, group: tbGroupOutput, defaultOn: true, settings: true},
 	{id: tbiCopy, action: actCopy, group: tbGroupPrimary, defaultOn: true, mandatory: true, settings: true},
 }
 
@@ -152,6 +154,8 @@ func (e toolbarEntry) available(ctx toolbarContext) bool {
 		return ctx.whiteboard
 	case tbiDimensions, tbiScroll:
 		return !ctx.pinned && !ctx.project
+	case tbiBeautify:
+		return !ctx.pinned && !ctx.whiteboard
 	case tbiRecognize, tbiPin, tbiSave, tbiQuickSave, tbiRounded, tbiCopy:
 		return !ctx.pinned
 	default:

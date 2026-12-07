@@ -11,11 +11,11 @@ import (
 )
 
 type captureIntent struct {
-	region                                    box
-	constraint                                regionConstraint
-	marks                                     []annot
-	window, rounded, colorPicker, fullDisplay bool
-	scroll                                    bool
+	region                                              box
+	constraint                                          regionConstraint
+	marks                                               []annot
+	window, rounded, beautify, colorPicker, fullDisplay bool
+	scroll                                              bool
 }
 
 func (a *app) workbenchItem() *mygo.MenuItem {
@@ -121,7 +121,7 @@ func (s *session) captureAction(o *overlay, action string) bool {
 				s.app.tray.SetMenu(s.app.trayMenu())
 			}
 		}
-		intent := captureIntent{region: s.sel, constraint: s.region, marks: s.annots.list, window: s.windowOnly, rounded: s.rounded, fullDisplay: s.fullDisplay, scroll: s.scrollIntent}
+		intent := captureIntent{region: s.sel, constraint: s.region, marks: s.annots.list, window: s.windowOnly, rounded: s.rounded, beautify: s.beautify, fullDisplay: s.fullDisplay, scroll: s.scrollIntent}
 		a := s.app
 		s.close()
 		a.freezeIntent(intent)
@@ -189,7 +189,7 @@ func activeWindow(windows []screen.Window, pid int) (screen.Window, bool) {
 }
 
 func (a *app) captureWindow(target func() (screen.Window, error)) {
-	beautifyPrefs, out, cursor := a.prefs.Beautify, a.localOutput(), a.prefs.IncludeCursor
+	out, cursor := a.localOutput(), a.prefs.IncludeCursor
 	a.capturing = true
 	go func() {
 		var img *image.RGBA
@@ -200,16 +200,9 @@ func (a *app) captureWindow(target func() (screen.Window, error)) {
 			img, scale, err = screen.CaptureWindow(window, cursor)
 		}
 		if err == nil {
-			if b := beautifyPrefs.resolve(scale); b != nil {
-				if styled, applyErr := b.apply(img); applyErr == nil {
-					img = styled
-					project = flatProject(img, scale)
-					project.beautified = true
-				}
-			}
-			if project == nil {
-				project = flatProject(img, scale)
-			}
+			// Window capture copies immediately and has no capture toolbar,
+			// so it keeps the original pixels.
+			project = flatProject(img, scale)
 		}
 		var copyErr error
 		if err == nil {

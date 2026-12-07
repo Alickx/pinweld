@@ -83,13 +83,13 @@ func (s *session) renderJob() *renderJob {
 	}
 	// A picture already rendered on a beautified background is done; adding
 	// another margin around it would frame the frame.
-	if s.project == nil || !s.project.beautified {
+	if s.beautify && (s.project == nil || !s.project.beautified) {
 		job.beautify = s.app.beautifyFor(float64(scale))
 	}
 	return job
 }
 
-// beautifyFor resolves the global screenshot look for an output at scale.
+// beautifyFor resolves the configured screenshot look for an output at scale.
 func (a *app) beautifyFor(scale float64) *beautifyStyle {
 	if a == nil {
 		return nil
@@ -97,15 +97,16 @@ func (a *app) beautifyFor(scale float64) *beautifyStyle {
 	return a.prefs.Beautify.resolve(scale)
 }
 
-// render draws the job without the global screenshot frame: the plain pixels
+// render draws the job without the beautification frame: the plain pixels
 // used for recognition and content understanding.
 func (j *renderJob) render() *image.RGBA {
 	img, _ := j.output(false)
 	return img
 }
 
-// output draws the job. beautify adds the global background and shadow, for
-// the outputs that leave the app as a finished picture: copying and saving.
+// output draws the job. beautify adds the configured background and shadow
+// when this capture enabled it, for outputs that leave the app as a finished
+// picture: copying and saving.
 func (j *renderJob) output(beautify bool) (*image.RGBA, *captureProject) {
 	if j.replayed != nil {
 		return j.replayed, flatProject(j.replayed, float64(j.scale))

@@ -33,7 +33,7 @@ const (
 var settingsPages = [...]struct{ id, section, title, description string }{
 	{pageGeneral, sectionFeature, "通用", ""},
 	{pageCapture, sectionFeature, "截图与拾取", "选择截图中包含的内容，以及悬停时的拾取方式。"},
-	{pageBeautify, sectionFeature, "截图美化", "为复制和保存的截图加上留白、圆角、柔和阴影与背景，适合直接分享与演示。"},
+	{pageBeautify, sectionFeature, "截图美化", "配置留白、圆角、柔和阴影与背景；截图后在工具栏中手动开启，仅影响该次截图的复制与保存。"},
 	{pageToolbar, sectionFeature, "截图工具栏", "勾选主栏工具并拖拽或点上下键调整顺序；未勾选的项自动收入「更多」。"},
 	{pageOutput, sectionFeature, "保存与导出", "设置保存位置、图像格式和文件名。"},
 	{pageOCR, sectionFeature, "文字与表格识别", "选择本地识别方式，管理高精度离线识别文件。"},
@@ -249,10 +249,6 @@ func (s *settings) capturePage(c *ui.Context) {
 
 func (s *settings) beautifyPage(c *ui.Context) {
 	b := &s.draft.Beautify
-	settingsCard(c, "beautify-toggle", "截图美化", func() {
-		ui.Checkbox(c.Key("beautify-enabled"), &b.Enabled, "复制与保存时自动添加背景和阴影").Disabled(s.saving)
-		settingsNote(c, "只影响复制、保存的成品图和它们的历史记录；贴图、打印、长截图和白板保持原样。")
-	})
 	settingsCard(c, "beautify-preview", "预览", func() {
 		s.beautifyPreview(c, *b)
 	})
@@ -293,7 +289,7 @@ func (s *settings) beautifyPage(c *ui.Context) {
 						ui.Box(c.Key("beautify-swatch-"+preset.id)).Height(38).Radius(6).Gradient(preset.from, preset.to, 135).
 							Border(width, border).Label(preset.name).Cursor(ui.CursorPointer).
 							OnClick(func() {
-								b.Background, b.Enabled = preset.id, true
+								b.Background = preset.id
 							})
 						ui.Text(c, preset.name).FontSize(11).TextColor(c.Theme().TextMuted)
 					})
@@ -309,7 +305,7 @@ func (s *settings) beautifyPage(c *ui.Context) {
 				ui.Box(c.Key("beautify-swatch-transparent")).Height(38).Radius(6).
 					Border(transparentWidth, transparentBorder).Clip().Label("透明").Cursor(ui.CursorPointer).
 					OnClick(func() {
-						b.Background, b.Enabled = beautifyBackgroundTransparent, true
+						b.Background = beautifyBackgroundTransparent
 					}).Children(func() {
 					ui.Box(c.Key("beautify-swatch-transparent-grid")).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
 						paintCheckerboard(p, r, 7)
@@ -330,13 +326,13 @@ func (s *settings) beautifyPage(c *ui.Context) {
 				ui.Row(c.Key("beautify-custom-row")).Height(38).Gap(8).AlignItems(ui.Center).Children(func() {
 					ui.Box(c.Key("beautify-swatch-custom")).Size(38, 38).Radius(6).Background(swatch).Border(width, border).
 						Label("自定义背景色").Cursor(ui.CursorPointer).OnClick(func() {
-						b.Background, b.Enabled = beautifyBackgroundCustom, true
+						b.Background = beautifyBackgroundCustom
 						if _, ok := parseHexColor(b.Color); !ok {
 							b.Color = "#EAF2FE"
 						}
 					})
 					ui.TextInput(c.Key("beautify-color"), &b.Color).Label("自定义背景色").Placeholder("#EAF2FE").Grow(1).Disabled(s.saving).
-						OnChange(func() { b.Background, b.Enabled = beautifyBackgroundCustom, true })
+						OnChange(func() { b.Background = beautifyBackgroundCustom })
 				})
 				ui.Text(c, "自定义背景色").FontSize(11).TextColor(c.Theme().TextMuted)
 			})

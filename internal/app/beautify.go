@@ -46,10 +46,10 @@ func (s *shadowLevel) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// beautifyPrefs is the global look applied to screenshots that are copied
-// or saved. A picture pinned to the screen is left as it was captured.
+// beautifyPrefs is the global look used when a capture's toolbar enables
+// beautification for copying or saving. The switch belongs to the capture,
+// not these preferences.
 type beautifyPrefs struct {
-	Enabled bool `json:"enabled"`
 	// Padding and Radius are in points, so that a Retina capture gets the
 	// same visual margin as one taken on a normal display; Shadow is a level
 	// from 0, no shadow, to 100, the deepest.
@@ -83,7 +83,7 @@ var beautifyPresets = [...]beautifyPreset{
 }
 
 func defaultBeautifyPrefs() beautifyPrefs {
-	return beautifyPrefs{Enabled: true, Padding: 48, Radius: 12, Shadow: 45, Background: "mist"}
+	return beautifyPrefs{Padding: 48, Radius: 12, Shadow: 45, Background: "mist"}
 }
 
 // normalizeBeautifyPrefs keeps values written by an earlier build, or by
@@ -154,10 +154,10 @@ type beautifyStyle struct {
 	from, to        color.NRGBA
 }
 
-// resolve turns the prefs into pixels, or returns nil when beautification is
-// off. scale is how many pixels one point of the capture is.
+// resolve turns the configured look into pixels. The caller decides whether
+// this capture uses it. scale is how many pixels one point of the capture is.
 func (b beautifyPrefs) resolve(scale float64) *beautifyStyle {
-	if !b.Enabled || scale <= 0 {
+	if scale <= 0 {
 		return nil
 	}
 	b = normalizeBeautifyPrefs(b)

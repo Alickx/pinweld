@@ -98,6 +98,7 @@ type session struct {
 	pinned             *pin
 	windowCapture      bool
 	rounded            bool
+	beautify           bool
 	windowOnly         bool
 	fullDisplay        bool
 	ocrSequence        uint64
@@ -668,7 +669,7 @@ func (a *app) showCaptureIntent(shots []screen.Shot, wins []screen.Window, err, 
 		a.notify("截图失败", err.Error())
 		return
 	}
-	s := &session{app: a, frontPID: screen.FrontmostPID(), region: intent.constraint, rounded: intent.rounded, windowOnly: intent.window, pickColor: intent.colorPicker}
+	s := &session{app: a, frontPID: screen.FrontmostPID(), region: intent.constraint, rounded: intent.rounded, beautify: intent.beautify, windowOnly: intent.window, pickColor: intent.colorPicker}
 	s.scrollIntent = intent.scroll
 	s.editor = a.newEditor()
 	s.axOK = a.prefs.ControlPick && ax.Authorized()

@@ -32,6 +32,7 @@ const (
 	actOpacity
 	actApplyProject
 	actRoundedCapture
+	actBeautify
 	actSticker
 	actPrivacy
 	actScroll
@@ -71,6 +72,13 @@ func (it tbItem) tooltip(keys *prefs) string {
 		id = toolbarShortcuts[it.action]
 	}
 	label := it.label()
+	if it.action == actBeautify {
+		if it.active {
+			label = "关闭截图美化"
+		} else {
+			label = "开启截图美化"
+		}
+	}
 	if hint := keys.chord(id).format(true); hint != "" {
 		label += "　" + hint
 	}
@@ -128,6 +136,8 @@ func (it tbItem) label() string {
 		return "适应窗口"
 	case actRoundedCapture:
 		return "圆角截图"
+	case actBeautify:
+		return "截图美化"
 	case actCorner:
 		if it.size <= 0 {
 			return "直角"
@@ -187,6 +197,8 @@ func actionIcon(a tbAction) icon {
 		return iconCheckCheck
 	case actRoundedCapture:
 		return iconRounded
+	case actBeautify:
+		return iconImageSparkles
 	case actDimensions:
 		return iconDimensions
 	case actPin:
@@ -326,6 +338,9 @@ func (o *overlay) toolbarEntryItem(entry toolbarEntry, redacted bool) tbItem {
 	case actRoundedCapture:
 		enabled = !redacted
 		active = o.sess.rounded
+	case actBeautify:
+		enabled = o.sess.project == nil || !o.sess.project.beautified
+		active = enabled && o.sess.beautify
 	}
 	item := toolbarAction(entry.action, enabled)
 	item.id = entry.id
@@ -872,7 +887,7 @@ func (o *overlay) paintToolbar(p *ui.Painter, r ui.Rect) {
 			} else {
 				paintToolbarIcon(p, rr, iconCopy, ink)
 			}
-		case actUndo, actRedo, actSave, actQuickSave, actDimensions, actPin, actRecognize, actScroll, actSnap, actApplyProject, actRoundedCapture, actPrivacy, actInsertImage, actFitBoard, actMore:
+		case actUndo, actRedo, actSave, actQuickSave, actDimensions, actPin, actRecognize, actScroll, actSnap, actApplyProject, actRoundedCapture, actBeautify, actPrivacy, actInsertImage, actFitBoard, actMore:
 			paintToolbarIcon(p, rr, actionIcon(it.action), ink)
 		case actSticker:
 			paintToolbarIcon(p, rr, stickers[it.sticker].glyph, ink)
@@ -1057,6 +1072,13 @@ func (o *overlay) act(it tbItem) {
 		o.sess.applyProject("")
 	case actRoundedCapture:
 		o.sess.rounded = !o.sess.rounded
+	case actBeautify:
+		o.sess.beautify = !o.sess.beautify
+		if o.sess.beautify {
+			o.flash("已开启截图美化 · 仅作用于本次复制与保存")
+		} else {
+			o.flash("已关闭截图美化")
+		}
 	case actSnap:
 		o.snap = !o.snap
 	case actUndo:

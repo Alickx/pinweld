@@ -82,25 +82,25 @@ func TestBeautifyAppliesToCopyAndSaveJobsOnly(t *testing.T) {
 	}
 }
 
-func TestBeautifyPrefsOnlyTurnOnForFreshInstall(t *testing.T) {
+func TestBeautifyPrefsKeepConfiguredLookAcrossLegacyFlags(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("MYGO_ENV", "development")
 	t.Setenv("PINWELD_DATA_DIR", dir)
-	if p := loadPrefs(); !p.Beautify.Enabled || p.Beautify.Background == "" {
+	if p := loadPrefs(); p.Beautify.Background == "" {
 		t.Fatalf("fresh install prefs = %+v", p.Beautify)
 	}
 	path := filepath.Join(dir, "prefs.json")
 	if err := os.WriteFile(path, []byte(`{"captureShortcut":"F4","pinShortcut":"F3"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if p := loadPrefs(); p.Beautify.Enabled {
-		t.Fatalf("legacy prefs turned beautification on: %+v", p.Beautify)
+	if p := loadPrefs(); p.Beautify.Padding != defaultBeautifyPrefs().Padding {
+		t.Fatalf("legacy prefs lost the default look: %+v", p.Beautify)
 	}
 	if err := os.WriteFile(path, []byte(`{"beautify":{"enabled":true,"padding":72,"radius":8,"shadow":true,"background":"sunrise"}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	p := loadPrefs()
-	if !p.Beautify.Enabled || p.Beautify.Padding != 72 || p.Beautify.Background != "sunrise" {
+	if p.Beautify.Padding != 72 || p.Beautify.Background != "sunrise" {
 		t.Fatalf("stored beautify prefs = %+v", p.Beautify)
 	}
 	if err := p.save(); err != nil {
@@ -111,12 +111,109 @@ func TestBeautifyPrefsOnlyTurnOnForFreshInstall(t *testing.T) {
 	}
 }
 
+func TestBeautifyToolbarSwitchIsPerCapture(t *testing.T) {
+	source := image.NewRGBA(image.Rect(0, 0, 80, 40))
+	draw.Draw(source, source.Bounds(), image.NewUniform(color.White), image.Point{}, draw.Src)
+	o := testOverlay(400, 300)
+	o.sess.app = &app{prefs: defaultPrefs()}
+	o.sess.project = flatProject(source, 1)
+	o.sel, o.sess.hasSel = box{W: 80, H: 40}, true
+	if job := o.sess.renderJob(); job == nil || job.beautify != nil {
+		t.Fatalf("a fresh capture must start unbeautified: %+v", job)
+	}
+
+	var toggle tbItem
+	for _, item := range o.layoutToolbar().items {
+		if item.action == actBeautify {
+			toggle = item
+		}
+	}
+	if toggle.action != actBeautify || toggle.active || !toggle.enabled {
+		t.Fatalf("missing initial beautify toggle: %+v", toggle)
+	}
+	o.act(toggle)
+	if !o.sess.beautify {
+		t.Fatal("toolbar did not enable beautification for this capture")
+	}
+	job := o.sess.renderJob()
+	styled, project := job.output(true)
+	if styled.Bounds().Size() == source.Bounds().Size() || project == nil || !project.beautified {
+		t.Fatalf("enabled capture output was not beautified: %v, %+v", styled.Bounds().Size(), project)
+	}
+	for _, item := range o.layoutToolbar().items {
+		if item.action == actBeautify {
+			toggle = item
+		}
+	}
+	if !toggle.active {
+		t.Fatal("toolbar did not show the enabled state")
+	}
+	o.act(toggle)
+	if o.sess.beautify || o.sess.renderJob().beautify != nil {
+		t.Fatal("toolbar did not disable beautification for this capture")
+	}
+	if o.sess.app.prefs.Beautify != defaultPrefs().Beautify {
+		t.Fatal("the capture switch changed the configured look")
+	}
+	next := testOverlay(400, 300)
+	if next.sess.beautify {
+		t.Fatal("the next capture inherited the previous switch")
+	}
+
+	entry, ok := toolbarEntryByID(tbiBeautify)
+	if !ok || entry.label() != "截图美化" {
+		t.Fatalf("toolbar settings label = %q, ok = %v", entry.label(), ok)
+	}
+	if entry.available(toolbarContext{whiteboard: true}) || entry.available(toolbarContext{pinned: true}) {
+		t.Fatal("beautify toggle must not appear in whiteboard or pinned editor toolbars")
+	}
+	prefs := defaultPrefs()
+	if got := (tbItem{action: actBeautify}).tooltip(&prefs); got != "开启截图美化" {
+		t.Fatalf("inactive tooltip = %q", got)
+	}
+	if got := (tbItem{action: actBeautify, active: true}).tooltip(&prefs); got != "关闭截图美化" {
+		t.Fatalf("active tooltip = %q", got)
+	}
+	o.sess.project.beautified = true
+	o.sess.beautify = true
+	if disabled := o.toolbarEntryItem(entry, false); disabled.enabled || disabled.active {
+		t.Fatalf("already beautified project kept beautify toggle enabled: %+v", disabled)
+	}
+}
+
+func TestBeautifyToolbarButtonPaintsIcon(t *testing.T) {
+	o := testOverlay(40, 40)
+	entry, ok := toolbarEntryByID(tbiBeautify)
+	if !ok {
+		t.Fatal("beautify toolbar item is missing")
+	}
+	item := o.toolbarEntryItem(entry, false)
+	item.b = box{X: 6, Y: 6, W: tbButton, H: tbButton}
+	o.tb = toolbarLayout{panel: box{W: 40, H: 40}, items: []tbItem{item}}
+	img := ui.Render(func(c *ui.Context) {
+		ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
+			o.paintToolbar(p, r)
+		})
+	}, 40, 40, 1)
+	ink := 0
+	for y := item.b.Y; y < item.b.maxY(); y++ {
+		for x := item.b.X; x < item.b.maxX(); x++ {
+			if got := img.RGBAAt(int(x), int(y)); got.R > 100 && got.G > 100 && got.B > 100 {
+				ink++
+			}
+		}
+	}
+	if ink == 0 {
+		t.Fatal("the beautify toolbar button painted no icon")
+	}
+}
+
 func TestBeautifyCustomColorFallback(t *testing.T) {
-	b := normalizeBeautifyPrefs(beautifyPrefs{Enabled: true, Padding: -4, Radius: 900, Background: beautifyBackgroundCustom, Color: "oops"})
+	b := normalizeBeautifyPrefs(beautifyPrefs{Padding: -4, Radius: 900, Background: beautifyBackgroundCustom, Color: "oops"})
 	if b.Background != defaultBeautifyPrefs().Background || b.Color != "" || b.Padding != defaultBeautifyPrefs().Padding || b.Radius != defaultBeautifyPrefs().Radius {
 		t.Fatalf("invalid custom background was kept: %+v", b)
 	}
-	b = normalizeBeautifyPrefs(beautifyPrefs{Enabled: true, Padding: 52, Radius: 10, Background: beautifyBackgroundCustom, Color: "#FF8800"})
+	b = normalizeBeautifyPrefs(beautifyPrefs{Padding: 52, Radius: 10, Background: beautifyBackgroundCustom, Color: "#FF8800"})
 	from, to := b.colors()
 	if from != to || from.R != 0xFF || from.G != 0x88 || from.B != 0x00 {
 		t.Fatalf("custom colors = %+v, %+v", from, to)
@@ -136,7 +233,7 @@ func TestBeautifySettingsPage(t *testing.T) {
 	if err := tester.Click("晨曦"); err != nil {
 		t.Fatal(err)
 	}
-	if s.draft.Beautify.Background != "sunrise" || !s.draft.Beautify.Enabled {
+	if s.draft.Beautify.Background != "sunrise" {
 		t.Fatalf("picking a preset changed %+v", s.draft.Beautify)
 	}
 	s.draft.Beautify.Color = "invalid"
@@ -144,7 +241,7 @@ func TestBeautifySettingsPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	tester.Frame()
-	if s.draft.Beautify.Background != beautifyBackgroundTransparent || !s.draft.Beautify.Enabled {
+	if s.draft.Beautify.Background != beautifyBackgroundTransparent {
 		t.Fatalf("picking transparent background changed %+v", s.draft.Beautify)
 	}
 	if next, _, err := s.pending(); err != nil || next.Beautify.Background != beautifyBackgroundTransparent {
@@ -160,7 +257,7 @@ func TestBeautifyTransparentBackground(t *testing.T) {
 	source := image.NewRGBA(image.Rect(0, 0, 200, 120))
 	draw.Draw(source, source.Bounds(), image.NewUniform(color.RGBA{R: 250, G: 250, B: 250, A: 255}), image.Point{}, draw.Src)
 
-	prefs := beautifyPrefs{Enabled: true, Padding: 32, Radius: 12, Shadow: 45, Background: beautifyBackgroundTransparent}
+	prefs := beautifyPrefs{Padding: 32, Radius: 12, Shadow: 45, Background: beautifyBackgroundTransparent}
 	style := prefs.resolve(1)
 	if style == nil || !style.transparent {
 		t.Fatalf("transparent style = %+v", style)
@@ -190,7 +287,7 @@ func TestBeautifyTransparentBackground(t *testing.T) {
 		t.Fatalf("decode transparent project: %+v, %v", decoded, err)
 	}
 
-	shadowless := beautifyPrefs{Enabled: true, Padding: 0, Radius: 12, Shadow: 0, Background: beautifyBackgroundTransparent}.resolve(1)
+	shadowless := beautifyPrefs{Padding: 0, Radius: 12, Shadow: 0, Background: beautifyBackgroundTransparent}.resolve(1)
 	clipped, err := shadowless.apply(source)
 	if err != nil {
 		t.Fatal(err)

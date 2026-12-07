@@ -151,17 +151,9 @@ func loadPrefs() prefs {
 		log.Println("prefs:", err)
 		return defaultPrefs()
 	}
-	// Settings written before screenshot beautification existed keep the
-	// plain output they had; only a fresh install starts with it on.
-	var stored struct {
-		Beautify json.RawMessage `json:"beautify"`
-	}
-	if json.Unmarshal(data, &stored) == nil && len(stored.Beautify) == 0 {
-		p.Beautify = defaultBeautifyPrefs()
-		p.Beautify.Enabled = false
-	} else {
-		p.Beautify = normalizeBeautifyPrefs(p.Beautify)
-	}
+	// The old enabled flag is intentionally ignored: beautification is now
+	// switched per capture in its toolbar, while these prefs keep the look.
+	p.Beautify = normalizeBeautifyPrefs(p.Beautify)
 	delete(p.Shortcuts, "pin-recognize")
 	// Printing left the app; old bindings of it no longer name anything.
 	delete(p.Shortcuts, "print")
