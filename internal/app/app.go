@@ -380,7 +380,7 @@ func (a *app) setupTray() {
 		return
 	}
 	tray, err := mygo.NewTray(mygo.TrayOptions{
-		ID:             "main",
+		ID:             mainTrayID,
 		Icon:           icon,
 		IconIsTemplate: true,
 		ToolTip:        "Pinweld",
@@ -391,6 +391,10 @@ func (a *app) setupTray() {
 		return
 	}
 	a.tray = tray
+	if runtime.GOOS == "windows" {
+		startWindowsTrayRecovery()
+		return
+	}
 	// macOS lays the menu bar out after the item is made, and an item made
 	// before that keeps an empty button: setting the icon again once the bar
 	// has its room shows it.
