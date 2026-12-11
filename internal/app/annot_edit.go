@@ -173,7 +173,7 @@ func reshape(mark annot, grip int, at pt) annot {
 			return out
 		}
 		if points := mark.points(); len(points) > 0 {
-			mark.data = mapPoints(points)
+			mark.setPoints(mapPoints(points))
 		} else if payload := mark.mosaic(); len(payload.points) > 0 {
 			payload.points = mapPoints(payload.points)
 			mark.data = payload

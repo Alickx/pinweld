@@ -64,9 +64,10 @@ type app struct {
 // session is one capture: a window on every display, showing it frozen,
 // with one editor between them.
 type session struct {
-	app      *app
-	overlays []*overlay
-	active   *overlay
+	tabletInk *overlay
+	app       *app
+	overlays  []*overlay
+	active    *overlay
 	// wins are the windows on screen as the capture began, for picking one
 	// with a click; the capture's own windows come after and are left out.
 	wins     []screen.Window

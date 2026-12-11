@@ -128,9 +128,10 @@ func dragMosaic(s *session, a *annot, sp pt) {
 }
 
 func finishFreehand(_ *session, a *annot) bool {
-	if points := a.points(); len(points) == 1 {
+	if points, ok := a.data.(strokePoints); ok && len(points) == 1 {
 		a.data = append(points, pt{X: points[0].X + 0.5, Y: points[0].Y + 0.5})
 	}
+	a.cachePenInk()
 	return true
 }
 

@@ -44,6 +44,7 @@ func (p *pin) beginAnnotations() {
 	shot := project.shot()
 	o := newOverlay(s, shot, image.Rect(0, 0, width, height))
 	o.ready, o.win = true, p.win
+	o.stopTabletInput = bindTabletInput(o)
 	s.overlays, s.active = []*overlay{o}, o
 	p.editor = o
 	p.win.SetContentBounds(mygo.Rectangle{X: area.X + (area.Width-width)/2, Y: area.Y + (area.Height-height)/2, Width: width, Height: height})
@@ -56,6 +57,9 @@ func (p *pin) endAnnotations(s *session) {
 		return
 	}
 	s.clearAllNumeric()
+	if stop := p.editor.stopTabletInput; stop != nil {
+		stop()
+	}
 	p.editor.text = nil
 	p.editor.win = nil
 	p.editor = nil

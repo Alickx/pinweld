@@ -140,10 +140,13 @@ type overlay struct {
 
 	// ptr is the pointer in the view's points, and mods the modifiers held
 	// with it: Shift draws a square, Alt from the center.
-	ptr      pt
-	ptrKnown bool
-	precise  bool
-	mods     ui.Modifiers
+	ptr             pt
+	ptrKnown        bool
+	precise         bool
+	mods            ui.Modifiers
+	penPressure     float32
+	stopTabletInput func()
+	tabletErase     *tabletEraseGesture
 
 	// hover is the window under the pointer, in screen points, which a
 	// click picks instead of dragging a region; control is the control in
@@ -226,6 +229,7 @@ func (o *overlay) open() {
 	})
 	// Place the overlay explicitly instead of letting MyGo center it.
 	placeCaptureWindow(o.win, mygo.Rectangle{X: frame.Min.X, Y: frame.Min.Y, Width: frame.Dx(), Height: frame.Dy()})
+	o.stopTabletInput = bindTabletInput(o)
 	o.win.Show()
 	o.win.Focus()
 }

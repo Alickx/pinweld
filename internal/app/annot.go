@@ -170,12 +170,31 @@ type strokePoints []pt
 type badgeNumber int
 type cornerRadius float32
 
-func (a annot) points() strokePoints { points, _ := a.data.(strokePoints); return points }
-func (a annot) text() textMark       { text, _ := a.data.(textMark); return text }
-func (a annot) number() int          { number, _ := a.data.(badgeNumber); return int(number) }
-func (a annot) mosaic() mosaicMark   { mosaic, _ := a.data.(mosaicMark); return mosaic }
-func (a annot) radius() float32      { radius, _ := a.data.(cornerRadius); return float32(radius) }
-func (a annot) image() imageMark     { image, _ := a.data.(imageMark); return image }
+func (a annot) points() strokePoints {
+	switch mark := a.data.(type) {
+	case penStroke:
+		return mark.points
+	case strokePoints:
+		return mark
+	default:
+		return nil
+	}
+}
+
+func (a *annot) setPoints(points strokePoints) {
+	if mark, ok := a.data.(penStroke); ok {
+		mark.points, mark.ink = points, nil
+		a.data = mark
+	} else {
+		a.data = points
+	}
+}
+
+func (a annot) text() textMark     { text, _ := a.data.(textMark); return text }
+func (a annot) number() int        { number, _ := a.data.(badgeNumber); return int(number) }
+func (a annot) mosaic() mosaicMark { mosaic, _ := a.data.(mosaicMark); return mosaic }
+func (a annot) radius() float32    { radius, _ := a.data.(cornerRadius); return float32(radius) }
+func (a annot) image() imageMark   { image, _ := a.data.(imageMark); return image }
 
 func (a annot) mosaicArea() box {
 	if points := a.mosaic().points; len(points) != 0 {
@@ -266,7 +285,7 @@ func (a annot) moved(dx, dy float32) annot {
 	a.from = pt{X: a.from.X + dx, Y: a.from.Y + dy}
 	a.to = pt{X: a.to.X + dx, Y: a.to.Y + dy}
 	if points := a.points(); len(points) > 0 {
-		a.data = points.shifted(dx, dy)
+		a.setPoints(points.shifted(dx, dy))
 	} else if mark := a.mosaic(); len(mark.points) > 0 {
 		mark.points = mark.points.shifted(dx, dy)
 		a.data = mark
@@ -426,6 +445,9 @@ func hitArrow(a annot, p pt, reach float32) bool {
 
 func hitStroke(a annot, p pt, reach float32) bool {
 	points := a.points()
+	if len(points) == 1 {
+		return dist(p, points[0]) <= reach
+	}
 	for i := 1; i < len(points); i++ {
 		if distToSegment(p, points[i-1], points[i]) <= reach {
 			return true
@@ -491,6 +513,15 @@ func paintImage(a annot, p *ui.Painter, ox, oy float32) {
 }
 
 func paintPen(a annot, p *ui.Painter, ox, oy float32) {
+	if pen, ok := a.data.(penStroke); ok {
+		path := pen.outline(a.width, a.dashed)
+		if ox == 0 && oy == 0 {
+			p.FillPath(path, a.color)
+		} else {
+			p.Transform(ui.Translation(-ox, -oy), 0, 0, func() { p.FillPath(path, a.color) })
+		}
+		return
+	}
 	strokeAnnotation(p, a, points2(a.points(), ox, oy))
 }
 
@@ -587,27 +618,41 @@ func strokeAnnotation(p *ui.Painter, a annot, points [][2]float32) {
 		p.StrokePolyline(points, a.width, a.color)
 		return
 	}
-	dash, gap := max(5, a.width*3), max(4, a.width*2)
+	paintDashedStroke(a.width, points, nil, func(points [][2]float32, _ []float32) {
+		p.StrokePolyline(points, a.width, a.color)
+	})
+}
+
+func paintDashedStroke(width float32, points [][2]float32, pressure []float32, paint func([][2]float32, []float32)) {
+	dash, gap := max(5, width*3), max(4, width*2)
 	remaining, drawing := dash, true
 	var chunk [][2]float32
+	var samples []float32
 	for index := 1; index < len(points); index++ {
 		from, to := points[index-1], points[index]
 		dx, dy := to[0]-from[0], to[1]-from[1]
 		length := float32(math.Hypot(float64(dx), float64(dy)))
+		appendAt := func(fraction float32) {
+			chunk = append(chunk, [2]float32{from[0] + dx*fraction, from[1] + dy*fraction})
+			if len(pressure) > 0 {
+				start, end := pressure[index-1], pressure[index]
+				samples = append(samples, start+(end-start)*fraction)
+			}
+		}
 		for offset := float32(0); offset < length; {
 			step := min(remaining, length-offset)
 			if drawing {
 				if len(chunk) == 0 {
-					chunk = append(chunk, [2]float32{from[0] + dx*offset/length, from[1] + dy*offset/length})
+					appendAt(offset / length)
 				}
-				chunk = append(chunk, [2]float32{from[0] + dx*(offset+step)/length, from[1] + dy*(offset+step)/length})
+				appendAt((offset + step) / length)
 			}
 			offset += step
 			remaining -= step
 			if remaining < 0.001 {
 				if drawing {
-					p.StrokePolyline(chunk, a.width, a.color)
-					chunk = nil
+					paint(chunk, samples)
+					chunk, samples = chunk[:0], samples[:0]
 					remaining = gap
 				} else {
 					remaining = dash
@@ -617,7 +662,7 @@ func strokeAnnotation(p *ui.Painter, a annot, points [][2]float32) {
 		}
 	}
 	if len(chunk) > 1 {
-		p.StrokePolyline(chunk, a.width, a.color)
+		paint(chunk, samples)
 	}
 }
 
