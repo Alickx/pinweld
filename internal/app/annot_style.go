@@ -101,6 +101,10 @@ func (e *editor) currentStyle() (markStyle, int) {
 	if index := e.selectedForTool(); index >= 0 {
 		return styleOfMark(e.annots.list[index]), index
 	}
+	if e.tool == toolWatermark {
+		wm := e.watermark.normalized()
+		return markStyle{tool: toolWatermark, color: wm.Color, font: wm.Size, family: wm.Family}, -1
+	}
 	block := e.block
 	if e.tool == toolBlur {
 		block = e.blurStrength
@@ -135,7 +139,7 @@ func applyStyleToMark(mark annot, next markStyle) annot {
 
 func (s *session) setTextFont(family string) {
 	style, index := s.currentStyle()
-	if style.tool != toolText || style.family == family {
+	if !style.tool.textTool() || style.family == family {
 		return
 	}
 	style.family = family
@@ -144,6 +148,14 @@ func (s *session) setTextFont(family string) {
 		return
 	}
 	if index < 0 {
+		if style.tool == toolWatermark {
+			s.watermark.Family = family
+			s.styles[toolWatermark].FontFamily = family
+			if s.app != nil {
+				s.app.rememberToolFontFamily(toolWatermark, family)
+			}
+			return
+		}
 		s.textFamily = family
 		return
 	}
@@ -217,6 +229,13 @@ func (s *session) commitNumeric(target numericTarget, base markStyle, startVal, 
 		}
 		if target.kind == numFont && target.tool == toolText {
 			s.manualTextSize = true
+		}
+		if target.tool == toolWatermark {
+			s.watermark.Color = next.color
+			s.watermark.Size = next.font
+			s.color = next.color
+			s.fontSize = next.font
+			return false
 		}
 		s.color, s.width, s.fontSize, s.corner, s.mosaic, s.dashed = next.color, next.width, next.font, next.corner, next.shape, next.dashed
 		if s.tool == toolBlur {
@@ -305,6 +324,13 @@ func (s *session) applyStyle(item tbItem) {
 		s.colors[style.tool] = next.color
 	}
 	if index < 0 {
+		if style.tool == toolWatermark {
+			s.watermark.Color = next.color
+			s.watermark.Size = next.font
+			s.color = next.color
+			s.fontSize = next.font
+			return
+		}
 		s.sticker = next.sticker
 		s.color, s.width, s.fontSize, s.corner, s.mosaic, s.dashed = next.color, next.width, next.font, next.corner, next.shape, next.dashed
 		if s.tool == toolBlur {

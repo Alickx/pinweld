@@ -100,6 +100,11 @@ type editor struct {
 	snap     bool
 	moreOpen bool
 
+	// Full-image tiled watermark state for the current capture/project.
+	watermarkOn        bool
+	watermark          watermarkLayer
+	wantWatermarkFocus bool
+
 	numDrag      *numericDrag
 	numScroll    *numericScroll
 	numEdit      *numericEdit
@@ -157,6 +162,11 @@ type overlay struct {
 	text                          *textEdit
 	textFontChoice, shownTextFont string
 	textGrips                     [4]ui.Handle
+
+	// Inline toolbar input state for the full-image watermark.
+	wmInput        ui.Handle
+	wmInputFocused bool
+	wmBlurPending  bool
 
 	// focus is the keyboard of the overlay's view, which the text being
 	// typed takes for itself and gives back.

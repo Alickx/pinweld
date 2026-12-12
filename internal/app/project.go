@@ -16,11 +16,12 @@ import (
 )
 
 type captureProject struct {
-	base   *image.RGBA
-	size   box
-	scale  float32
-	marks  []annot
-	radius float32
+	base      *image.RGBA
+	size      box
+	scale     float32
+	marks     []annot
+	watermark *watermarkLayer
+	radius    float32
 	// Background is a whiteboard's paper. It is nil for a capture, whose
 	// pixels are its own background.
 	Background *boardBackground
@@ -42,7 +43,7 @@ func (p *captureProject) shot() screen.Shot {
 }
 
 func (p *captureProject) render() *image.RGBA {
-	if len(p.marks) == 0 && p.Background == nil {
+	if len(p.marks) == 0 && p.Background == nil && !p.watermark.active() {
 		if p.radius > 0 {
 			return roundImage(p.base, int(round32(p.radius, float64(p.scale))))
 		}
@@ -65,6 +66,9 @@ func (p *captureProject) render() *image.RGBA {
 					paintBoardBackground(painter, p.size, p.size, *p.Background, false)
 				}
 				paintAnnots(painter, marks, 0, 0)
+				if p.watermark.active() {
+					paintWatermark(painter, p.size, *p.watermark)
+				}
 			})
 		})
 	}, int(math.Ceil(float64(p.size.W))), int(math.Ceil(float64(p.size.H))), p.scale)
@@ -84,6 +88,7 @@ type projectFile struct {
 	Radius               float32 `json:",omitempty"`
 	Base                 []byte
 	Marks                []projectMark
+	Watermark            *watermarkLayer  `json:",omitempty"`
 	Background           *boardBackground `json:",omitempty"`
 	Beautified           bool             `json:",omitempty"`
 }
@@ -110,14 +115,19 @@ func (p *captureProject) encode() ([]byte, error) {
 	if hasRedaction(p.marks) {
 		return nil, errors.New("隐私打码后的图片不能保存为含原图的工程")
 	}
-	if len(p.marks) == 0 && p.radius == 0 && p.Background == nil {
+	if len(p.marks) == 0 && p.radius == 0 && p.Background == nil && !p.watermark.active() {
 		return nil, nil
 	}
 	base, err := encodeProjectPixels(p.base)
 	if err != nil {
 		return nil, err
 	}
-	file := projectFile{Version: 1, Width: p.size.W, Height: p.size.H, Scale: p.scale, Radius: p.radius, Base: base, Background: p.Background,
+	var watermark *watermarkLayer
+	if p.watermark.active() {
+		wm := p.watermark.normalized()
+		watermark = &wm
+	}
+	file := projectFile{Version: 1, Width: p.size.W, Height: p.size.H, Scale: p.scale, Radius: p.radius, Base: base, Watermark: watermark, Background: p.Background,
 		Beautified: p.beautified}
 	for _, mark := range p.marks {
 		text := mark.text()
@@ -152,7 +162,7 @@ func decodeProject(data []byte) (*captureProject, error) {
 	}
 	if file.Version != 1 || file.Width <= 0 || file.Height <= 0 || file.Width > 32768 || file.Height > 32768 ||
 		file.Scale < 0.25 || file.Scale > 8 || file.Radius < 0 || file.Radius > 512 || len(file.Marks) > 10000 ||
-		!validBoardBackground(file.Background) {
+		!validBoardBackground(file.Background) || !validWatermarkLayer(file.Watermark) {
 		return nil, invalid
 	}
 	base, err := decodeProjectPixels(file.Base, imagePixelLimit)
@@ -162,8 +172,13 @@ func decodeProject(data []byte) (*captureProject, error) {
 	if base.Bounds().Size() != image.Pt(max(1, int(round32(file.Width, float64(file.Scale)))), max(1, int(round32(file.Height, float64(file.Scale))))) {
 		return nil, invalid
 	}
+	var watermark *watermarkLayer
+	if file.Watermark.active() {
+		wm := file.Watermark.normalized()
+		watermark = &wm
+	}
 	result := &captureProject{base: base, size: box{W: file.Width, H: file.Height}, scale: file.Scale, radius: file.Radius,
-		Background: file.Background, beautified: file.Beautified}
+		watermark: watermark, Background: file.Background, beautified: file.Beautified}
 	effectPixels := 0
 	for _, item := range file.Marks {
 		if item.Tool <= toolSelect || item.Tool >= toolCount || item.Tool == toolEraser || item.Tool == toolRedact || item.Width < 0 || item.Width > 128 ||

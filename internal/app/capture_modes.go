@@ -14,6 +14,7 @@ type captureIntent struct {
 	region                                              box
 	constraint                                          regionConstraint
 	marks                                               []annot
+	watermark                                           *watermarkLayer
 	window, rounded, beautify, colorPicker, fullDisplay bool
 	scroll                                              bool
 }
@@ -121,7 +122,7 @@ func (s *session) captureAction(o *overlay, action string) bool {
 				s.app.tray.SetMenu(s.app.trayMenu())
 			}
 		}
-		intent := captureIntent{region: s.sel, constraint: s.region, marks: s.annots.list, window: s.windowOnly, rounded: s.rounded, beautify: s.beautify, fullDisplay: s.fullDisplay, scroll: s.scrollIntent}
+		intent := captureIntent{region: s.sel, constraint: s.region, marks: s.annots.list, watermark: s.activeWatermark(), window: s.windowOnly, rounded: s.rounded, beautify: s.beautify, fullDisplay: s.fullDisplay, scroll: s.scrollIntent}
 		a := s.app
 		s.close()
 		a.freezeIntent(intent)

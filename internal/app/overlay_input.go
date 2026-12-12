@@ -3,6 +3,7 @@ package app
 import (
 	"math"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -27,7 +28,7 @@ func (s *session) toolHint(kind tool, generic bool) string {
 	case toolText:
 		return "拖框确定初始字号和方向 · " + keys.keyHint("confirm-text") + " 确认文字"
 	case toolWatermark:
-		return "点击放置文字水印 · " + keys.keyHint("confirm-text") + " 确认"
+		return "在工具栏输入水印文字并调节透明度，实时铺满整图"
 	case toolRepair:
 		return "点按或框选要擦除的文字、条码或显著物体"
 	case toolSelect, toolEraser:
@@ -108,6 +109,29 @@ func (o *overlay) input(ev ui.InputEvent) bool {
 			}
 			if ev.Key == ui.KeyEnter {
 				o.sess.finishNumericEdit(o.sess.numEdit.draft, true, true)
+				return true
+			}
+			return false
+		case ui.InputCommand:
+			return false
+		}
+	}
+	if o.wmInputFocused {
+		switch ev.Kind {
+		case ui.InputPointerDown:
+			o.blurWatermarkInput()
+			o.sess.refresh(nil)
+			return true
+		case ui.InputPointerUp:
+			return true
+		case ui.InputPointerMove:
+			o.ptr, o.ptrKnown, o.mods = pt{X: ev.X, Y: ev.Y}, true, ev.Mods
+			return true
+		case ui.InputKeyDown:
+			if ev.Key == ui.KeyEscape || ev.Key == ui.KeyEnter {
+				o.setWatermarkText(o.watermark.Text)
+				o.blurWatermarkInput()
+				o.sess.refresh(nil)
 				return true
 			}
 			return false
@@ -467,7 +491,7 @@ func (s *session) press(o *overlay, ev ui.InputEvent) {
 		return
 	}
 	if s.tool == toolWatermark {
-		s.openTextEditor(o, annot{tool: s.tool, color: s.color, width: s.width, from: sp, to: sp, data: textMark{size: s.fontSize}}, -1)
+		o.focus.Focus()
 		return
 	}
 	if s.tool == toolText {
@@ -877,13 +901,30 @@ func (e *editor) useTool(next tool) {
 	if next != e.tool {
 		e.manualTextSize = false
 	}
+	if next == toolWatermark {
+		e.watermarkOn = true
+		wm := e.watermark.normalized()
+		if e.colors[toolWatermark].A != 0 {
+			wm.Color = e.colors[toolWatermark]
+		}
+		if e.styles[toolWatermark].FontSize > 0 {
+			wm.Size = e.styles[toolWatermark].FontSize
+		}
+		if e.styles[toolWatermark].FontFamily != "" && wm.Family == "" {
+			wm.Family = e.styles[toolWatermark].FontFamily
+		}
+		e.watermark = wm
+		e.color = wm.Color
+		e.fontSize = wm.Size
+		e.wantWatermarkFocus = strings.TrimSpace(wm.Text) == ""
+		e.tool = next
+		e.annots.selectAt(-1)
+		return
+	}
 	if next != e.tool && next.drawable() {
 		e.color = e.colors[next]
 		if e.color.A == 0 {
 			e.color = e.effectivePalette()[0]
-			if next == toolWatermark {
-				e.color = ui.RGBA(20, 22, 25, 0.5)
-			}
 		}
 		mem := e.styles[next]
 		if hasStrokeWidth(next) {

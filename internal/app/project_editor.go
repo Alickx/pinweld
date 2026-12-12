@@ -41,6 +41,10 @@ func (p *pin) beginAnnotations() {
 	s := &session{app: p.app, pinned: p, project: project, rounded: project.radius > 0}
 	s.editor = p.app.newEditor()
 	s.sel, s.hasSel, s.annots.list = project.size, true, slices.Clone(project.marks)
+	if project.watermark.active() {
+		s.watermarkOn = true
+		s.watermark = project.watermark.normalized()
+	}
 	shot := project.shot()
 	o := newOverlay(s, shot, image.Rect(0, 0, width, height))
 	o.ready, o.win = true, p.win
@@ -60,6 +64,7 @@ func (p *pin) endAnnotations(s *session) {
 	p.editor.win = nil
 	p.editor = nil
 	p.app.rememberColors(s.colors)
+	p.app.rememberWatermarkText(s.watermark.Text)
 	if p.win != nil {
 		p.win.SetBounds(p.savedBounds)
 		p.win.Invalidate()
@@ -72,7 +77,7 @@ func (s *session) applyProject(action string) {
 	if p == nil || job == nil || p.win == nil || p.editor == nil || p.editor.sess != s {
 		return
 	}
-	changed := s.annots.canUndo() || s.rounded != (s.project.radius > 0)
+	changed := s.annots.canUndo() || s.rounded != (s.project.radius > 0) || !sameWatermark(s.project.watermark, s.activeWatermark())
 	if !changed && action == "" {
 		s.close()
 		return
@@ -389,6 +394,13 @@ func (o *overlay) paintBoard(p *ui.Painter) {
 		if o.cur != nil {
 			o.cur.paint(p, 0, 0)
 		}
+		if wm := o.effectiveWatermark(); wm != nil {
+			anchor := pt{}
+			if content := o.sess.boardContentBounds(); !content.empty() {
+				anchor = content.center()
+			}
+			paintWatermarkAnchored(p, visible, anchor, *wm)
+		}
 	})
 	if index := o.annots.selected(); index >= 0 && o.tool == toolSelect && o.mode != modeText {
 		mark := o.annots.list[index]
@@ -447,6 +459,9 @@ func (o *overlay) paintFiniteProject(painter *ui.Painter) {
 			o.paintEditorMarks(painter, 0, 0)
 			if o.cur != nil {
 				o.cur.paint(painter, 0, 0)
+			}
+			if wm := o.effectiveWatermark(); wm != nil {
+				paintWatermark(painter, o.sess.project.size, *wm)
 			}
 		})
 	})

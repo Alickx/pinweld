@@ -114,7 +114,7 @@ func (s *session) activate(o *overlay) {
 		return
 	}
 	if s.active != nil && s.active != o && (s.active.text != nil || s.textResize != nil || (s.mode == modeDraw && s.cur != nil && s.cur.tool == toolText) ||
-		(s.numEdit != nil && s.numEdit.owner == s.active)) {
+		(s.numEdit != nil && s.numEdit.owner == s.active) || s.watermarkInputFocused(s.active)) {
 		return
 	}
 	if s.active == o {
@@ -242,6 +242,7 @@ func (s *session) close() {
 	if s.app != nil && s.app.sess == s {
 		s.app.sess = nil
 		s.app.rememberColors(s.colors)
+		s.app.rememberWatermarkText(s.watermark.Text)
 	}
 	s.clearAllNumeric()
 	for _, o := range s.overlays {
@@ -676,6 +677,10 @@ func (a *app) showCaptureIntent(shots []screen.Shot, wins []screen.Window, err, 
 	s := &session{app: a, frontPID: screen.FrontmostPID(), region: intent.constraint, rounded: intent.rounded, beautify: intent.beautify, windowOnly: intent.window, pickColor: intent.colorPicker}
 	s.scrollIntent = intent.scroll
 	s.editor = a.newEditor()
+	if intent.watermark.active() {
+		s.watermarkOn = true
+		s.watermark = intent.watermark.normalized()
+	}
 	s.axOK = a.prefs.ControlPick && ax.Authorized()
 	if winsErr == nil {
 		s.wins = wins
@@ -722,6 +727,7 @@ func (a *app) newEditor() editor {
 		colors:       a.annotColors,
 		styles:       styles,
 		swatches:     a.prefs.swatches(),
+		watermark:    a.rememberedWatermark(),
 	}
 }
 

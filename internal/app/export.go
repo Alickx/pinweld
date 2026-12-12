@@ -19,6 +19,7 @@ type renderJob struct {
 	scale      float32
 	shots      []screen.Shot
 	annots     []annot
+	watermark  *watermarkLayer
 	replayed   *image.RGBA
 	base       *image.RGBA
 	background *boardBackground
@@ -66,6 +67,7 @@ func (s *session) renderJob() *renderJob {
 			sel:        bounds,
 			scale:      scale,
 			annots:     append([]annot(nil), s.annots.list...),
+			watermark:  s.activeWatermark(),
 			base:       image.NewRGBA(image.Rect(0, 0, w, h)),
 			background: background,
 			skipRegion: true,
@@ -75,11 +77,12 @@ func (s *session) renderJob() *renderJob {
 		return nil
 	}
 	job := &renderJob{
-		sel:    s.sel,
-		scale:  scale,
-		shots:  s.shots(),
-		annots: append([]annot(nil), s.annots.list...),
-		base:   s.projectBase(), background: background, skipRegion: s.windowCapture, rounded: s.rounded,
+		sel:       s.sel,
+		scale:     scale,
+		shots:     s.shots(),
+		annots:    append([]annot(nil), s.annots.list...),
+		watermark: s.activeWatermark(),
+		base:      s.projectBase(), background: background, skipRegion: s.windowCapture, rounded: s.rounded,
 	}
 	// A picture already rendered on a beautified background is done; adding
 	// another margin around it would frame the frame.
@@ -119,7 +122,7 @@ func (j *renderJob) output(beautify bool) (*image.RGBA, *captureProject) {
 		return nil, nil
 	}
 	project := &captureProject{base: base, size: box{W: j.sel.W, H: j.sel.H}, scale: j.scale,
-		Background: j.background}
+		watermark: j.watermark, Background: j.background}
 	for _, mark := range j.annots {
 		project.marks = append(project.marks, mark.moved(-j.sel.X, -j.sel.Y))
 	}
