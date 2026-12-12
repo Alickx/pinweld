@@ -181,44 +181,84 @@ func postprocessDB(prob []float32, mapW, mapH int, srcW, srcH int, thresh, boxTh
 	return boxes
 }
 
+// recTargetWidth returns the PP-OCRv4 recognition input width for box at targetH=48.
+func recTargetWidth(img image.Image, box detBox) (x0, y0, x1, y1, targetW int) {
+	b := img.Bounds()
+	x0 = max(b.Min.X, b.Min.X+int(math.Floor(box.X0)))
+	y0 = max(b.Min.Y, b.Min.Y+int(math.Floor(box.Y0)))
+	x1 = min(b.Max.X, b.Min.X+int(math.Ceil(box.X1)))
+	y1 = min(b.Max.Y, b.Min.Y+int(math.Ceil(box.Y1)))
+	cw, ch := x1-x0, y1-y0
+	if cw <= 0 || ch <= 0 {
+		return 0, 0, 0, 0, 0
+	}
+	const targetH = 48
+	targetW = int(math.Ceil(float64(cw) * float64(targetH) / float64(ch)))
+	targetW = max(16, min(1600, targetW))
+	return x0, y0, x1, y1, targetW
+}
+
 // preprocessRec crops one text box from img, resizes height to 48 preserving
 // aspect ratio (clamped to [16, 1600]), and normalizes BGR pixels to [-1, 1]
 // matching PP-OCRv4 rec input [1, 3, 48, W].
 func preprocessRec(img image.Image, box detBox) ([]float32, []int64) {
-	b := img.Bounds()
-	x0 := max(b.Min.X, b.Min.X+int(math.Floor(box.X0)))
-	y0 := max(b.Min.Y, b.Min.Y+int(math.Floor(box.Y0)))
-	x1 := min(b.Max.X, b.Min.X+int(math.Ceil(box.X1)))
-	y1 := min(b.Max.Y, b.Min.Y+int(math.Ceil(box.Y1)))
-	cw, ch := x1-x0, y1-y0
-	if cw <= 0 || ch <= 0 {
+	x0, y0, x1, y1, targetW := recTargetWidth(img, box)
+	if targetW == 0 {
 		return nil, nil
 	}
-
 	const targetH = 48
-	targetW := int(math.Ceil(float64(cw) * float64(targetH) / float64(ch)))
-	targetW = max(16, min(1600, targetW))
-
 	crop := image.NewRGBA(image.Rect(0, 0, targetW, targetH))
 	draw.CatmullRom.Scale(crop, crop.Bounds(), img, image.Rect(x0, y0, x1, y1), draw.Src, nil)
 
 	plane := targetW * targetH
 	data := make([]float32, 3*plane)
+	fillRecTensor(data, crop, targetW, targetW, targetH)
+	return data, []int64{1, 3, targetH, int64(targetW)}
+}
+
+// preprocessRecBatch packs multiple text boxes into a single [B, 3, 48, maxW]
+// NCHW float32 tensor, right-padding narrower crops with 0.0 (mid-gray in
+// [-1, 1] normalized space, matching RapidOCR's batch padding).
+func preprocessRecBatch(img image.Image, boxes []detBox, maxW int) ([]float32, []int64) {
+	const targetH = 48
+	batchSize := len(boxes)
+	if batchSize == 0 || maxW <= 0 {
+		return nil, nil
+	}
+	sampleStride := 3 * targetH * maxW
+	data := make([]float32, batchSize*sampleStride)
+	crop := image.NewRGBA(image.Rect(0, 0, maxW, targetH))
+	for bi, box := range boxes {
+		x0, y0, x1, y1, targetW := recTargetWidth(img, box)
+		if targetW == 0 {
+			continue
+		}
+		if targetW > maxW {
+			targetW = maxW
+		}
+		sub := crop.SubImage(image.Rect(0, 0, targetW, targetH)).(*image.RGBA)
+		draw.CatmullRom.Scale(sub, sub.Bounds(), img, image.Rect(x0, y0, x1, y1), draw.Src, nil)
+		fillRecTensor(data[bi*sampleStride:(bi+1)*sampleStride], sub, targetW, maxW, targetH)
+	}
+	return data, []int64{int64(batchSize), 3, targetH, int64(maxW)}
+}
+
+func fillRecTensor(dst []float32, crop *image.RGBA, cropW, tensorW, targetH int) {
+	plane := tensorW * targetH
 	for y := 0; y < targetH; y++ {
-		row := y * targetW
+		row := y * tensorW
 		pixRow := y * crop.Stride
-		for x := 0; x < targetW; x++ {
+		for x := 0; x < cropW; x++ {
 			off := pixRow + x*4
 			r := (float32(crop.Pix[off])/255.0 - 0.5) / 0.5
 			g := (float32(crop.Pix[off+1])/255.0 - 0.5) / 0.5
 			bl := (float32(crop.Pix[off+2])/255.0 - 0.5) / 0.5
 			idx := row + x
-			data[idx] = bl
-			data[plane+idx] = g
-			data[2*plane+idx] = r
+			dst[idx] = bl
+			dst[plane+idx] = g
+			dst[2*plane+idx] = r
 		}
 	}
-	return data, []int64{1, 3, targetH, int64(targetW)}
 }
 
 // decodeCTC performs greedy CTC decoding over logits/probabilities of shape

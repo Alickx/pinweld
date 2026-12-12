@@ -28,16 +28,36 @@ type canvasOptions struct {
 func fillBackground(out *image.RGBA, opts canvasOptions) {
 	if gradient := opts.gradient; gradient != nil {
 		bounds := out.Bounds()
-		width, height := max(bounds.Dx()-1, 1), max(bounds.Dy()-1, 1)
+		w, h := bounds.Dx(), bounds.Dy()
+		if w <= 0 || h <= 0 {
+			return
+		}
+		denomW := float64(max(w-1, 1)) * 2
+		denomH := float64(max(h-1, 1)) * 2
 		left, right := gradient[0], gradient[1]
-		for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
-			for x := bounds.Min.X; x < bounds.Max.X; x++ {
-				t := (float64(x-bounds.Min.X)/float64(width) + float64(y-bounds.Min.Y)/float64(height)) / 2
-				at := out.PixOffset(x, y)
-				out.Pix[at+0] = uint8(float64(left.R) + (float64(right.R)-float64(left.R))*t + 0.5)
-				out.Pix[at+1] = uint8(float64(left.G) + (float64(right.G)-float64(left.G))*t + 0.5)
-				out.Pix[at+2] = uint8(float64(left.B) + (float64(right.B)-float64(left.B))*t + 0.5)
-				out.Pix[at+3] = uint8(float64(left.A) + (float64(right.A)-float64(left.A))*t + 0.5)
+		lR, lG, lB, lA := float64(left.R), float64(left.G), float64(left.B), float64(left.A)
+		dR := float64(right.R) - lR
+		dG := float64(right.G) - lG
+		dB := float64(right.B) - lB
+		dA := float64(right.A) - lA
+		stepR, stepG, stepB, stepA := dR/denomW, dG/denomW, dB/denomW, dA/denomW
+		for y := 0; y < h; y++ {
+			ty := float64(y) / denomH
+			r := lR + dR*ty + 0.5
+			g := lG + dG*ty + 0.5
+			b := lB + dB*ty + 0.5
+			a := lA + dA*ty + 0.5
+			row := out.Pix[y*out.Stride : y*out.Stride+w*4]
+			for x := 0; x < w; x++ {
+				off := x * 4
+				row[off+0] = uint8(r)
+				row[off+1] = uint8(g)
+				row[off+2] = uint8(b)
+				row[off+3] = uint8(a)
+				r += stepR
+				g += stepG
+				b += stepB
+				a += stepA
 			}
 		}
 		return
@@ -183,7 +203,11 @@ func buildCanvas(images []*image.RGBA, opts canvasOptions) (*image.RGBA, error) 
 			if opacity <= 0 {
 				opacity = 100.0 / 255
 			}
-			paintSoftShadow(out, dest.Add(image.Pt(0, shift)), opts.radius, blur, opacity)
+			var opaqueSkip image.Rectangle
+			if source.Opaque() {
+				opaqueSkip = dest.Inset(min(opts.radius, dest.Dx()/2, dest.Dy()/2))
+			}
+			paintSoftShadowMasked(out, dest.Add(image.Pt(0, shift)), opaqueSkip, opts.radius, blur, opacity)
 		}
 		source = roundImage(source, opts.radius)
 		draw.Draw(out, dest, source, source.Bounds().Min, draw.Over)
@@ -196,27 +220,91 @@ func buildCanvas(images []*image.RGBA, opts canvasOptions) (*image.RGBA, error) 
 // pasted card; a larger one makes the wide, soft shadow of a window on a
 // rendered background.
 func paintSoftShadow(out *image.RGBA, shadow image.Rectangle, radius, blur int, opacity float64) {
+	paintSoftShadowMasked(out, shadow, image.Rectangle{}, radius, blur, opacity)
+}
+
+func paintSoftShadowMasked(out *image.RGBA, shadow, opaqueSkip image.Rectangle, radius, blur int, opacity float64) {
 	if opacity <= 0 {
 		return
 	}
 	radius = min(radius, shadow.Dx()/2, shadow.Dy()/2)
 	area := shadow.Inset(-blur).Intersect(out.Bounds())
+	if area.Empty() {
+		return
+	}
 	core := shadow.Inset(radius)
 	sigma := max(float64(blur)/3, 0.5)
 	falloff := 2 * sigma * sigma
 	alphaMax := math.Min(opacity, 1) * 255
+	baseAlpha := uint16(alphaMax)
+	if baseAlpha == 0 {
+		return
+	}
+
+	maxDX := max(core.Min.X-area.Min.X, area.Max.X-1-core.Max.X, 0)
+	maxDY := max(core.Min.Y-area.Min.Y, area.Max.Y-1-core.Max.Y, 0)
+	maxD := max(maxDX, maxDY)
+
+	// 1D LUT covers the 4 straight sides (dx==0 or dy==0) without Hypot/Exp.
+	lut1D := make([]uint16, maxD+1)
+	for d := 0; d <= maxD; d++ {
+		dist := max(float64(d)-float64(radius), 0)
+		lut1D[d] = uint16(alphaMax * math.Exp(-dist*dist/falloff))
+	}
+	// Small symmetric corner LUT covers all 4 corners (dx>0 && dy>0).
+	cornerStride := maxDX + 1
+	var cornerLUT []uint16
+	if maxDX > 0 && maxDY > 0 {
+		cornerLUT = make([]uint16, (maxDY+1)*cornerStride)
+		for dy := 1; dy <= maxDY; dy++ {
+			rowOff := dy * cornerStride
+			fdy := float64(dy)
+			for dx := 1; dx <= maxDX; dx++ {
+				dist := max(math.Hypot(float64(dx), fdy)-float64(radius), 0)
+				cornerLUT[rowOff+dx] = uint16(alphaMax * math.Exp(-dist*dist/falloff))
+			}
+		}
+	}
+
+	hasSkip := !opaqueSkip.Empty()
+	skipMinX, skipMaxX := opaqueSkip.Min.X, opaqueSkip.Max.X
+	skipMinY, skipMaxY := opaqueSkip.Min.Y, opaqueSkip.Max.Y
+	pix := out.Pix
+	rectMinX, rectMinY := out.Rect.Min.X, out.Rect.Min.Y
+	stride := out.Stride
+
 	for y := area.Min.Y; y < area.Max.Y; y++ {
+		dy := max(core.Min.Y-y, y-core.Max.Y, 0)
+		rowOff := (y - rectMinY) * stride
+		skipRow := hasSkip && y >= skipMinY && y < skipMaxY
+		cornerRow := dy * cornerStride
+
 		for x := area.Min.X; x < area.Max.X; x++ {
-			dx, dy := max(core.Min.X-x, x-core.Max.X, 0), max(core.Min.Y-y, y-core.Max.Y, 0)
-			distance := max(math.Hypot(float64(dx), float64(dy))-float64(radius), 0)
-			alpha := uint16(alphaMax * math.Exp(-distance*distance/falloff))
+			if skipRow && x >= skipMinX && x < skipMaxX {
+				x = skipMaxX - 1
+				continue
+			}
+			dx := max(core.Min.X-x, x-core.Max.X, 0)
+			var alpha uint16
+			switch {
+			case dx == 0 && dy == 0:
+				alpha = baseAlpha
+			case dy == 0:
+				alpha = lut1D[dx]
+			case dx == 0:
+				alpha = lut1D[dy]
+			default:
+				alpha = cornerLUT[cornerRow+dx]
+			}
 			if alpha == 0 {
 				continue
 			}
-			pixel := out.RGBAAt(x, y)
+			off := rowOff + (x-rectMinX)*4
 			factor := 255 - alpha
-			out.SetRGBA(x, y, color.RGBA{R: uint8(uint16(pixel.R) * factor / 255), G: uint8(uint16(pixel.G) * factor / 255),
-				B: uint8(uint16(pixel.B) * factor / 255), A: uint8(alpha + uint16(pixel.A)*factor/255)})
+			pix[off+0] = uint8(uint16(pix[off+0]) * factor / 255)
+			pix[off+1] = uint8(uint16(pix[off+1]) * factor / 255)
+			pix[off+2] = uint8(uint16(pix[off+2]) * factor / 255)
+			pix[off+3] = uint8(alpha + uint16(pix[off+3])*factor/255)
 		}
 	}
 }

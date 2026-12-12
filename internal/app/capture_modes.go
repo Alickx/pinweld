@@ -207,7 +207,7 @@ func (a *app) captureWindow(target func() (screen.Window, error)) {
 		}
 		var copyErr error
 		if err == nil {
-			data, encodeErr := encodePNG(img)
+			data, encodeErr := encodePNGFast(img)
 			copyErr = encodeErr
 			if copyErr == nil {
 				copyErr = mygo.Clipboard.WriteImage(data)
@@ -227,7 +227,7 @@ func (a *app) captureWindow(target func() (screen.Window, error)) {
 				a.notify("窗口截图失败", err.Error())
 				return
 			}
-			a.finishOutput(&renderJob{skipRegion: true}, img, project, "窗口截图", out)
+			a.finishOutput(&renderJob{skipRegion: true}, img, nil, project, "窗口截图", out)
 			if copyErr != nil {
 				a.notify("已截取窗口，复制失败", copyErr.Error())
 			}

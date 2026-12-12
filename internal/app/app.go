@@ -59,6 +59,8 @@ type app struct {
 	scroll         *scrollCapture
 	understanding  *understandingWindow
 	updater        *updateController
+	reclaimMu      sync.Mutex
+	reclaimTimer   *time.Timer
 }
 
 // session is one capture: a window on every display, showing it frozen,
@@ -257,11 +259,15 @@ func (s *session) close() {
 	s.overlays = nil
 	s.axHover = nil
 	s.axRetry = false
+	if s.app != nil {
+		s.app.scheduleMemoryReclaim()
+	}
 }
 
 // Run starts the app: its menu, its tray icon and its shortcuts, then the
 // main loop.
 func Run() error {
+	tuneRuntimeMemory()
 	waitForRelaunchParent()
 	if !mygo.App.RequestSingleInstanceLock() {
 		return nil
@@ -282,6 +288,7 @@ func Run() error {
 	mygo.App.OnQuitCanceled(a.resumePinWorkspace)
 	mygo.App.OnWillQuit(func(*mygo.QuitEvent) {
 		a.cancelDelay()
+		a.stopMemoryReclaim()
 		if a.updater != nil {
 			a.updater.stop()
 		}
@@ -294,7 +301,6 @@ func Run() error {
 		if a.applyAdminStart() {
 			return
 		}
-		go textFontChoices()
 		if dir, err := dataDir(); err == nil {
 			a.historyStore = history.New(filepath.Join(dir, "history"))
 			a.loadRegion(filepath.Join(dir, "last-region.json"))
@@ -611,6 +617,7 @@ func (a *app) freezeIntent(intent captureIntent) {
 		return
 	}
 	a.capturing = true
+	go textFontChoices()
 	options := screen.Options{IncludeCursor: a.prefs.IncludeCursor && !intent.colorPicker, HideDesktopIcons: a.hideIcons}
 	var hidden []*mygo.Window
 	if intent.colorPicker && a.colorDesk != nil && a.colorDesk.win != nil && a.colorDesk.win.IsVisible() {
@@ -742,7 +749,9 @@ func (a *app) forgetPin(p *pin) {
 			if desk := a.pinSpace.desk; desk != nil {
 				desk.chosen.Remove(p.id)
 			}
+			p.img, p.source, p.project, p.bmp, p.thumb = nil, nil, nil, nil, nil
 			a.pinsChanged()
+			a.scheduleMemoryReclaim()
 			return
 		}
 	}

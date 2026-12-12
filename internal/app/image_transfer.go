@@ -32,7 +32,7 @@ type imageTransfer struct {
 var transferMu sync.Mutex
 
 func prepareImageTransfer(img *image.RGBA) (imageTransfer, error) {
-	data, err := encodePNG(img)
+	data, err := encodePNGFast(img)
 	if err != nil {
 		return imageTransfer{}, err
 	}

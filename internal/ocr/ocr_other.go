@@ -2,6 +2,8 @@
 
 package ocr
 
+import "image"
+
 // SystemSupported reports whether this platform provides a built-in OCR engine.
 func SystemSupported() bool { return false }
 
@@ -16,6 +18,10 @@ func ObjectSupported() bool { return false }
 
 // errUnavailable is what recognizePNG returns without the framework.
 var errUnavailable = ErrUnavailable
+
+func recognizeImage(image.Image, string, recognitionRequest) (Result, error) {
+	return Result{}, errUnavailable
+}
 
 // recognizePNG reads the text of PNG data.
 func recognizePNG([]byte, string, recognitionRequest) (Result, error) {

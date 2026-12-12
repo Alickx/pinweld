@@ -5,35 +5,47 @@ import (
 	"fmt"
 	"image"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"pinweld/internal/ocr"
 	"pinweld/internal/ort"
 )
 
+const (
+	recMaxBatchSize    = 8
+	defaultIdleTimeout = 3 * time.Minute
+)
+
 // Pipeline holds live ONNX Runtime sessions for PP-OCRv4 det/rec and
-// SLANet_plus table structure recognition.
+// lazy-loaded SLANet_plus table structure recognition.
 type Pipeline struct {
-	dir        string
-	engine     *ort.Engine
-	det        *ort.Session
-	rec        *ort.Session
-	table      *ort.Session
-	recDict    []string
-	slanetDict []string
-	mu         sync.Mutex
+	dir         string
+	engine      *ort.Engine
+	det         *ort.Session
+	rec         *ort.Session
+	table       *ort.Session
+	tableTried  bool
+	recDict     []string
+	slanetDict  []string
+	mu          sync.Mutex
 }
 
 var (
-	defaultMu   sync.Mutex
-	defaultPipe *Pipeline
+	defaultMu        sync.Mutex
+	defaultPipe      *Pipeline
+	defaultIdleTimer *time.Timer
+	idleTimeout      = defaultIdleTimeout
 )
 
-// Open loads ONNX Runtime and the three models from dir.
+// Open loads ONNX Runtime and the PP-OCRv4 det/rec models from dir.
+// SLANet_plus (slanet-plus.onnx) is loaded lazily on the first tabular image
+// to keep baseline memory low for plain text OCR.
 func Open(dir string) (*Pipeline, error) {
 	status := CheckStatus(dir)
-	if !status.Ready {
+	if !status.CoreReady {
 		return nil, fmt.Errorf("onnxocr: missing assets in %s (%s)", dir, strings.Join(status.MissingAssets, ", "))
 	}
 
@@ -52,17 +64,9 @@ func Open(dir string) (*Pipeline, error) {
 		eng.Close()
 		return nil, err
 	}
-	table, err := eng.NewSession(filepath.Join(dir, tableModelFile), 0)
-	if err != nil {
-		rec.Close()
-		det.Close()
-		eng.Close()
-		return nil, err
-	}
 
 	recMeta, ok := rec.CustomMetadata("character")
 	if !ok || strings.TrimSpace(recMeta) == "" {
-		table.Close()
 		rec.Close()
 		det.Close()
 		eng.Close()
@@ -70,25 +74,40 @@ func Open(dir string) (*Pipeline, error) {
 	}
 	recDict := buildRecDict(recMeta)
 
+	return &Pipeline{
+		dir:     dir,
+		engine:  eng,
+		det:     det,
+		rec:     rec,
+		recDict: recDict,
+	}, nil
+}
+
+// ensureTableSession loads slanet-plus.onnx on demand once per pipeline lifetime.
+// Caller must hold p.mu.
+func (p *Pipeline) ensureTableSession() bool {
+	if p.table != nil {
+		return true
+	}
+	if p.tableTried || p.engine == nil {
+		return false
+	}
+	p.tableTried = true
+	if !CheckStatus(p.dir).TableReady {
+		return false
+	}
+	table, err := p.engine.NewSession(filepath.Join(p.dir, tableModelFile), 0)
+	if err != nil {
+		return false
+	}
 	tableMeta, ok := table.CustomMetadata("character")
 	if !ok || strings.TrimSpace(tableMeta) == "" {
 		table.Close()
-		rec.Close()
-		det.Close()
-		eng.Close()
-		return nil, errors.New("onnxocr: table model missing embedded 'character' metadata")
+		return false
 	}
-	slanetDict := buildSLANetDict(tableMeta)
-
-	return &Pipeline{
-		dir:        dir,
-		engine:     eng,
-		det:        det,
-		rec:        rec,
-		table:      table,
-		recDict:    recDict,
-		slanetDict: slanetDict,
-	}, nil
+	p.table = table
+	p.slanetDict = buildSLANetDict(tableMeta)
+	return true
 }
 
 // buildRecDict converts RapidOCR's newline-separated character metadata into a
@@ -163,38 +182,8 @@ func (p *Pipeline) Analyze(img image.Image, _ string) (ocr.Result, error) {
 		return ocr.Result{Engine: "onnx"}, nil
 	}
 
-	// 2. PP-OCRv4 text recognition for each detected box.
-	spans := make([]ocrSpan, 0, len(boxes))
-	regions := make([]ocr.Region, 0, len(boxes))
-	for _, box := range boxes {
-		recData, recShape := preprocessRec(img, box)
-		if len(recData) == 0 {
-			continue
-		}
-		recOut, rErr := p.rec.RunFloat32("", recShape, recData)
-		if rErr != nil || len(recOut) == 0 || len(recOut[0].Shape) < 3 {
-			continue
-		}
-		outT := recOut[0]
-		steps := int(outT.Shape[1])
-		classes := int(outT.Shape[2])
-		text, score := decodeCTC(outT.Data, steps, classes, p.recDict)
-		text = strings.TrimSpace(text)
-		if text == "" || score < 0.35 {
-			continue
-		}
-		spans = append(spans, ocrSpan{
-			Text: text,
-			X0:   box.X0, Y0: box.Y0, X1: box.X1, Y1: box.Y1,
-		})
-		regions = append(regions, ocr.Region{
-			Text:   text,
-			X:      float32(box.X0 / float64(srcW)),
-			Y:      float32(box.Y0 / float64(srcH)),
-			Width:  float32((box.X1 - box.X0) / float64(srcW)),
-			Height: float32((box.Y1 - box.Y0) / float64(srcH)),
-		})
-	}
+	// 2. PP-OCRv4 text recognition for detected boxes (batched by width).
+	spans, regions := p.recognizeBoxes(img, boxes, srcW, srcH)
 	if len(regions) == 0 {
 		return ocr.Result{Engine: "onnx"}, nil
 	}
@@ -204,9 +193,8 @@ func (p *Pipeline) Analyze(img image.Image, _ string) (ocr.Result, error) {
 		Regions: regions,
 	}
 
-	// 3. SLANet_plus table structure recognition when enough spans exist for a
-	// table (at least 4 spans) and the image isn't a tiny single-line crop.
-	if p.table != nil && len(spans) >= 4 && srcW >= 64 && srcH >= 36 && looksTabular(spans) {
+	// 3. SLANet_plus table structure recognition (lazy-loaded on first table).
+	if len(spans) >= 4 && srcW >= 64 && srcH >= 36 && looksTabular(spans) && p.ensureTableSession() {
 		slaIn, slaShape, maxSide := preprocessSLANet(img)
 		slaOut, sErr := p.table.RunFloat32("", slaShape, slaIn)
 		if sErr == nil && len(slaOut) >= 2 {
@@ -233,6 +221,123 @@ func (p *Pipeline) Analyze(img image.Image, _ string) (ocr.Result, error) {
 	}
 	result.Text = strings.Join(lines, "\n")
 	return result, nil
+}
+
+type recCandidate struct {
+	origIdx int
+	box     detBox
+	targetW int
+}
+
+// recognizeBoxes groups crops of similar aspect width into batches of up to
+// recMaxBatchSize for parallelized PP-OCRv4 rec inference, returning results
+// in the original reading order of boxes.
+func (p *Pipeline) recognizeBoxes(img image.Image, boxes []detBox, srcW, srcH int) ([]ocrSpan, []ocr.Region) {
+	cands := make([]recCandidate, 0, len(boxes))
+	for i, box := range boxes {
+		_, _, _, _, w := recTargetWidth(img, box)
+		if w > 0 {
+			cands = append(cands, recCandidate{origIdx: i, box: box, targetW: w})
+		}
+	}
+	if len(cands) == 0 {
+		return nil, nil
+	}
+	sort.Slice(cands, func(i, j int) bool {
+		if cands[i].targetW != cands[j].targetW {
+			return cands[i].targetW < cands[j].targetW
+		}
+		return cands[i].origIdx < cands[j].origIdx
+	})
+
+	type decoded struct {
+		text string
+		ok   bool
+	}
+	results := make([]decoded, len(boxes))
+
+	runSingle := func(cand recCandidate) {
+		recData, recShape := preprocessRec(img, cand.box)
+		if len(recData) == 0 {
+			return
+		}
+		recOut, rErr := p.rec.RunFloat32("", recShape, recData)
+		if rErr != nil || len(recOut) == 0 || len(recOut[0].Shape) < 3 {
+			return
+		}
+		outT := recOut[0]
+		text, score := decodeCTC(outT.Data, int(outT.Shape[1]), int(outT.Shape[2]), p.recDict)
+		text = strings.TrimSpace(text)
+		if text != "" && score >= 0.35 {
+			results[cand.origIdx] = decoded{text: text, ok: true}
+		}
+	}
+
+	for start := 0; start < len(cands); {
+		minW := cands[start].targetW
+		end := start + 1
+		// Keep width spread <= 1.5x inside a batch to avoid excessive right-padding.
+		maxAllowedW := max(minW+48, minW*3/2)
+		for end < len(cands) && end-start < recMaxBatchSize && cands[end].targetW <= maxAllowedW {
+			end++
+		}
+		group := cands[start:end]
+		start = end
+
+		if len(group) == 1 {
+			runSingle(group[0])
+			continue
+		}
+		batchBoxes := make([]detBox, len(group))
+		for i, c := range group {
+			batchBoxes[i] = c.box
+		}
+		maxW := group[len(group)-1].targetW
+		recData, recShape := preprocessRecBatch(img, batchBoxes, maxW)
+		recOut, rErr := p.rec.RunFloat32("", recShape, recData)
+		if rErr != nil || len(recOut) == 0 || len(recOut[0].Shape) < 3 || int(recOut[0].Shape[0]) != len(group) {
+			for _, c := range group {
+				runSingle(c)
+			}
+			continue
+		}
+		outT := recOut[0]
+		steps := int(outT.Shape[1])
+		classes := int(outT.Shape[2])
+		sampleLen := steps * classes
+		for i, c := range group {
+			off := i * sampleLen
+			if off+sampleLen > len(outT.Data) {
+				break
+			}
+			text, score := decodeCTC(outT.Data[off:off+sampleLen], steps, classes, p.recDict)
+			text = strings.TrimSpace(text)
+			if text != "" && score >= 0.35 {
+				results[c.origIdx] = decoded{text: text, ok: true}
+			}
+		}
+	}
+
+	spans := make([]ocrSpan, 0, len(boxes))
+	regions := make([]ocr.Region, 0, len(boxes))
+	for i, box := range boxes {
+		if !results[i].ok {
+			continue
+		}
+		text := results[i].text
+		spans = append(spans, ocrSpan{
+			Text: text,
+			X0:   box.X0, Y0: box.Y0, X1: box.X1, Y1: box.Y1,
+		})
+		regions = append(regions, ocr.Region{
+			Text:   text,
+			X:      float32(box.X0 / float64(srcW)),
+			Y:      float32(box.Y0 / float64(srcH)),
+			Width:  float32((box.X1 - box.X0) / float64(srcW)),
+			Height: float32((box.Y1 - box.Y0) / float64(srcH)),
+		})
+	}
+	return spans, regions
 }
 
 // pickSLANetOutputs identifies which of SLANet_plus's two outputs is the bbox
@@ -319,10 +424,10 @@ func absFloat(v float64) float64 {
 }
 
 // ConfigureDefault wires or unwires the global ocr.RegisterEngineHook using the
-// lazy-loaded ONNX pipeline stored in dir. When enabled is false or models are
-// not installed, the hook is cleared so OCR transparently uses the system engine.
+// lazy-loaded ONNX pipeline stored in dir. When enabled is false or core models
+// are not installed, the hook is cleared so OCR transparently uses the system engine.
 func ConfigureDefault(dir string, enabled bool) {
-	if !enabled || dir == "" || !CheckStatus(dir).Ready {
+	if !enabled || dir == "" || !CheckStatus(dir).CoreReady {
 		ocr.RegisterEngineHook(nil)
 		if !enabled {
 			ResetDefault()
@@ -335,6 +440,7 @@ func ConfigureDefault(dir string, enabled bool) {
 			return ocr.Result{}, false, err
 		}
 		res, err := pipe.Analyze(img, language)
+		touchDefaultIdle(pipe)
 		if err != nil {
 			return ocr.Result{}, false, err
 		}
@@ -345,6 +451,10 @@ func ConfigureDefault(dir string, enabled bool) {
 func getOrOpenDefault(dir string) (*Pipeline, error) {
 	defaultMu.Lock()
 	defer defaultMu.Unlock()
+	if defaultIdleTimer != nil {
+		defaultIdleTimer.Stop()
+		defaultIdleTimer = nil
+	}
 	if defaultPipe != nil && defaultPipe.dir == dir {
 		return defaultPipe, nil
 	}
@@ -360,10 +470,36 @@ func getOrOpenDefault(dir string) (*Pipeline, error) {
 	return pipe, nil
 }
 
+// touchDefaultIdle schedules automatic unloading of the cached ONNX sessions
+// after idleTimeout of inactivity so C++ model memory is returned to the OS.
+func touchDefaultIdle(pipe *Pipeline) {
+	defaultMu.Lock()
+	defer defaultMu.Unlock()
+	if defaultPipe != pipe || idleTimeout <= 0 {
+		return
+	}
+	if defaultIdleTimer != nil {
+		defaultIdleTimer.Stop()
+	}
+	defaultIdleTimer = time.AfterFunc(idleTimeout, func() {
+		defaultMu.Lock()
+		if defaultPipe == pipe {
+			defaultPipe.Close()
+			defaultPipe = nil
+			defaultIdleTimer = nil
+		}
+		defaultMu.Unlock()
+	})
+}
+
 // ResetDefault closes any cached ONNX Runtime sessions.
 func ResetDefault() {
 	defaultMu.Lock()
 	defer defaultMu.Unlock()
+	if defaultIdleTimer != nil {
+		defaultIdleTimer.Stop()
+		defaultIdleTimer = nil
+	}
 	if defaultPipe != nil {
 		defaultPipe.Close()
 		defaultPipe = nil

@@ -19,6 +19,10 @@ type pin struct {
 	win                      *mygo.Window
 	img                      *image.RGBA
 	bmp                      *ui.Bitmap
+	thumb                    *ui.Bitmap
+	size                     image.Point
+	deferred, loading        bool
+	thumbLoading             bool
 	zoom                     float32
 	id, asset, group         string
 	at                       image.Point
@@ -120,14 +124,26 @@ func (p *pin) openWindow(scale float64, restore bool) {
 	})
 }
 
+// pixelSize returns the pin's pixel dimensions even when its RGBA buffer has
+// not yet been decoded from disk.
+func (p *pin) pixelSize() image.Point {
+	if p.img != nil {
+		return p.img.Bounds().Size()
+	}
+	if p.source != nil {
+		return p.source.Bounds().Size()
+	}
+	return p.size
+}
+
 // sizePts returns the window's size in points, at its zoom.
 func (p *pin) sizePts(scale float64) (w, h int) {
 	if scale <= 0 {
 		scale = 1
 	}
-	b := p.img.Bounds()
-	return max(int(math.Round(float64(b.Dx())/scale*float64(p.zoom))), 1),
-		max(int(math.Round(float64(b.Dy())/scale*float64(p.zoom))), 1)
+	sz := p.pixelSize()
+	return max(int(math.Round(float64(sz.X)/scale*float64(p.zoom))), 1),
+		max(int(math.Round(float64(sz.Y)/scale*float64(p.zoom))), 1)
 }
 
 // view builds the picture, which the window shows whole.
@@ -383,7 +399,7 @@ func (p *pin) copy() {
 	}
 	img, app := p.img, p.app
 	go func() {
-		data, err := encodePNG(img)
+		data, err := encodePNGFast(img)
 		if err == nil {
 			err = mygo.Clipboard.WriteImage(data)
 		}

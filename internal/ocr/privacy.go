@@ -28,11 +28,7 @@ func AnalyzePrivacy(img image.Image, language string, ranges func(string) []Text
 	var result Result
 	err := ErrUnavailable
 	if SystemSupported() {
-		raw, encodeErr := encodePNG(img)
-		if encodeErr != nil {
-			return Result{}, encodeErr
-		}
-		result, err = recognizePNG(raw, language, recognitionRequest{text: ranges != nil, codes: codes, faces: faces, textRanges: ranges})
+		result, err = recognizeImage(img, language, recognitionRequest{text: ranges != nil, codes: codes, faces: faces, textRanges: ranges})
 	}
 	if ranges != nil {
 		if hook := currentEngineHook(); hook != nil {

@@ -669,19 +669,36 @@ func (a *annots) restore(st annotState) {
 	a.list, a.sel, a.hasSel, a.chosen = st.list, st.sel, st.hasSel, st.chosen
 }
 
+const maxUndoSteps = 80
+
+func (a *annots) pushPast(st annotState) {
+	if len(a.past) >= maxUndoSteps {
+		drop := len(a.past) - maxUndoSteps + 1
+		copy(a.past, a.past[drop:])
+		clear(a.past[len(a.past)-drop:])
+		a.past = a.past[:len(a.past)-drop]
+	}
+	a.past = append(a.past, st)
+}
+
+func (a *annots) clearFuture() {
+	clear(a.future)
+	a.future = a.future[:0]
+}
+
 // change replaces the list, keeping the change for undo.
 func (a *annots) change(next []annot) {
-	a.past = append(a.past, a.state())
+	a.pushPast(a.state())
 	a.list = next
 	a.chosen = 0
-	a.future = a.future[:0]
+	a.clearFuture()
 }
 
 // begin records the annotations as they are, before a drag that changes one
 // of them in place.
 func (a *annots) begin() {
-	a.past = append(a.past, a.state())
-	a.future = a.future[:0]
+	a.pushPast(a.state())
+	a.clearFuture()
 }
 
 // add appends an annotation.
@@ -712,8 +729,10 @@ func (a *annots) undo() {
 		return
 	}
 	a.future = append(a.future, a.state())
-	st := a.past[len(a.past)-1]
-	a.past = a.past[:len(a.past)-1]
+	last := len(a.past) - 1
+	st := a.past[last]
+	a.past[last] = annotState{}
+	a.past = a.past[:last]
 	a.restore(st)
 }
 
@@ -721,9 +740,11 @@ func (a *annots) redo() {
 	if len(a.future) == 0 {
 		return
 	}
-	a.past = append(a.past, a.state())
-	st := a.future[len(a.future)-1]
-	a.future = a.future[:len(a.future)-1]
+	a.pushPast(a.state())
+	last := len(a.future) - 1
+	st := a.future[last]
+	a.future[last] = annotState{}
+	a.future = a.future[:last]
 	a.restore(st)
 }
 

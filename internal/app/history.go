@@ -15,6 +15,10 @@ import (
 // remember records a successful output without keeping disk I/O on the UI
 // thread. Exported images are immutable and can be shared with the worker.
 func (a *app) rememberProject(img *image.RGBA, project *captureProject, action string) {
+	a.rememberProjectEncoded(img, nil, project, action)
+}
+
+func (a *app) rememberProjectEncoded(img *image.RGBA, encodedPNG []byte, project *captureProject, action string) {
 	store, limit, flat := a.historyStore, a.prefs.HistoryLimit, a.prefs.FlatHistory
 	if store == nil || limit == 0 {
 		return
@@ -27,7 +31,7 @@ func (a *app) rememberProject(img *image.RGBA, project *captureProject, action s
 			data, err = project.encode()
 		}
 		if err == nil {
-			_, err = store.AddProject(img, float64(project.scale), action, limit, data, project.beautified)
+			_, err = store.AddProjectEncoded(img, encodedPNG, float64(project.scale), action, limit, data, project.beautified)
 		}
 		a.historyJobs.Done()
 		mygo.RunOnMain(func() {
@@ -85,6 +89,7 @@ func (a *app) openHistory() {
 		if a.history == h {
 			a.history = nil
 		}
+		a.scheduleMemoryReclaim()
 	})
 	h.reload()
 }
@@ -111,11 +116,23 @@ func (h *historyWindow) reload() {
 	h.loading = true
 	h.loadVersion++
 	version, win, store := h.loadVersion, h.win, h.store
+	existing := make(map[string]*ui.Bitmap, len(h.thumbs))
+	for id, bmp := range h.thumbs {
+		existing[id] = bmp
+	}
 	go func() {
-		entries, images, err := store.Snapshot()
-		thumbs := make(map[string]*ui.Bitmap, len(images))
-		for id, img := range images {
-			thumbs[id] = ui.NewBitmap(img)
+		entries, err := store.List()
+		thumbs := make(map[string]*ui.Bitmap, len(entries))
+		if err == nil {
+			for _, e := range entries {
+				if cached, ok := existing[e.ID]; ok && cached != nil {
+					thumbs[e.ID] = cached
+					continue
+				}
+				if img, tErr := store.ReadThumbnail(e.ID); tErr == nil {
+					thumbs[e.ID] = ui.NewBitmap(img)
+				}
+			}
 		}
 		win.Update(func() {
 			if h.win != win || h.loadVersion != version {

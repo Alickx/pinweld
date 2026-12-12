@@ -123,7 +123,8 @@ func currentEngineHook() EngineHook {
 
 func encodePNG(img image.Image) ([]byte, error) {
 	var buf bytes.Buffer
-	if err := png.Encode(&buf, img); err != nil {
+	enc := png.Encoder{CompressionLevel: png.BestSpeed}
+	if err := enc.Encode(&buf, img); err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil
@@ -136,11 +137,7 @@ func analyzeOne(img image.Image, language string, codes, faces, objects bool) (R
 
 	// Fast path for object-only detection (smart erase).
 	if objects {
-		raw, err := encodePNG(img)
-		if err != nil {
-			return Result{}, err
-		}
-		return recognizePNG(raw, language, recognitionRequest{objects: true})
+		return recognizeImage(img, language, recognitionRequest{objects: true})
 	}
 	request := recognitionRequest{text: true, codes: codes, faces: faces}
 
@@ -150,12 +147,10 @@ func analyzeOne(img image.Image, language string, codes, faces, objects bool) (R
 			// If barcodes or faces were also requested, supplement them from
 			// the system framework without discarding the high-accuracy OCR/table.
 			if codes || faces {
-				if raw, encErr := encodePNG(img); encErr == nil {
-					if sysRes, sysErr := recognizePNG(raw, language, recognitionRequest{codes: codes, faces: faces}); sysErr == nil {
-						hooked.Codes = sysRes.Codes
-						hooked.CodeRegions = sysRes.CodeRegions
-						hooked.Faces = sysRes.Faces
-					}
+				if sysRes, sysErr := recognizeImage(img, language, recognitionRequest{codes: codes, faces: faces}); sysErr == nil {
+					hooked.Codes = sysRes.Codes
+					hooked.CodeRegions = sysRes.CodeRegions
+					hooked.Faces = sysRes.Faces
 				}
 			}
 			// If the offline engine returned text regions without an explicit
@@ -179,11 +174,7 @@ func analyzeOne(img image.Image, language string, codes, faces, objects bool) (R
 		enhanced = true
 	}
 
-	raw, err := encodePNG(ocrImg)
-	if err != nil {
-		return Result{}, err
-	}
-	result, err := recognizePNG(raw, language, request)
+	result, err := recognizeImage(ocrImg, language, request)
 	if err != nil {
 		return result, err
 	}
@@ -193,10 +184,8 @@ func analyzeOne(img image.Image, language string, codes, faces, objects bool) (R
 	if len(result.Regions) == 0 && enhanced {
 		// Defensive fallback: retry on the untouched source image if preprocessing
 		// produced zero regions.
-		if origRaw, encErr := encodePNG(img); encErr == nil {
-			if origRes, origErr := recognizePNG(origRaw, language, request); origErr == nil {
-				result = origRes
-			}
+		if origRes, origErr := recognizeImage(img, language, request); origErr == nil {
+			result = origRes
 		}
 	}
 	if len(result.Regions) == 0 {
@@ -212,11 +201,7 @@ func analyzeOne(img image.Image, language string, codes, faces, objects bool) (R
 			// Single-pass batched refinement for any grid cell that visually
 			// contains ink pixels yet came back empty (tiny digits / 1-char cells).
 			refineSuspectCells(img, grid, &st, rOff, cOff, func(strip image.Image) ([]Region, error) {
-				stripRaw, encErr := encodePNG(strip)
-				if encErr != nil {
-					return nil, encErr
-				}
-				stripRes, recErr := recognizePNG(stripRaw, language, recognitionRequest{text: true})
+				stripRes, recErr := recognizeImage(strip, language, recognitionRequest{text: true})
 				return stripRes.Regions, recErr
 			})
 			result.Text, result.Table, result.StructuredTable = st.TSV(), st.Grid(), &st

@@ -170,6 +170,7 @@ type apiFuncs struct {
 	createEnv                            func(logLevel int32, logID *byte, out *uintptr) uintptr
 	releaseEnv                           func(env uintptr)
 	createSessionOptions                 func(out *uintptr) uintptr
+	disableCpuMemArena                   func(opts uintptr) uintptr
 	setIntraOpNumThreads                 func(opts uintptr, threads int32) uintptr
 	setGraphOptLevel                     func(opts uintptr, level int32) uintptr
 	releaseSessionOptions                func(opts uintptr)
@@ -245,6 +246,9 @@ func NewEngine(libPath string) (*Engine, error) {
 	purego.RegisterFunc(&e.fn.createEnv, api.CreateEnv)
 	purego.RegisterFunc(&e.fn.releaseEnv, api.ReleaseEnv)
 	purego.RegisterFunc(&e.fn.createSessionOptions, api.CreateSessionOptions)
+	if api.DisableCpuMemArena != 0 {
+		purego.RegisterFunc(&e.fn.disableCpuMemArena, api.DisableCpuMemArena)
+	}
 	purego.RegisterFunc(&e.fn.setIntraOpNumThreads, api.SetIntraOpNumThreads)
 	purego.RegisterFunc(&e.fn.setGraphOptLevel, api.SetSessionGraphOptimizationLevel)
 	purego.RegisterFunc(&e.fn.releaseSessionOptions, api.ReleaseSessionOptions)
@@ -340,6 +344,11 @@ func (e *Engine) NewSession(modelPath string, threads int) (*Session, error) {
 	defer e.fn.releaseSessionOptions(opts)
 	_ = e.check(e.fn.setIntraOpNumThreads(opts, int32(threads)))
 	_ = e.check(e.fn.setGraphOptLevel(opts, 99)) // ORT_ENABLE_ALL
+	if e.fn.disableCpuMemArena != nil {
+		// Prevent ORT's CPU arena from holding peak inference slabs indefinitely
+		// between screenshot OCR calls.
+		_ = e.check(e.fn.disableCpuMemArena(opts))
+	}
 
 	pathPtr, keepAlive, err := stringToPathPtr(modelPath)
 	if err != nil {

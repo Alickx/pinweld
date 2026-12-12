@@ -5,11 +5,14 @@ package ocr
 import (
 	"errors"
 	"fmt"
+	"image"
+	"image/draw"
 	"runtime"
 	"strings"
 	"sync"
 	"unsafe"
 
+	"github.com/ebitengine/purego"
 	"github.com/ebitengine/purego/objc"
 	"pinweld/internal/bridge"
 )
@@ -17,7 +20,139 @@ import (
 var (
 	loadOnce sync.Once
 	loadErr  error
+
+	cgOnce                   sync.Once
+	cgReady                  bool
+	cfDataCreate             func(allocator uintptr, bytes *byte, length int64) uintptr
+	cfRelease                func(cf uintptr)
+	cgColorSpaceCreateRGB    func() uintptr
+	cgColorSpaceRelease       func(space uintptr)
+	cgDataProviderWithCFData  func(data uintptr) uintptr
+	cgDataProviderRelease     func(provider uintptr)
+	cgImageCreate             func(width, height, bitsPerComponent, bitsPerPixel, bytesPerRow uintptr, space uintptr, bitmapInfo uint32, provider uintptr, decode uintptr, shouldInterpolate bool, intent int32) uintptr
+	cgImageRelease            func(img uintptr)
 )
+
+func loadVision() error {
+	loadOnce.Do(func() {
+		if err := bridge.Load("Vision"); err != nil {
+			loadErr = fmt.Errorf("ocr: %w", err)
+			return
+		}
+		if bridge.Class("VNRecognizeTextRequest") == 0 || bridge.Class("VNImageRequestHandler") == 0 {
+			loadErr = errUnavailable
+		}
+	})
+	return loadErr
+}
+
+func loadCoreGraphics() bool {
+	cgOnce.Do(func() {
+		cf, err := purego.Dlopen("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation", purego.RTLD_NOW|purego.RTLD_GLOBAL)
+		if err != nil {
+			return
+		}
+		cg, err := purego.Dlopen("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", purego.RTLD_NOW|purego.RTLD_GLOBAL)
+		if err != nil {
+			return
+		}
+		bind := func(lib uintptr, dst any, name string) bool {
+			sym, err := purego.Dlsym(lib, name)
+			if err != nil {
+				return false
+			}
+			purego.RegisterFunc(dst, sym)
+			return true
+		}
+		if !bind(cf, &cfDataCreate, "CFDataCreate") ||
+			!bind(cf, &cfRelease, "CFRelease") ||
+			!bind(cg, &cgColorSpaceCreateRGB, "CGColorSpaceCreateDeviceRGB") ||
+			!bind(cg, &cgColorSpaceRelease, "CGColorSpaceRelease") ||
+			!bind(cg, &cgDataProviderWithCFData, "CGDataProviderCreateWithCFData") ||
+			!bind(cg, &cgDataProviderRelease, "CGDataProviderRelease") ||
+			!bind(cg, &cgImageCreate, "CGImageCreate") ||
+			!bind(cg, &cgImageRelease, "CGImageRelease") {
+			return
+		}
+		cgReady = true
+	})
+	return cgReady
+}
+
+// cgImageFromGo creates an owned CGImageRef directly from img's RGBA pixels,
+// bypassing PNG encoding and decoding entirely.
+func cgImageFromGo(img image.Image) uintptr {
+	if !loadCoreGraphics() || img == nil || img.Bounds().Empty() {
+		return 0
+	}
+	b := img.Bounds()
+	w, h := b.Dx(), b.Dy()
+	var rgba *image.RGBA
+	if r, ok := img.(*image.RGBA); ok && r.Rect.Min == (image.Point{}) && r.Stride == w*4 && len(r.Pix) >= h*r.Stride {
+		rgba = r
+	} else {
+		rgba = image.NewRGBA(image.Rect(0, 0, w, h))
+		draw.Draw(rgba, rgba.Bounds(), img, b.Min, draw.Src)
+	}
+	if len(rgba.Pix) == 0 {
+		return 0
+	}
+	cfData := cfDataCreate(0, &rgba.Pix[0], int64(len(rgba.Pix)))
+	runtime.KeepAlive(rgba)
+	if cfData == 0 {
+		return 0
+	}
+	defer cfRelease(cfData)
+
+	provider := cgDataProviderWithCFData(cfData)
+	if provider == 0 {
+		return 0
+	}
+	defer cgDataProviderRelease(provider)
+
+	space := cgColorSpaceCreateRGB()
+	if space == 0 {
+		return 0
+	}
+	defer cgColorSpaceRelease(space)
+
+	// kCGImageAlphaPremultipliedLast (1) | kCGBitmapByteOrderDefault (0) matches Go's image.RGBA.
+	const bitmapInfo uint32 = 1
+	return cgImageCreate(uintptr(w), uintptr(h), 8, 32, uintptr(rgba.Stride), space, bitmapInfo, provider, 0, false, 0)
+}
+
+// recognizeImage feeds img directly to Vision as a CGImage, falling back to
+// fast PNG encoding if CoreGraphics symbols are unavailable.
+func recognizeImage(img image.Image, language string, options recognitionRequest) (Result, error) {
+	if err := loadVision(); err != nil {
+		return Result{}, err
+	}
+	cgImg := cgImageFromGo(img)
+	if cgImg == 0 {
+		raw, err := encodePNG(img)
+		if err != nil {
+			return Result{}, err
+		}
+		return recognizePNG(raw, language, options)
+	}
+	defer cgImageRelease(cgImg)
+
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	pool := bridge.Send(bridge.Send(bridge.Class("NSAutoreleasePool"), bridge.Sel("alloc")), bridge.Sel("init"))
+	defer bridge.Send(pool, bridge.Sel("drain"))
+
+	handlerOptions := bridge.Send(bridge.Send(bridge.Class("NSDictionary"), bridge.Sel("alloc")), bridge.Sel("init"))
+	defer bridge.Release(handlerOptions)
+
+	handler := bridge.Send(bridge.Class("VNImageRequestHandler"), bridge.Sel("alloc"))
+	handler = bridge.Send2(handler, bridge.Sel("initWithCGImage:options:"), cgImg, handlerOptions)
+	if handler == 0 {
+		return Result{}, errors.New("ocr: the picture could not be read")
+	}
+	defer bridge.Release(handler)
+	return recognizeWithHandler(handler, language, options)
+}
 
 // SystemSupported reports whether this platform provides a built-in OCR engine.
 func SystemSupported() bool { return true }
@@ -36,17 +171,8 @@ var errUnavailable = ErrUnavailable
 
 // recognizePNG reads the text of PNG data with Vision.
 func recognizePNG(data []byte, language string, options recognitionRequest) (Result, error) {
-	loadOnce.Do(func() {
-		if err := bridge.Load("Vision"); err != nil {
-			loadErr = fmt.Errorf("ocr: %w", err)
-			return
-		}
-		if bridge.Class("VNRecognizeTextRequest") == 0 || bridge.Class("VNImageRequestHandler") == 0 {
-			loadErr = errUnavailable
-		}
-	})
-	if loadErr != nil {
-		return Result{}, loadErr
+	if err := loadVision(); err != nil {
+		return Result{}, err
 	}
 
 	// Everything Vision makes is autoreleased: one pool for the call.
@@ -55,17 +181,21 @@ func recognizePNG(data []byte, language string, options recognitionRequest) (Res
 	pool := bridge.Send(bridge.Send(bridge.Class("NSAutoreleasePool"), bridge.Sel("alloc")), bridge.Sel("init"))
 	defer bridge.Send(pool, bridge.Sel("drain"))
 
-	image := bridge.Data(data)
-	defer bridge.Release(image)
+	imgData := bridge.Data(data)
+	defer bridge.Release(imgData)
 	handlerOptions := bridge.Send(bridge.Send(bridge.Class("NSDictionary"), bridge.Sel("alloc")), bridge.Sel("init"))
 	defer bridge.Release(handlerOptions)
 
 	handler := bridge.Send(bridge.Class("VNImageRequestHandler"), bridge.Sel("alloc"))
-	handler = bridge.Send2(handler, bridge.Sel("initWithData:options:"), image, handlerOptions)
+	handler = bridge.Send2(handler, bridge.Sel("initWithData:options:"), imgData, handlerOptions)
 	if handler == 0 {
 		return Result{}, errors.New("ocr: the picture could not be read")
 	}
 	defer bridge.Release(handler)
+	return recognizeWithHandler(handler, language, options)
+}
+
+func recognizeWithHandler(handler uintptr, language string, options recognitionRequest) (Result, error) {
 	if options.objects {
 		return detectObjects(handler)
 	}

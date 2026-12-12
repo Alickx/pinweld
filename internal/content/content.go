@@ -35,7 +35,8 @@ func Analyze(ctx context.Context, img image.Image, language string) (Result, err
 	if max(size.X, size.Y) <= 3600 && text.Text != "" {
 		if interpreter, err := contentnative.NewInterpreter(); err == nil {
 			var data bytes.Buffer
-			if png.Encode(&data, img) == nil {
+			enc := png.Encoder{CompressionLevel: png.BestSpeed}
+			if enc.Encode(&data, img) == nil {
 				deadline, cancel := context.WithTimeout(ctx, 12*time.Second)
 				defer cancel()
 				if layout, err := interpreter.ReadDocument(deadline, data.Bytes(), language); err == nil && strings.TrimSpace(layout.Text) != "" {

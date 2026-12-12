@@ -6,6 +6,7 @@ import (
 	"image/color"
 	"image/draw"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -164,6 +165,89 @@ func TestCheckStatusMissingDir(t *testing.T) {
 	}
 	if len(Assets("https://hf-mirror.com")) < 4 {
 		t.Fatal("expected at least 4 assets on supported desktop platforms")
+	}
+}
+
+func TestPreprocessRecBatchMatchesSingle(t *testing.T) {
+	img := image.NewRGBA(image.Rect(0, 0, 400, 120))
+	for y := 0; y < 120; y++ {
+		for x := 0; x < 400; x++ {
+			img.SetRGBA(x, y, color.RGBA{R: uint8((x * 3) % 256), G: uint8((y * 5) % 256), B: uint8((x + y) % 256), A: 255})
+		}
+	}
+	boxes := []detBox{
+		{X0: 10, Y0: 10, X1: 90, Y1: 42},
+		{X0: 10, Y0: 50, X1: 170, Y1: 82},
+	}
+	_, _, _, _, w0 := recTargetWidth(img, boxes[0])
+	_, _, _, _, w1 := recTargetWidth(img, boxes[1])
+	maxW := max(w0, w1)
+	batchData, batchShape := preprocessRecBatch(img, boxes, maxW)
+	if len(batchShape) != 4 || batchShape[0] != 2 || batchShape[1] != 3 || batchShape[2] != 48 || batchShape[3] != int64(maxW) {
+		t.Fatalf("unexpected batch shape: %v", batchShape)
+	}
+	single0, _ := preprocessRec(img, boxes[0])
+	planeBatch := 48 * maxW
+	planeSingle := 48 * w0
+	for c := 0; c < 3; c++ {
+		for y := 0; y < 48; y++ {
+			for x := 0; x < w0; x++ {
+				got := batchData[c*planeBatch+y*maxW+x]
+				want := single0[c*planeSingle+y*w0+x]
+				if got != want {
+					t.Fatalf("batch[0] mismatch at c=%d y=%d x=%d: got %v want %v", c, y, x, got, want)
+				}
+			}
+			for x := w0; x < maxW; x++ {
+				if got := batchData[c*planeBatch+y*maxW+x]; got != 0 {
+					t.Fatalf("expected 0 padding at c=%d y=%d x=%d, got %v", c, y, x, got)
+				}
+			}
+		}
+	}
+}
+
+func TestCheckStatusCoreReadyWithoutTable(t *testing.T) {
+	if !PlatformSupported() {
+		t.Skip("unsupported platform")
+	}
+	dir := t.TempDir()
+	dummy := make([]byte, 2048)
+	for _, name := range []string{RuntimeLibName(), detModelFile, recModelFile} {
+		if err := os.WriteFile(filepath.Join(dir, name), dummy, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	st := CheckStatus(dir)
+	if !st.CoreReady {
+		t.Fatalf("expected CoreReady=true when runtime+det+rec exist: %+v", st)
+	}
+	if st.Ready {
+		t.Fatalf("expected Ready=false while table model is missing: %+v", st)
+	}
+}
+
+func TestDefaultPipeIdleUnload(t *testing.T) {
+	prev := idleTimeout
+	idleTimeout = 30 * time.Millisecond
+	defer func() {
+		idleTimeout = prev
+		ResetDefault()
+	}()
+
+	p := &Pipeline{dir: "fake"}
+	defaultMu.Lock()
+	defaultPipe = p
+	defaultMu.Unlock()
+
+	touchDefaultIdle(p)
+	time.Sleep(120 * time.Millisecond)
+
+	defaultMu.Lock()
+	stillLoaded := defaultPipe != nil
+	defaultMu.Unlock()
+	if stillLoaded {
+		t.Fatal("expected defaultPipe to auto-unload after idleTimeout")
 	}
 }
 

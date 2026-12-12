@@ -21,7 +21,134 @@ func startBlur(s *session, mark *annot) {
 	mark.data = mosaicMark{block: strength}
 }
 
+// gaussianBlur approximates a 2D Gaussian blur in O(W*H) time independent of
+// sigma via 3 passes of separable sliding-window box blur (Peter Kovesi's
+// variance-matched box widths), falling back to exact small-kernel convolution
+// for tiny sub-pixel sigmas.
 func gaussianBlur(src *image.RGBA, sigma float64) *image.RGBA {
+	bounds := src.Bounds()
+	w, h := bounds.Dx(), bounds.Dy()
+	if w <= 0 || h <= 0 || sigma <= 0 {
+		return src
+	}
+	if sigma < 0.8 {
+		return gaussianBlurSmall(src, sigma)
+	}
+	radii := boxBlurRadii(sigma)
+	a := image.NewRGBA(image.Rect(0, 0, w, h))
+	b := image.NewRGBA(image.Rect(0, 0, w, h))
+	copyPixels(a, a.Bounds(), src, bounds)
+	for _, r := range radii {
+		if r <= 0 {
+			continue
+		}
+		boxBlurH(a, b, r)
+		boxBlurV(b, a, r)
+	}
+	if bounds.Min != (image.Point{}) {
+		a.Rect = bounds
+	}
+	return a
+}
+
+func boxBlurRadii(sigma float64) [3]int {
+	wIdeal := math.Sqrt(12*sigma*sigma/3.0 + 1)
+	wl := int(math.Floor(wIdeal))
+	if wl%2 == 0 {
+		wl--
+	}
+	if wl < 1 {
+		wl = 1
+	}
+	wu := wl + 2
+	mIdeal := (12*sigma*sigma - float64(3*wl*wl) - float64(12*wl) - 9) / float64(-4*wl - 4)
+	m := int(math.Round(mIdeal))
+	var radii [3]int
+	for i := 0; i < 3; i++ {
+		if i < m {
+			radii[i] = (wl - 1) / 2
+		} else {
+			radii[i] = (wu - 1) / 2
+		}
+	}
+	return radii
+}
+
+func boxBlurH(src, dst *image.RGBA, r int) {
+	w, h := src.Rect.Dx(), src.Rect.Dy()
+	div := uint32(2*r + 1)
+	half := div / 2
+	for y := 0; y < h; y++ {
+		sRow := src.Pix[y*src.Stride : y*src.Stride+w*4]
+		dRow := dst.Pix[y*dst.Stride : y*dst.Stride+w*4]
+		var sR, sG, sB, sA uint32
+		// Initialize window centered at x = 0 with edge clamping.
+		sR = uint32(sRow[0]) * uint32(r+1)
+		sG = uint32(sRow[1]) * uint32(r+1)
+		sB = uint32(sRow[2]) * uint32(r+1)
+		sA = uint32(sRow[3]) * uint32(r+1)
+		for i := 1; i <= r; i++ {
+			idx := min(i, w-1) * 4
+			sR += uint32(sRow[idx+0])
+			sG += uint32(sRow[idx+1])
+			sB += uint32(sRow[idx+2])
+			sA += uint32(sRow[idx+3])
+		}
+		for x := 0; x < w; x++ {
+			off := x * 4
+			dRow[off+0] = uint8((sR + half) / div)
+			dRow[off+1] = uint8((sG + half) / div)
+			dRow[off+2] = uint8((sB + half) / div)
+			dRow[off+3] = uint8((sA + half) / div)
+
+			rem := max(x-r, 0) * 4
+			add := min(x+r+1, w-1) * 4
+			sR += uint32(sRow[add+0]) - uint32(sRow[rem+0])
+			sG += uint32(sRow[add+1]) - uint32(sRow[rem+1])
+			sB += uint32(sRow[add+2]) - uint32(sRow[rem+2])
+			sA += uint32(sRow[add+3]) - uint32(sRow[rem+3])
+		}
+	}
+}
+
+func boxBlurV(src, dst *image.RGBA, r int) {
+	w, h := src.Rect.Dx(), src.Rect.Dy()
+	div := uint32(2*r + 1)
+	half := div / 2
+	sStride, dStride := src.Stride, dst.Stride
+	sPix, dPix := src.Pix, dst.Pix
+	for x := 0; x < w; x++ {
+		xOff := x * 4
+		var sR, sG, sB, sA uint32
+		sR = uint32(sPix[xOff+0]) * uint32(r+1)
+		sG = uint32(sPix[xOff+1]) * uint32(r+1)
+		sB = uint32(sPix[xOff+2]) * uint32(r+1)
+		sA = uint32(sPix[xOff+3]) * uint32(r+1)
+		for i := 1; i <= r; i++ {
+			idx := min(i, h-1)*sStride + xOff
+			sR += uint32(sPix[idx+0])
+			sG += uint32(sPix[idx+1])
+			sB += uint32(sPix[idx+2])
+			sA += uint32(sPix[idx+3])
+		}
+		for y := 0; y < h; y++ {
+			off := y*dStride + xOff
+			dPix[off+0] = uint8((sR + half) / div)
+			dPix[off+1] = uint8((sG + half) / div)
+			dPix[off+2] = uint8((sB + half) / div)
+			dPix[off+3] = uint8((sA + half) / div)
+
+			rem := max(y-r, 0)*sStride + xOff
+			add := min(y+r+1, h-1)*sStride + xOff
+			sR += uint32(sPix[add+0]) - uint32(sPix[rem+0])
+			sG += uint32(sPix[add+1]) - uint32(sPix[rem+1])
+			sB += uint32(sPix[add+2]) - uint32(sPix[rem+2])
+			sA += uint32(sPix[add+3]) - uint32(sPix[rem+3])
+		}
+	}
+}
+
+func gaussianBlurSmall(src *image.RGBA, sigma float64) *image.RGBA {
 	bounds := src.Bounds()
 	radius := int(math.Ceil(3 * sigma))
 	weights := make([]float64, 2*radius+1)
@@ -82,13 +209,35 @@ func bakeBlur(mark annot, shots []screen.Shot) *image.RGBA {
 	filtered := gaussianBlur(base, max(float64(strength)*scale, 0.6))
 	width, height := max(int(round32(region.W, scale)), 1), max(int(round32(region.H, scale)), 1)
 	out := image.NewRGBA(image.Rect(0, 0, width, height))
+
+	fBounds := filtered.Bounds()
+	maxFX, maxFY := fBounds.Dx()-1, fBounds.Dy()-1
+	fPix, fStride := filtered.Pix, filtered.Stride
+	oPix, oStride := out.Pix, out.Stride
+
+	sinA, cosA := math.Sincos(float64(angle) * math.Pi / 180)
+	stepX := float64(region.W) / float64(width)
+	stepY := float64(region.H) / float64(height)
+	origX := float64(region.X) + 0.5*stepX - float64(center.X)
+	origY := float64(region.Y) + 0.5*stepY - float64(center.Y)
+	cxHalo := float64(center.X - halo.X)
+	cyHalo := float64(center.Y - halo.Y)
+
 	for y := 0; y < height; y++ {
+		dy := origY + float64(y)*stepY
+		rowBaseX := cxHalo - dy*sinA
+		rowBaseY := cyHalo + dy*cosA
+		oRow := oPix[y*oStride : y*oStride+width*4]
 		for x := 0; x < width; x++ {
-			at := rotated(pt{X: region.X + (float32(x)+0.5)*region.W/float32(width),
-				Y: region.Y + (float32(y)+0.5)*region.H/float32(height)}, center, angle)
-			px := min(max(int(float64(at.X-halo.X)*scale), 0), filtered.Bounds().Dx()-1)
-			py := min(max(int(float64(at.Y-halo.Y)*scale), 0), filtered.Bounds().Dy()-1)
-			out.SetRGBA(x, y, filtered.RGBAAt(px, py))
+			dx := origX + float64(x)*stepX
+			px := min(max(int((rowBaseX+dx*cosA)*scale), 0), maxFX)
+			py := min(max(int((rowBaseY+dx*sinA)*scale), 0), maxFY)
+			srcOff := py*fStride + px*4
+			dstOff := x * 4
+			oRow[dstOff+0] = fPix[srcOff+0]
+			oRow[dstOff+1] = fPix[srcOff+1]
+			oRow[dstOff+2] = fPix[srcOff+2]
+			oRow[dstOff+3] = fPix[srcOff+3]
 		}
 	}
 	return out

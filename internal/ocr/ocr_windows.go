@@ -203,6 +203,17 @@ type winOCRWord struct {
 	Height     float32 `json:"h"`
 }
 
+func recognizeImage(img image.Image, language string, options recognitionRequest) (Result, error) {
+	if !options.text {
+		return Result{}, nil
+	}
+	raw, err := encodePNG(img)
+	if err != nil {
+		return Result{}, err
+	}
+	return recognizePNG(raw, language, options)
+}
+
 // recognizePNG runs Windows.Media.Ocr on Windows 10/11 via built-in PowerShell
 // (hidden window, UTF-16LE encoded command, no external dependencies).
 //

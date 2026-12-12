@@ -248,3 +248,65 @@ func assertStitchedPage(t *testing.T, horizontal bool, page *image.RGBA, length 
 		t.Fatalf("horizontal=%v: got %v, want %v and identical pixels", horizontal, got.Bounds().Size(), page.Bounds().Size())
 	}
 }
+
+func uniqueWideCanvas(width, height int) *image.RGBA {
+	canvas := image.NewRGBA(image.Rect(0, 0, width, height))
+	for y := 0; y < height; y++ {
+		// Unique non-periodic pattern per row so overlap matching is unambiguous.
+		rowSeed := uint32(y+1) * 2654435761
+		for x := 0; x < width; x++ {
+			v := rowSeed ^ (uint32(x+1) * 2246822519)
+			v ^= v >> 13
+			v *= 3266489917
+			v ^= v >> 16
+			canvas.SetRGBA(x, y, color.RGBA{
+				R: uint8(v),
+				G: uint8(v >> 8),
+				B: uint8(v >> 16),
+				A: 255,
+			})
+		}
+	}
+	return canvas
+}
+
+func TestBuilderPreviewCacheWideFrames(t *testing.T) {
+	const width, height, step = 1200, 300, 120
+	canvas := uniqueWideCanvas(width, height+step*4)
+	b := New(false)
+	for i := 0; i < 5; i++ {
+		frame := image.NewRGBA(image.Rect(0, 0, width, height))
+		draw.Draw(frame, frame.Bounds(), canvas, image.Pt(0, i*step), draw.Src)
+		if ok, err := b.Add(frame); !ok || err != nil {
+			t.Fatalf("Add frame %d: ok=%v err=%v", i, ok, err)
+		}
+	}
+	if len(b.previewStrips) != len(b.strips) || len(b.previewStrips) == 0 {
+		t.Fatalf("expected preview strip cache populated: strips=%d preview=%d", len(b.strips), len(b.previewStrips))
+	}
+	preview := b.Image(650)
+	if preview == nil || max(preview.Bounds().Dx(), preview.Bounds().Dy()) > 650 {
+		t.Fatalf("unexpected preview bounds: %v", preview.Bounds())
+	}
+	full := b.Image(0)
+	if full.Bounds().Size() != image.Pt(width, height+step*4) {
+		t.Fatalf("unexpected full image size: got %v want %v", full.Bounds().Size(), image.Pt(width, height+step*4))
+	}
+}
+
+func BenchmarkBuilderPreviewWide(b *testing.B) {
+	const width, height, step = 1600, 600, 240
+	canvas := uniqueWideCanvas(width, height+step*10)
+	builder := New(false)
+	for i := 0; i < 11; i++ {
+		frame := image.NewRGBA(image.Rect(0, 0, width, height))
+		draw.Draw(frame, frame.Bounds(), canvas, image.Pt(0, i*step), draw.Src)
+		if ok, err := builder.Add(frame); !ok || err != nil {
+			b.Fatalf("Add %d: %v %v", i, ok, err)
+		}
+	}
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_ = builder.Image(650)
+	}
+}

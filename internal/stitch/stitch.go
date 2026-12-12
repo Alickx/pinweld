@@ -10,9 +10,10 @@ import (
 )
 
 const (
-	MaxDimension = 16000
-	maxPixels    = 40_000_000
-	sampleCount  = 48
+	MaxDimension    = 16000
+	maxPixels       = 40_000_000
+	sampleCount     = 48
+	previewCacheCap = 650
 )
 
 var (
@@ -22,13 +23,14 @@ var (
 )
 
 type Builder struct {
-	horizontal bool
-	size       image.Point
-	last       *image.RGBA
-	lines      []scanline
-	strips     []*image.RGBA
-	pending    int // first uncommitted scanline of last
-	length     int
+	horizontal    bool
+	size          image.Point
+	last          *image.RGBA
+	lines         []scanline
+	strips        []*image.RGBA
+	previewStrips []*image.RGBA // pre-downscaled strips (cross-axis <= previewCacheCap) for fast live previews
+	pending       int           // first uncommitted scanline of last
+	length        int
 }
 
 func New(horizontal bool) *Builder { return &Builder{horizontal: horizontal} }
@@ -104,9 +106,27 @@ func (builder *Builder) Add(frame *image.RGBA) (bool, error) {
 	strip := image.NewRGBA(image.Rectangle{Max: r.Size()})
 	draw.Draw(strip, strip.Bounds(), builder.last, r.Min, draw.Src)
 	builder.strips = append(builder.strips, strip)
+	builder.previewStrips = append(builder.previewStrips, builder.downscalePreviewStrip(strip))
 	builder.pending = cut - shift
 	builder.last, builder.lines, builder.length = frame, lines, length
 	return true, nil
+}
+
+func (builder *Builder) downscalePreviewStrip(strip *image.RGBA) *image.RGBA {
+	sz := strip.Bounds().Size()
+	cross := sz.X
+	if builder.horizontal {
+		cross = sz.Y
+	}
+	if cross <= previewCacheCap {
+		return strip
+	}
+	scale := float64(previewCacheCap) / float64(cross)
+	w := max(1, int(math.Round(float64(sz.X)*scale)))
+	h := max(1, int(math.Round(float64(sz.Y)*scale)))
+	small := image.NewRGBA(image.Rect(0, 0, w, h))
+	xdraw.ApproxBiLinear.Scale(small, small.Bounds(), strip, strip.Bounds(), draw.Src, nil)
+	return small
 }
 
 func match(first, second []scanline, samples int) (shift, head, tail int) {
@@ -164,26 +184,43 @@ func (builder *Builder) Image(maxSide int) *image.RGBA {
 	if maxSide > 0 {
 		scale = min(scale, float64(maxSide)/float64(max(size.X, size.Y)))
 	}
+	usePreviewCache := maxSide > 0 && maxSide <= previewCacheCap && len(builder.previewStrips) == len(builder.strips)
 	scaled := func(value int) int { return int(math.Round(float64(value) * scale)) }
 	out := image.NewRGBA(image.Rect(0, 0, max(1, scaled(size.X)), max(1, scaled(size.Y))))
 	offset := 0
 	for index := 0; index <= len(builder.strips); index++ {
 		var strip *image.RGBA
 		var src image.Rectangle
+		var advance int
 		if index < len(builder.strips) {
-			strip = builder.strips[index]
+			full := builder.strips[index]
+			if builder.horizontal {
+				advance = full.Bounds().Dx()
+			} else {
+				advance = full.Bounds().Dy()
+			}
+			if usePreviewCache {
+				strip = builder.previewStrips[index]
+			} else {
+				strip = full
+			}
 			src = strip.Bounds()
 		} else {
 			strip = builder.last
 			src = builder.stripRect(strip, builder.pending, len(builder.lines))
+			if builder.horizontal {
+				advance = src.Dx()
+			} else {
+				advance = src.Dy()
+			}
 		}
 		dst := out.Bounds()
 		if builder.horizontal {
-			dst.Min.X, dst.Max.X = scaled(offset), scaled(offset+src.Dx())
-			offset += src.Dx()
+			dst.Min.X, dst.Max.X = scaled(offset), scaled(offset+advance)
+			offset += advance
 		} else {
-			dst.Min.Y, dst.Max.Y = scaled(offset), scaled(offset+src.Dy())
-			offset += src.Dy()
+			dst.Min.Y, dst.Max.Y = scaled(offset), scaled(offset+advance)
+			offset += advance
 		}
 		if scale == 1 {
 			draw.Draw(out, dst, strip, src.Min, draw.Src)
@@ -200,24 +237,40 @@ type scanline struct {
 }
 
 func scan(img *image.RGBA, horizontal bool) []scanline {
-	length, cross := img.Bounds().Dy(), img.Bounds().Dx()
+	b := img.Bounds()
+	length, cross := b.Dy(), b.Dx()
 	if horizontal {
 		length, cross = cross, length
 	}
 	lines := make([]scanline, length)
 	margin := cross / 24
-	for index := range lines {
-		line := &lines[index]
-		for sample := range line.pixels {
-			across := margin + sample*(cross-2*margin-1)/(sampleCount-1)
-			point := image.Pt(across, index)
-			if horizontal {
-				point.X, point.Y = point.Y, point.X
+	var samplePos [sampleCount]int
+	for sample := range sampleCount {
+		samplePos[sample] = margin + sample*(cross-2*margin-1)/(sampleCount-1)
+	}
+	pix := img.Pix
+	stride := img.Stride
+	if !horizontal {
+		for y := 0; y < length; y++ {
+			line := &lines[y]
+			rowOff := y * stride
+			for sample, x := range samplePos {
+				at := rowOff + x*4
+				p := [3]byte{pix[at], pix[at+1], pix[at+2]}
+				line.pixels[sample] = p
+				line.ink = line.ink || !closeColor(p, line.pixels[0])
 			}
-			point = point.Add(img.Bounds().Min)
-			at := img.PixOffset(point.X, point.Y)
-			copy(line.pixels[sample][:], img.Pix[at:at+3])
-			line.ink = line.ink || !closeColor(line.pixels[sample], line.pixels[0])
+		}
+	} else {
+		for x := 0; x < length; x++ {
+			line := &lines[x]
+			xOff := x * 4
+			for sample, y := range samplePos {
+				at := y*stride + xOff
+				p := [3]byte{pix[at], pix[at+1], pix[at+2]}
+				line.pixels[sample] = p
+				line.ink = line.ink || !closeColor(p, line.pixels[0])
+			}
 		}
 	}
 	markAdjacentInk(lines, sampleCount/20)
