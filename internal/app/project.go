@@ -100,6 +100,7 @@ type projectMark struct {
 	From, To        pt
 	Dashed          bool
 	Points          strokePoints `json:",omitempty"`
+	Pressure        []float32    `json:",omitempty"`
 	Radius, Font    float32      `json:",omitempty"`
 	Text            string       `json:",omitempty"`
 	FontFamily      string       `json:",omitempty"`
@@ -134,6 +135,9 @@ func (p *captureProject) encode() ([]byte, error) {
 		item := projectMark{Tool: mark.tool, Color: mark.color, Width: mark.width, Rotation: mark.rot,
 			From: mark.from, To: mark.to, Dashed: mark.dashed, Points: mark.points(), Radius: mark.radius(),
 			Text: text.value, Font: text.size, FontFamily: text.family, TextBox: text.boxed, Number: mark.number(), Sticker: mark.sticker()}
+		if pen, ok := mark.data.(penStroke); ok {
+			item.Pressure = pen.pressure
+		}
 		if effect, ok := mark.data.(mosaicMark); ok {
 			item.Block, item.Points = effect.block, effect.points
 			if effect.pixels != nil {
@@ -191,6 +195,16 @@ func decodeProject(data []byte) (*captureProject, error) {
 				return nil, invalid
 			}
 		}
+		if len(item.Pressure) > 0 {
+			if !pressureBrush(item.Tool) || len(item.Pressure) != len(item.Points) {
+				return nil, invalid
+			}
+			for _, pressure := range item.Pressure {
+				if !(pressure > 0 && pressure <= 1) {
+					return nil, invalid
+				}
+			}
+		}
 		mark := annot{tool: item.Tool, color: item.Color, width: item.Width, from: item.From, to: item.To, rot: item.Rotation, dashed: item.Dashed}
 		switch mark.tool {
 		case toolRect:
@@ -205,6 +219,10 @@ func decodeProject(data []byte) (*captureProject, error) {
 			mark.data = badgeNumber(item.Number)
 		case toolPen, toolMarker, toolPolyline:
 			mark.data = item.Points
+			if len(item.Pressure) > 0 {
+				mark.data = penStroke{points: item.Points, pressure: item.Pressure}
+				mark.cachePenInk()
+			}
 		case toolSticker:
 			if item.Sticker < 0 || int(item.Sticker) >= len(stickers) {
 				return nil, invalid

@@ -226,6 +226,12 @@ func (s *settings) generalPage(c *ui.Context) {
 			ui.Checkbox(c.Key("run-as-admin"), &s.draft.RunAsAdmin, "管理员启动").Disabled(s.saving)
 		}
 	})
+	if runtime.GOOS == "windows" {
+		settingsCard(c, "windows-ink", "数位笔", func() {
+			ui.Checkbox(c.Key("pen-barrel-eraser"), &s.draft.PenBarrelErases, "按住笔侧键并落笔时使用橡皮擦").Disabled(s.saving)
+			settingsNote(c, "橡皮擦和画笔的按键可在「标注工具」中修改。数位板按键可在驱动中映射到这些快捷键。")
+		})
+	}
 }
 
 func (s *settings) capturePage(c *ui.Context) {
@@ -885,6 +891,7 @@ func (s *settings) resetPage() {
 	case pageGeneral:
 		s.openAtLogin = false
 		s.draft.RunAsAdmin = defaults.RunAsAdmin
+		s.draft.PenBarrelErases = defaults.PenBarrelErases
 	case pageCapture:
 		s.draft.IncludeCursor, s.draft.ControlPick = defaults.IncludeCursor, defaults.ControlPick
 	case pageBeautify:

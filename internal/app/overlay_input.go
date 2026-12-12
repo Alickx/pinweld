@@ -43,6 +43,17 @@ func (s *session) toolHint(kind tool, generic bool) string {
 
 // input handles the pointer and the keys of the capture.
 func (o *overlay) input(ev ui.InputEvent) bool {
+	if o.sess.tabletInk != nil {
+		switch ev.Kind {
+		case ui.InputKeyDown:
+			if o.sess.app.keys().shortcutAction(scopeCapture, ev) == "cancel" {
+				o.sess.tabletInk.endTabletInk(false)
+			}
+			return true
+		case ui.InputPointerDown, ui.InputPointerMove, ui.InputPointerUp, ui.InputScroll, ui.InputCommand:
+			return true // the native contact already owns the stroke
+		}
+	}
 	if o.sess.blurBusy {
 		if ev.Kind == ui.InputKeyDown && o.sess.app.keys().shortcutAction(scopeText, ev) == "cancel" {
 			if o.sess.cancelPendingNumericEffect() {
@@ -144,14 +155,24 @@ func (o *overlay) input(ev ui.InputEvent) bool {
 	}
 	switch ev.Kind {
 	case ui.InputPointerMove:
+		if o.sess.drawingPressureStroke() && ev.Pointer != ui.PointerPen {
+			return true
+		}
 		o.sess.activate(o)
 		o.sess.pointing(o)
 		o.ptr, o.ptrKnown, o.mods = pt{X: ev.X, Y: ev.Y}, true, ev.Mods
+		o.penPressure = 0
+		if ev.Pointer == ui.PointerPen {
+			o.penPressure = ev.Pressure
+		}
 		o.precise = false
 		o.trackWindow()
 		o.sess.dragging(o)
 		return true
 	case ui.InputPointerDown:
+		if o.sess.drawingPressureStroke() && ev.Pointer != ui.PointerPen {
+			return true
+		}
 		o.sess.activate(o)
 		o.sess.pointing(o)
 		o.ptr, o.ptrKnown, o.mods = pt{X: ev.X, Y: ev.Y}, true, ev.Mods
@@ -159,8 +180,13 @@ func (o *overlay) input(ev ui.InputEvent) bool {
 		o.sess.press(o, ev)
 		return true
 	case ui.InputPointerUp:
+		pressureStroke := o.sess.drawingPressureStroke()
+		if pressureStroke && !ev.Canceled && ev.Button != 0 {
+			return true
+		}
 		o.ptr, o.ptrKnown, o.mods = pt{X: ev.X, Y: ev.Y}, true, ev.Mods
-		if ev.Canceled && o.mode == modeDraw && o.cur != nil && o.cur.tool == toolText {
+		o.penPressure = 0 // Use the last contact pressure for the final point.
+		if ev.Canceled && o.mode == modeDraw && o.cur != nil && (o.cur.tool == toolText || pressureStroke) {
 			o.sess.cancel(o)
 			o.sess.refresh(o)
 			return true
@@ -321,6 +347,10 @@ func (s *session) updateDrag(o *overlay) bool {
 		}
 	case modeDraw:
 		if s.cur != nil {
+			if pen, ok := s.cur.data.(penStroke); ok {
+				s.cur.data = pen.dragged(sp, o.penPressure)
+				return true
+			}
 			kind := s.cur.kind()
 			if kind.snapEnd && snap && len(s.cur.mosaic().points) == 0 {
 				sp, s.guides = snapPoint(sp, s.annotTargets(-1), snapReach)
@@ -504,6 +534,9 @@ func (s *session) press(o *overlay, ev ui.InputEvent) {
 		return
 	}
 	s.startStroke(sp)
+	if ev.Button == 0 && ev.Pointer == ui.PointerPen && windowsPressureBrush(s.tool) {
+		s.cur.data = penStroke{points: s.cur.points(), pressure: []float32{pressureSample(ev.Pressure, 0.5)}}
+	}
 }
 
 func (s *session) selectTextAt(o *overlay, at pt, open bool) bool {
