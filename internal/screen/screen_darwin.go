@@ -213,6 +213,12 @@ func CaptureAll(options Options) ([]Shot, error) {
 }
 
 func CaptureDisplay(id uint32, options Options) (Shot, error) {
+	return CaptureDisplayRegion(id, image.Rectangle{}, options)
+}
+
+// CaptureDisplayRegion captures either the whole display (when localPixels is
+// empty) or only the display-local physical pixel rectangle localPixels.
+func CaptureDisplayRegion(id uint32, localPixels image.Rectangle, options Options) (Shot, error) {
 	displays, err := Displays()
 	if err != nil {
 		return Shot{}, err
@@ -222,11 +228,18 @@ func CaptureDisplay(id uint32, options Options) (Shot, error) {
 			if !Authorized() {
 				return Shot{}, ErrDenied
 			}
-			shots, err := captureSCK([]Display{display}, options)
+			if localPixels.Empty() {
+				shots, err := captureSCK([]Display{display}, options)
+				if err != nil {
+					return Shot{}, err
+				}
+				return shots[0], nil
+			}
+			img, err := captureSCKDisplayOnlyRegion(display, localPixels, options)
 			if err != nil {
 				return Shot{}, err
 			}
-			return shots[0], nil
+			return Shot{Display: display, Image: img}, nil
 		}
 	}
 	return Shot{}, fmt.Errorf("所选显示器已断开")

@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -38,6 +39,8 @@ const (
 	actScroll
 	actInsertImage
 	actFitBoard
+	actWatermarkText
+	actWatermarkToggle
 	actMore
 )
 
@@ -172,6 +175,11 @@ func (it tbItem) label() string {
 		return "马赛克粒度"
 	case actMosaicShape:
 		return it.shape.label() + "马赛克"
+	case actWatermarkToggle:
+		if it.active {
+			return "关闭本次水印（保留文字）"
+		}
+		return "开启文字水印"
 	case actMore:
 		return "更多"
 	}
@@ -485,6 +493,9 @@ func (o *overlay) layoutToolbar() toolbarLayout {
 			forced[id] = true
 		}
 	}
+	if o.watermarkOn && o.watermark.active() {
+		forced[tbiWatermark] = true
+	}
 	if ctx.whiteboard {
 		// A board's own actions are not part of the user's capture toolbar:
 		// they come with the board and leave with it.
@@ -579,7 +590,7 @@ func (o *overlay) layoutToolbar() toolbarLayout {
 
 	out, width, mainHeight, extraHeight, mainItems, mainSeps, drawerStartItems, drawerStartSeps := build(wantOptions, wantDrawer, false)
 	maxHeight := area.H - 2*tbMargin
-	if mainHeight+extraHeight > maxHeight && wantDrawer && wantOptions && style.tool != toolText {
+	if mainHeight+extraHeight > maxHeight && wantDrawer && wantOptions && style.tool != toolText && style.tool != toolWatermark {
 		out, width, mainHeight, extraHeight, mainItems, mainSeps, drawerStartItems, drawerStartSeps = build(false, true, false)
 	}
 	if mainHeight+extraHeight > maxHeight && wantDrawer {
@@ -724,6 +735,14 @@ func (o *overlay) layoutToolOptions(rows *toolbarRows, style markStyle, selected
 		return max(min(avail, numItemDefaultW), min(avail, numItemMinW))
 	}
 
+	if style.tool == toolWatermark {
+		available := rows.maxWidth - tbPad - tbButton - tbGap
+		inputW := min(float32(168), max(float32(108), available))
+		rows.group(
+			tbItem{b: box{W: inputW}, action: actWatermarkText, enabled: true},
+			tbItem{b: box{W: tbButton}, action: actWatermarkToggle, active: o.watermarkOn, enabled: true},
+		)
+	}
 	if style.tool == toolMosaic && selected < 0 {
 		rows.group(
 			tbItem{b: box{W: 42}, action: actMosaicShape, shape: mosaicBox, active: style.shape == mosaicBox, enabled: true},
@@ -754,15 +773,11 @@ func (o *overlay) layoutToolOptions(rows *toolbarRows, style markStyle, selected
 			size:    fontVal,
 			enabled: true,
 		}
-		if style.tool == toolText {
-			const minFamilyWidth = 106
-			available := rows.maxWidth - tbPad - tbGap
-			fontSize.b.W = min(fontSize.b.W, max(numItemMinW, available-minFamilyWidth))
-			familyWidth := min(float32(136), max(minFamilyWidth, available-fontSize.b.W))
-			rows.group(fontSize, tbItem{b: box{W: familyWidth}, action: actFontFamily, enabled: true})
-		} else {
-			rows.group(fontSize)
-		}
+		const minFamilyWidth = 106
+		available := rows.maxWidth - tbPad - tbGap
+		fontSize.b.W = min(fontSize.b.W, max(numItemMinW, available-minFamilyWidth))
+		familyWidth := min(float32(136), max(minFamilyWidth, available-fontSize.b.W))
+		rows.group(fontSize, tbItem{b: box{W: familyWidth}, action: actFontFamily, enabled: true})
 	case style.tool == toolSticker:
 		var assets [len(stickers)]tbItem
 		for index := range assets {
@@ -844,6 +859,9 @@ func (o *overlay) paintToolbar(p *ui.Painter, r ui.Rect) {
 		p.Fill(sep.rect(), ui.RGBA(255, 255, 255, 0.14), 0)
 	}
 	for index, it := range tb.items {
+		if it.action == actWatermarkText || it.action == actFontFamily {
+			continue
+		}
 		if it.numeric != numNone {
 			o.paintNumericItem(p, it, index)
 			continue
@@ -879,6 +897,15 @@ func (o *overlay) paintToolbar(p *ui.Painter, r ui.Rect) {
 		switch it.action {
 		case actTool:
 			paintToolbarIcon(p, rr, toolIcon(it.tool), ink)
+			if it.tool == toolWatermark && o.watermarkOn && o.watermark.active() && !it.active {
+				p.Fill(ui.Rect{X: rr.X + rr.W - 7, Y: rr.Y + 4, W: 4, H: 4}, ui.RGB(74, 154, 255), 2)
+			}
+		case actWatermarkToggle:
+			glyph := iconCheck
+			if it.active {
+				glyph = iconClose
+			}
+			paintToolbarIcon(p, rr, glyph, ink)
 		case actCopy:
 			ink = ui.RGB(255, 255, 255)
 			if rr.W >= 60 {
@@ -921,9 +948,6 @@ func (o *overlay) paintToolbar(p *ui.Painter, r ui.Rect) {
 			width, height := p.MeasureText(0, ui.Span{Text: label, Size: 12})
 			p.Text(rr.X+(rr.W-width)/2, rr.Y+(rr.H-height)/2, label, 12, ink)
 		}
-	}
-	if o.text == nil {
-		o.paintTooltip(p, o.area())
 	}
 }
 
@@ -1060,6 +1084,18 @@ func (o *overlay) act(it tbItem) {
 		}
 	case actColor, actWidth, actFont, actMosaic, actMosaicShape, actCorner, actDash, actOpacity, actSticker:
 		o.sess.applyStyle(it)
+	case actWatermarkText:
+		// Handled by the mounted inline TextInput.
+	case actWatermarkToggle:
+		o.watermarkOn = !o.watermarkOn
+		if !o.watermarkOn {
+			o.blurWatermarkInput()
+			o.flash("已关闭本次文字水印")
+		} else if strings.TrimSpace(o.watermark.Text) == "" {
+			o.wantWatermarkFocus = true
+		} else {
+			o.flash("已开启文字水印")
+		}
 	case actDimensions:
 		o.sess.openDimensions(o)
 	case actQuickSave:

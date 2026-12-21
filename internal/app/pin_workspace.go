@@ -5,11 +5,13 @@ import (
 	"fmt"
 	"image"
 	"log"
+	"os"
 	"path/filepath"
 	"slices"
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
 )
 
 const pinTextSaveLimit = 16 << 10
@@ -38,7 +40,7 @@ func (a *app) loadPinWorkspace(dir string) {
 	store := &pinStore{dir: filepath.Join(dir, "pin-workspace")}
 	space.store, space.loading = store, true
 	go func() {
-		index, pins, err := store.load()
+		index, pins, err := store.loadWorkspace()
 		mygo.RunOnMain(func() {
 			if space.quitting {
 				return
@@ -53,9 +55,14 @@ func (a *app) loadPinWorkspace(dir string) {
 				space.groups, space.active = index.Groups, index.Active
 				for _, item := range pins {
 					pinned := a.newPin(item.record, item.source, item.image, nil)
-					display := mygo.Screen.DisplayNearestPoint(mygo.Point{X: item.record.X, Y: item.record.Y})
-					pinned.openWindow(display.ScaleFactor, true)
-					pinned.syncVisibility()
+					pinned.size = item.size
+					if pinned.img != nil {
+						display := mygo.Screen.DisplayNearestPoint(mygo.Point{X: item.record.X, Y: item.record.Y})
+						pinned.openWindow(display.ScaleFactor, true)
+						pinned.syncVisibility()
+					} else {
+						pinned.deferred = true
+					}
 				}
 			}
 			a.refreshPinDesk()
@@ -160,7 +167,7 @@ func (a *app) quitPinWorkspace() {
 func (a *app) resumePinWorkspace() {
 	a.pinSpace.quitting = false
 	for _, pinned := range a.pins {
-		if pinned.win == nil {
+		if pinned.win == nil && pinned.img != nil {
 			display := mygo.Screen.DisplayNearestPoint(mygo.Point{X: pinned.at.X, Y: pinned.at.Y})
 			pinned.openWindow(display.ScaleFactor, false)
 		}
@@ -177,7 +184,8 @@ func (a *app) canAddPin(img *image.RGBA) bool {
 	size := img.Bounds().Size()
 	remaining := pinPixelLimit
 	for _, pinned := range a.pins {
-		remaining -= pinned.source.Bounds().Dx() * pinned.source.Bounds().Dy()
+		sz := pinned.pixelSize()
+		remaining -= sz.X * sz.Y
 	}
 	if len(a.pins) >= pinCountLimit || size.X > min(remaining, imagePixelLimit)/size.Y {
 		a.notify("贴图工作区已满", fmt.Sprintf("最多 %d 张、合计 %d 万像素。请移除部分贴图后重试。", pinCountLimit, pinPixelLimit/10000))
@@ -187,8 +195,14 @@ func (a *app) canAddPin(img *image.RGBA) bool {
 }
 
 func (a *app) newPin(record pinRecord, source, img *image.RGBA, project *captureProject) *pin {
+	sz := image.Pt(record.Width, record.Height)
+	if img != nil {
+		sz = img.Bounds().Size()
+	} else if source != nil {
+		sz = source.Bounds().Size()
+	}
 	pinned := &pin{app: a, id: record.ID, asset: record.Asset, group: record.Group, at: image.Pt(record.X, record.Y),
-		source: source, img: img, zoom: record.Zoom, opacity: record.Opacity, text: record.Text, project: project,
+		size: sz, source: source, img: img, zoom: record.Zoom, opacity: record.Opacity, text: record.Text, project: project,
 		hidden: record.Hidden, onTop: record.OnTop, passthrough: record.Passthrough, noHighlight: record.NoHighlight,
 		gray: record.Gray, inverted: record.Inverted, transient: len(record.Text) > pinTextSaveLimit}
 	a.pins = append(a.pins, pinned)
@@ -203,7 +217,8 @@ func (p *pin) record() pinRecord {
 		bounds := p.win.Bounds()
 		at = image.Pt(bounds.X, bounds.Y)
 	}
-	return pinRecord{ID: p.id, Asset: p.asset, Group: p.group, X: at.X, Y: at.Y, Zoom: p.zoom, Opacity: p.opacity,
+	sz := p.pixelSize()
+	return pinRecord{ID: p.id, Asset: p.asset, Group: p.group, X: at.X, Y: at.Y, Width: sz.X, Height: sz.Y, Zoom: p.zoom, Opacity: p.opacity,
 		Hidden: p.hidden, OnTop: p.onTop, NoHighlight: p.noHighlight, Passthrough: p.passthrough,
 		Gray: p.gray, Inverted: p.inverted, Text: p.text}
 }
@@ -213,11 +228,78 @@ func (p *pin) updateAsset() {
 	p.app.pinsChanged()
 }
 
+// loadDeferred decodes a lazily-loaded pin from disk when it becomes visible.
+func (p *pin) loadDeferred() {
+	if p.img != nil || p.loading || p.app == nil || p.app.pinSpace.store == nil {
+		return
+	}
+	p.loading = true
+	path := p.app.pinSpace.store.assetPath(p.asset)
+	gray, inverted := p.gray, p.inverted
+	go func() {
+		source, err := readPinAsset(path, imagePixelLimit)
+		mygo.RunOnMain(func() {
+			p.loading = false
+			if err != nil || !slices.Contains(p.app.pins, p) || p.app.pinSpace.quitting {
+				return
+			}
+			p.source = source
+			p.img = filterPin(source, gray, inverted)
+			p.size = p.img.Bounds().Size()
+			p.deferred = false
+			p.thumb = nil
+			if p.win == nil {
+				display := mygo.Screen.DisplayNearestPoint(mygo.Point{X: p.at.X, Y: p.at.Y})
+				p.openWindow(display.ScaleFactor, true)
+			}
+			p.syncVisibility()
+			p.app.refreshPinDesk()
+		})
+	}()
+}
+
+// previewBitmap returns the bitmap shown in pinDesk rows: the full bitmap when
+// loaded, or a small lazily-decoded thumbnail for unloaded hidden/inactive pins.
+func (p *pin) previewBitmap() *ui.Bitmap {
+	if p.bmp != nil {
+		return p.bmp
+	}
+	if p.thumb != nil {
+		return p.thumb
+	}
+	if p.thumbLoading || p.app == nil || p.app.pinSpace.store == nil {
+		return nil
+	}
+	p.thumbLoading = true
+	path := p.app.pinSpace.store.assetPath(p.asset)
+	go func() {
+		raw, err := os.ReadFile(path)
+		var thumb *ui.Bitmap
+		if err == nil {
+			thumb, err = ui.DecodeBitmapScaled(raw, 168)
+		}
+		mygo.RunOnMain(func() {
+			p.thumbLoading = false
+			if err != nil || p.bmp != nil || !slices.Contains(p.app.pins, p) {
+				return
+			}
+			p.thumb = thumb
+			p.app.refreshPinDesk()
+		})
+	}()
+	return nil
+}
+
 func (p *pin) syncVisibility() {
+	wantVisible := !p.hidden && p.group == p.app.pinSpace.active && !p.app.capturing
+	if wantVisible && p.deferred && p.img == nil {
+		p.loadDeferred()
+		return
+	}
 	if p.win == nil {
 		return
 	}
-	if p.hidden || p.group != p.app.pinSpace.active || p.app.capturing {
+	if !wantVisible {
 		if p.win.IsVisible() {
 			p.win.Hide()
 		}

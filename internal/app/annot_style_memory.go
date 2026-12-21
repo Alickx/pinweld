@@ -3,17 +3,20 @@ package app
 import (
 	"encoding/json"
 	"path/filepath"
+	"strings"
 )
 
 const annotStylesFile = "annot-styles.json"
 
-// toolStyleMemory holds per-tool persisted numeric annotation preferences.
+// toolStyleMemory holds per-tool persisted annotation preferences.
 // Zero values mean "not customized yet, use tool default".
 type toolStyleMemory struct {
-	Width        float32 `json:"width,omitempty"`
-	FontSize     float32 `json:"fontSize,omitempty"`
-	MosaicBlock  int     `json:"mosaicBlock,omitempty"`
-	BlurStrength int     `json:"blurStrength,omitempty"`
+	Width         float32 `json:"width,omitempty"`
+	FontSize      float32 `json:"fontSize,omitempty"`
+	FontFamily    string  `json:"fontFamily,omitempty"`
+	MosaicBlock   int     `json:"mosaicBlock,omitempty"`
+	BlurStrength  int     `json:"blurStrength,omitempty"`
+	WatermarkText string  `json:"watermarkText,omitempty"`
 }
 
 type annotStylesDisk struct {
@@ -55,6 +58,14 @@ func sanitizeToolStyleMemory(kind tool, raw toolStyleMemory) toolStyleMemory {
 		if float32(raw.BlurStrength) >= spec.min && float32(raw.BlurStrength) <= spec.max {
 			clean.BlurStrength = int(spec.clampQuantize(float32(raw.BlurStrength)))
 		}
+	}
+	if kind.textTool() {
+		if family := strings.TrimSpace(raw.FontFamily); family != "" && len(family) <= 1024 {
+			clean.FontFamily = family
+		}
+	}
+	if kind == toolWatermark && strings.TrimSpace(raw.WatermarkText) != "" {
+		clean.WatermarkText = sanitizeWatermarkText(raw.WatermarkText)
 	}
 	return clean
 }
@@ -177,6 +188,73 @@ func (a *app) rememberToolNumeric(kind tool, field numericKind, value float32) {
 	if path != "" {
 		a.styleWrite.save(&a.historyJobs, path, snapshot)
 	}
+}
+
+// rememberWatermarkText persists the most recent non-empty watermark text in
+// annot-styles.json without clearing remembered text when disabled or empty.
+func (a *app) rememberWatermarkText(text string) {
+	if a == nil {
+		return
+	}
+	clean := sanitizeWatermarkText(text)
+	if strings.TrimSpace(clean) == "" {
+		return
+	}
+	a.styleMu.Lock()
+	if a.annotStyles[toolWatermark].WatermarkText == clean {
+		a.styleMu.Unlock()
+		return
+	}
+	a.annotStyles[toolWatermark].WatermarkText = clean
+	snapshot := encodeAnnotStyles(a.annotStyles)
+	path := a.annotStylesPath()
+	a.styleMu.Unlock()
+	if path != "" {
+		a.styleWrite.save(&a.historyJobs, path, snapshot)
+	}
+}
+
+// rememberToolFontFamily persists a text tool's chosen font family in
+// annot-styles.json (empty string resets to system default).
+func (a *app) rememberToolFontFamily(kind tool, family string) {
+	if a == nil || !kind.textTool() {
+		return
+	}
+	clean := strings.TrimSpace(family)
+	if len(clean) > 1024 {
+		return
+	}
+	a.styleMu.Lock()
+	if a.annotStyles[kind].FontFamily == clean {
+		a.styleMu.Unlock()
+		return
+	}
+	a.annotStyles[kind].FontFamily = clean
+	snapshot := encodeAnnotStyles(a.annotStyles)
+	path := a.annotStylesPath()
+	a.styleMu.Unlock()
+	if path != "" {
+		a.styleWrite.save(&a.historyJobs, path, snapshot)
+	}
+}
+
+func (a *app) rememberedWatermark() watermarkLayer {
+	if a == nil {
+		return (watermarkLayer{}).normalized()
+	}
+	styles := a.snapshotAnnotStyles()
+	mem := styles[toolWatermark]
+	color := a.annotColors[toolWatermark]
+	if color.A == 0 {
+		color = defaultWatermarkColor
+	}
+	size := mem.fontOrDefault()
+	return (watermarkLayer{
+		Text:   mem.WatermarkText,
+		Color:  color,
+		Size:   size,
+		Family: mem.FontFamily,
+	}).normalized()
 }
 
 func (a *app) snapshotAnnotStyles() [toolCount]toolStyleMemory {

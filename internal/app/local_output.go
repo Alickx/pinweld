@@ -119,6 +119,14 @@ func opaqueWhite(img *image.RGBA) *image.RGBA {
 }
 
 func (out localOutput) write(img *image.RGBA, kind string, instant time.Time, quick bool, parent *mygo.Window) (string, error) {
+	path, _, err := out.writeWithPNG(img, nil, kind, instant, quick, parent)
+	return path, err
+}
+
+// writeWithPNG writes img to disk, reusing preEncodedPNG when the target format
+// is PNG, and returns the encoded PNG bytes when the output format was PNG so
+// callers (such as screenshot history) can reuse them without re-encoding.
+func (out localOutput) writeWithPNG(img *image.RGBA, preEncodedPNG []byte, kind string, instant time.Time, quick bool, parent *mygo.Window) (string, []byte, error) {
 	format, _ := outputFormat(out.format)
 	ext := strings.ToLower(format)
 	if !validFilename(out.template) {
@@ -126,11 +134,21 @@ func (out localOutput) write(img *image.RGBA, kind string, instant time.Time, qu
 	}
 	base := outputName(out.template, kind, instant, img.Bounds().Size())
 	if quick {
-		data, _, err := encodeOutput(img, format)
-		if err != nil {
-			return "", err
+		var data []byte
+		var err error
+		if format == "PNG" && len(preEncodedPNG) > 0 {
+			data = preEncodedPNG
+		} else {
+			data, _, err = encodeOutput(img, format)
+			if err != nil {
+				return "", nil, err
+			}
 		}
-		return writeUnique(out.dir, base, ext, data)
+		path, err := writeUnique(out.dir, base, ext, data)
+		if format == "PNG" {
+			return path, data, err
+		}
+		return path, nil, err
 	}
 	extensions := []string{ext, "jpeg", "tif"}
 	for _, other := range outputFormats {
@@ -143,17 +161,28 @@ func (out localOutput) write(img *image.RGBA, kind string, instant time.Time, qu
 		Message:     "可在文件名中指定 .png、.jpg、.tiff、.bmp、.gif 或 .pdf。",
 		Filters:     []mygo.FileFilter{{Name: "图片 / PDF", Extensions: extensions}}})
 	if err != nil || path == "" {
-		return "", err
+		return "", nil, err
 	}
 	format, ok := outputFormat(filepath.Ext(path))
 	if !ok {
-		return "", errors.New("不支持的导出扩展名")
+		return "", nil, errors.New("不支持的导出扩展名")
 	}
-	data, _, err := encodeOutput(img, format)
-	if err != nil {
-		return "", err
+	var data []byte
+	if format == "PNG" && len(preEncodedPNG) > 0 {
+		data = preEncodedPNG
+	} else {
+		data, _, err = encodeOutput(img, format)
+		if err != nil {
+			return "", nil, err
+		}
 	}
-	return path, fileutil.WriteFile(path, data, 0o644)
+	if err := fileutil.WriteFile(path, data, 0o644); err != nil {
+		return "", nil, err
+	}
+	if format == "PNG" {
+		return path, data, nil
+	}
+	return path, nil, nil
 }
 
 func writeUnique(dir, base, ext string, data []byte) (string, error) {

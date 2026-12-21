@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"image/png"
 	"io"
 	"io/fs"
 	"math"
@@ -31,6 +32,7 @@ const (
 type pinRecord struct {
 	ID, Asset, Group            string
 	X, Y                        int
+	Width, Height               int `json:",omitempty"`
 	Zoom                        float32
 	Opacity                     float64
 	Hidden, OnTop, Passthrough  bool
@@ -53,6 +55,7 @@ type pinStore struct {
 
 type restoredPin struct {
 	record pinRecord
+	size   image.Point
 	source *image.RGBA
 	image  *image.RGBA
 }
@@ -94,40 +97,86 @@ func (index pinIndex) validate() error {
 	return nil
 }
 
-func (s *pinStore) load() (pinIndex, []restoredPin, error) {
+func (s *pinStore) loadIndex() (pinIndex, error) {
 	file, err := os.Open(filepath.Join(s.dir, "index.json"))
 	if errors.Is(err, fs.ErrNotExist) {
-		return pinIndex{Version: 1, Groups: []string{defaultPinGroup}, Active: defaultPinGroup}, nil, nil
+		return pinIndex{Version: 1, Groups: []string{defaultPinGroup}, Active: defaultPinGroup}, nil
 	}
 	if err != nil {
-		return pinIndex{}, nil, err
+		return pinIndex{}, err
 	}
 	defer file.Close()
 	data, err := io.ReadAll(io.LimitReader(file, pinIndexLimit+1))
 	if err != nil {
-		return pinIndex{}, nil, err
+		return pinIndex{}, err
 	}
 	if len(data) > pinIndexLimit {
-		return pinIndex{}, nil, errors.New("贴图索引过大")
+		return pinIndex{}, errors.New("贴图索引过大")
 	}
 	var index pinIndex
 	if err := json.Unmarshal(data, &index); err != nil {
-		return pinIndex{}, nil, err
+		return pinIndex{}, err
 	}
 	if err := index.validate(); err != nil {
+		return pinIndex{}, err
+	}
+	return index, nil
+}
+
+func (s *pinStore) load() (pinIndex, []restoredPin, error) {
+	return s.loadMode(false)
+}
+
+// loadWorkspace eagerly decodes only pins visible in the active group, reading
+// only PNG headers for hidden or inactive-group pins so cold startup avoids
+// allocating hundreds of megabytes of unused RGBA buffers.
+func (s *pinStore) loadWorkspace() (pinIndex, []restoredPin, error) {
+	return s.loadMode(true)
+}
+
+func (s *pinStore) loadMode(lazy bool) (pinIndex, []restoredPin, error) {
+	index, err := s.loadIndex()
+	if err != nil {
 		return pinIndex{}, nil, err
 	}
 	remaining := pinPixelLimit
 	restored := make([]restoredPin, 0, len(index.Pins))
 	for _, entry := range index.Pins {
+		visible := !entry.Hidden && entry.Group == index.Active
+		if lazy && !visible {
+			size, err := readPinSize(s.assetPath(entry.Asset), min(imagePixelLimit, remaining))
+			if err != nil {
+				return pinIndex{}, nil, fmt.Errorf("读取贴图 %s：%w", entry.ID, err)
+			}
+			remaining -= size.X * size.Y
+			restored = append(restored, restoredPin{record: entry, size: size})
+			continue
+		}
 		source, err := readPinAsset(s.assetPath(entry.Asset), min(imagePixelLimit, remaining))
 		if err != nil {
 			return pinIndex{}, nil, fmt.Errorf("读取贴图 %s：%w", entry.ID, err)
 		}
-		remaining -= source.Bounds().Dx() * source.Bounds().Dy()
-		restored = append(restored, restoredPin{record: entry, source: source, image: filterPin(source, entry.Gray, entry.Inverted)})
+		size := source.Bounds().Size()
+		remaining -= size.X * size.Y
+		restored = append(restored, restoredPin{record: entry, size: size, source: source, image: filterPin(source, entry.Gray, entry.Inverted)})
 	}
 	return index, restored, nil
+}
+
+func readPinSize(path string, budget int) (image.Point, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return image.Point{}, err
+	}
+	defer file.Close()
+	cfg, err := png.DecodeConfig(file)
+	if err != nil {
+		return image.Point{}, err
+	}
+	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > budget/cfg.Height {
+		return image.Point{}, errors.New("图片超过像素上限")
+	}
+	return image.Pt(cfg.Width, cfg.Height), nil
 }
 
 func readPinAsset(path string, budget int) (*image.RGBA, error) {

@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"image/color"
+	"image/jpeg"
 	"image/png"
 	"math"
 	"os"
@@ -94,16 +96,20 @@ func (s *Store) commit(entries []Entry) error {
 
 func (s *Store) path(id string, thumb bool) string {
 	if thumb {
-		return filepath.Join(s.dir, id+".thumb.png")
+		return filepath.Join(s.dir, id+".thumb.jpg")
 	}
 	return filepath.Join(s.dir, id+".png")
+}
+
+func (s *Store) legacyThumbPath(id string) string {
+	return filepath.Join(s.dir, id+".thumb.png")
 }
 
 func (s *Store) removeFiles(entries []Entry) error {
 	var errs []error
 	for _, e := range entries {
-		for _, thumb := range []bool{false, true} {
-			if err := os.Remove(s.path(e.ID, thumb)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		for _, p := range []string{s.path(e.ID, false), s.path(e.ID, true), s.legacyThumbPath(e.ID)} {
+			if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
 				errs = append(errs, err)
 			}
 		}
@@ -122,11 +128,19 @@ func encode(img image.Image) ([]byte, error) {
 	return b.Bytes(), err
 }
 
+func encodeThumb(img image.Image) ([]byte, error) {
+	var b bytes.Buffer
+	err := jpeg.Encode(&b, img, &jpeg.Options{Quality: 82})
+	return b.Bytes(), err
+}
+
 func thumbnail(img image.Image) image.Image {
 	b := img.Bounds()
 	ratio := min(240/float64(b.Dx()), 150/float64(b.Dy()), 1)
 	dst := image.NewRGBA(image.Rect(0, 0, max(1, int(math.Round(float64(b.Dx())*ratio))), max(1, int(math.Round(float64(b.Dy())*ratio)))))
-	draw.ApproxBiLinear.Scale(dst, dst.Bounds(), img, b, draw.Src, nil)
+	// Composite over white so JPEG thumbnails of transparent images look clean.
+	draw.Draw(dst, dst.Bounds(), image.NewUniform(color.White), image.Point{}, draw.Src)
+	draw.ApproxBiLinear.Scale(dst, dst.Bounds(), img, b, draw.Over, nil)
 	return dst
 }
 
@@ -134,10 +148,16 @@ func thumbnail(img image.Image) image.Image {
 // It keeps the newest limit images, with at most 256 MiB of encoded pixels.
 // A zero limit disables recording and leaves existing images available.
 func (s *Store) Add(img image.Image, scale float64, action string, limit int) (Entry, error) {
-	return s.AddProject(img, scale, action, limit, nil, false)
+	return s.AddProjectEncoded(img, nil, scale, action, limit, nil, false)
 }
 
 func (s *Store) AddProject(img image.Image, scale float64, action string, limit int, project []byte, beautified bool) (Entry, error) {
+	return s.AddProjectEncoded(img, nil, scale, action, limit, project, beautified)
+}
+
+// AddProjectEncoded behaves like AddProject but reuses encodedPNG when the
+// caller has already PNG-encoded img, avoiding redundant compression work.
+func (s *Store) AddProjectEncoded(img image.Image, encodedPNG []byte, scale float64, action string, limit int, project []byte, beautified bool) (Entry, error) {
 	if limit == 0 {
 		return Entry{}, nil
 	}
@@ -153,11 +173,15 @@ func (s *Store) AddProject(img image.Image, scale float64, action string, limit 
 		return Entry{}, err
 	}
 	e.ID = hex.EncodeToString(id)
-	data, err := encode(img)
-	if err != nil {
-		return Entry{}, err
+	data := encodedPNG
+	if len(data) == 0 {
+		var err error
+		data, err = encode(img)
+		if err != nil {
+			return Entry{}, err
+		}
 	}
-	thumb, err := encode(thumbnail(img))
+	thumb, err := encodeThumb(thumbnail(img))
 	if err != nil {
 		return Entry{}, err
 	}
@@ -274,6 +298,32 @@ func (s *Store) List() ([]Entry, error) {
 	return s.load()
 }
 
+func (s *Store) readThumbnailFile(id string) (image.Image, error) {
+	if f, err := os.Open(s.path(id, true)); err == nil {
+		img, decErr := jpeg.Decode(f)
+		_ = f.Close()
+		if decErr == nil {
+			return img, nil
+		}
+	}
+	// Backward compatibility with legacy .thumb.png thumbnails.
+	f, err := os.Open(s.legacyThumbPath(id))
+	if err != nil {
+		return nil, err
+	}
+	img, decErr := png.Decode(f)
+	_ = f.Close()
+	return img, decErr
+}
+
+// ReadThumbnail decodes the thumbnail for a single history entry id.
+func (s *Store) ReadThumbnail(id string) (image.Image, error) {
+	if !validID.MatchString(id) {
+		return nil, os.ErrNotExist
+	}
+	return s.readThumbnailFile(id)
+}
+
 // Snapshot loads only small thumbnails; a full image is decoded on selection.
 func (s *Store) Snapshot() ([]Entry, map[string]image.Image, error) {
 	s.mu.Lock()
@@ -284,13 +334,7 @@ func (s *Store) Snapshot() ([]Entry, map[string]image.Image, error) {
 	}
 	thumbs := make(map[string]image.Image, len(entries))
 	for _, e := range entries {
-		f, err := os.Open(s.path(e.ID, true))
-		if err != nil {
-			continue
-		}
-		img, err := png.Decode(f)
-		_ = f.Close()
-		if err == nil {
+		if img, err := s.readThumbnailFile(e.ID); err == nil {
 			thumbs[e.ID] = img
 		}
 	}

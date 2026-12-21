@@ -302,6 +302,12 @@ func CaptureAll(options Options) ([]Shot, error) {
 
 // CaptureDisplay captures the display identified by id.
 func CaptureDisplay(id uint32, options Options) (Shot, error) {
+	return CaptureDisplayRegion(id, image.Rectangle{}, options)
+}
+
+// CaptureDisplayRegion captures either the full display (when localPixels is
+// empty) or only the display-local physical pixel rectangle via direct BitBlt.
+func CaptureDisplayRegion(id uint32, localPixels image.Rectangle, options Options) (Shot, error) {
 	space, err := currentDIPSpace()
 	if err != nil {
 		return Shot{}, err
@@ -311,13 +317,20 @@ func CaptureDisplay(id uint32, options Options) (Shot, error) {
 			continue
 		}
 		dipBounds := space.displayDIP(i)
-		img, err := captureRect(m.bounds, options.IncludeCursor)
+		target := m.bounds
+		if !localPixels.Empty() {
+			target = localPixels.Add(m.bounds.Min).Intersect(m.bounds)
+			if target.Empty() {
+				return Shot{}, fmt.Errorf("screen: invalid capture region %v", localPixels)
+			}
+		}
+		img, err := captureRect(target, options.IncludeCursor)
 		if err != nil {
 			return Shot{}, err
 		}
 		scale := float64(m.dpi) / 96.0
 		if dipBounds.Dx() > 0 {
-			scale = float64(img.Bounds().Dx()) / float64(dipBounds.Dx())
+			scale = float64(m.bounds.Dx()) / float64(dipBounds.Dx())
 		}
 		return Shot{
 			Display: Display{

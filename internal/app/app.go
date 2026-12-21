@@ -59,6 +59,8 @@ type app struct {
 	scroll         *scrollCapture
 	understanding  *understandingWindow
 	updater        *updateController
+	reclaimMu      sync.Mutex
+	reclaimTimer   *time.Timer
 }
 
 // session is one capture: a window on every display, showing it frozen,
@@ -115,7 +117,7 @@ func (s *session) activate(o *overlay) {
 		return
 	}
 	if s.active != nil && s.active != o && (s.active.text != nil || s.textResize != nil || (s.mode == modeDraw && s.cur != nil && s.cur.tool == toolText) ||
-		(s.numEdit != nil && s.numEdit.owner == s.active)) {
+		(s.numEdit != nil && s.numEdit.owner == s.active) || s.watermarkInputFocused(s.active)) {
 		return
 	}
 	if s.active == o {
@@ -243,6 +245,7 @@ func (s *session) close() {
 	if s.app != nil && s.app.sess == s {
 		s.app.sess = nil
 		s.app.rememberColors(s.colors)
+		s.app.rememberWatermarkText(s.watermark.Text)
 	}
 	s.clearAllNumeric()
 	for _, o := range s.overlays {
@@ -257,11 +260,15 @@ func (s *session) close() {
 	s.overlays = nil
 	s.axHover = nil
 	s.axRetry = false
+	if s.app != nil {
+		s.app.scheduleMemoryReclaim()
+	}
 }
 
 // Run starts the app: its menu, its tray icon and its shortcuts, then the
 // main loop.
 func Run() error {
+	tuneRuntimeMemory()
 	waitForRelaunchParent()
 	if !mygo.App.RequestSingleInstanceLock() {
 		return nil
@@ -282,6 +289,7 @@ func Run() error {
 	mygo.App.OnQuitCanceled(a.resumePinWorkspace)
 	mygo.App.OnWillQuit(func(*mygo.QuitEvent) {
 		a.cancelDelay()
+		a.stopMemoryReclaim()
 		if a.updater != nil {
 			a.updater.stop()
 		}
@@ -294,7 +302,6 @@ func Run() error {
 		if a.applyAdminStart() {
 			return
 		}
-		go textFontChoices()
 		if dir, err := dataDir(); err == nil {
 			a.historyStore = history.New(filepath.Join(dir, "history"))
 			a.loadRegion(filepath.Join(dir, "last-region.json"))
@@ -381,7 +388,7 @@ func (a *app) setupTray() {
 		return
 	}
 	tray, err := mygo.NewTray(mygo.TrayOptions{
-		ID:             "main",
+		ID:             mainTrayID,
 		Icon:           icon,
 		IconIsTemplate: true,
 		ToolTip:        "Pinweld",
@@ -392,6 +399,10 @@ func (a *app) setupTray() {
 		return
 	}
 	a.tray = tray
+	if runtime.GOOS == "windows" {
+		startWindowsTrayRecovery()
+		return
+	}
 	// macOS lays the menu bar out after the item is made, and an item made
 	// before that keeps an empty button: setting the icon again once the bar
 	// has its room shows it.
@@ -607,6 +618,7 @@ func (a *app) freezeIntent(intent captureIntent) {
 		return
 	}
 	a.capturing = true
+	go textFontChoices()
 	options := screen.Options{IncludeCursor: a.prefs.IncludeCursor && !intent.colorPicker, HideDesktopIcons: a.hideIcons}
 	var hidden []*mygo.Window
 	if intent.colorPicker && a.colorDesk != nil && a.colorDesk.win != nil && a.colorDesk.win.IsVisible() {
@@ -673,6 +685,10 @@ func (a *app) showCaptureIntent(shots []screen.Shot, wins []screen.Window, err, 
 	s := &session{app: a, frontPID: screen.FrontmostPID(), region: intent.constraint, rounded: intent.rounded, beautify: intent.beautify, windowOnly: intent.window, pickColor: intent.colorPicker}
 	s.scrollIntent = intent.scroll
 	s.editor = a.newEditor()
+	if intent.watermark.active() {
+		s.watermarkOn = true
+		s.watermark = intent.watermark.normalized()
+	}
 	s.axOK = a.prefs.ControlPick && ax.Authorized()
 	if winsErr == nil {
 		s.wins = wins
@@ -719,6 +735,7 @@ func (a *app) newEditor() editor {
 		colors:       a.annotColors,
 		styles:       styles,
 		swatches:     a.prefs.swatches(),
+		watermark:    a.rememberedWatermark(),
 	}
 }
 
@@ -733,7 +750,9 @@ func (a *app) forgetPin(p *pin) {
 			if desk := a.pinSpace.desk; desk != nil {
 				desk.chosen.Remove(p.id)
 			}
+			p.img, p.source, p.project, p.bmp, p.thumb = nil, nil, nil, nil, nil
 			a.pinsChanged()
+			a.scheduleMemoryReclaim()
 			return
 		}
 	}

@@ -19,6 +19,7 @@ type renderJob struct {
 	scale      float32
 	shots      []screen.Shot
 	annots     []annot
+	watermark  *watermarkLayer
 	replayed   *image.RGBA
 	base       *image.RGBA
 	background *boardBackground
@@ -66,6 +67,7 @@ func (s *session) renderJob() *renderJob {
 			sel:        bounds,
 			scale:      scale,
 			annots:     append([]annot(nil), s.annots.list...),
+			watermark:  s.activeWatermark(),
 			base:       image.NewRGBA(image.Rect(0, 0, w, h)),
 			background: background,
 			skipRegion: true,
@@ -75,11 +77,12 @@ func (s *session) renderJob() *renderJob {
 		return nil
 	}
 	job := &renderJob{
-		sel:    s.sel,
-		scale:  scale,
-		shots:  s.shots(),
-		annots: append([]annot(nil), s.annots.list...),
-		base:   s.projectBase(), background: background, skipRegion: s.windowCapture, rounded: s.rounded,
+		sel:       s.sel,
+		scale:     scale,
+		shots:     s.shots(),
+		annots:    append([]annot(nil), s.annots.list...),
+		watermark: s.activeWatermark(),
+		base:      s.projectBase(), background: background, skipRegion: s.windowCapture, rounded: s.rounded,
 	}
 	// A picture already rendered on a beautified background is done; adding
 	// another margin around it would frame the frame.
@@ -119,7 +122,7 @@ func (j *renderJob) output(beautify bool) (*image.RGBA, *captureProject) {
 		return nil, nil
 	}
 	project := &captureProject{base: base, size: box{W: j.sel.W, H: j.sel.H}, scale: j.scale,
-		Background: j.background}
+		watermark: j.watermark, Background: j.background}
 	for _, mark := range j.annots {
 		project.marks = append(project.marks, mark.moved(-j.sel.X, -j.sel.Y))
 	}
@@ -181,10 +184,21 @@ func (s *session) shots() []screen.Shot {
 	return shots
 }
 
-// encodePNG returns the PNG of an image.
+// encodePNG returns the PNG of an image using default compression (for disk storage).
 func encodePNG(img *image.RGBA) ([]byte, error) {
 	var buf bytes.Buffer
 	if err := png.Encode(&buf, img); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+// encodePNGFast returns a fast-compressed PNG suitable for transient clipboard
+// writes where latency matters far more than a ~15% size difference.
+func encodePNGFast(img *image.RGBA) ([]byte, error) {
+	var buf bytes.Buffer
+	enc := png.Encoder{CompressionLevel: png.BestSpeed}
+	if err := enc.Encode(&buf, img); err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil
@@ -218,7 +232,7 @@ func (s *session) copyAndClose() {
 			a.notify("复制失败", "选区是空的")
 			return
 		}
-		data, err := encodePNG(img)
+		data, err := encodePNGFast(img)
 		if err != nil {
 			a.notify("编码失败", err.Error())
 			return
@@ -230,7 +244,7 @@ func (s *session) copyAndClose() {
 		// Hand the picture to the system, so that it stays on the clipboard
 		// after the app quits.
 		go mygo.Clipboard.Flush()
-		mygo.RunOnMain(func() { a.finishOutput(job, img, project, "复制", out) })
+		mygo.RunOnMain(func() { a.finishOutput(job, img, nil, project, "复制", out) })
 	}()
 }
 
@@ -257,7 +271,7 @@ func (s *session) saveAndClose(quick bool) {
 		if img == nil {
 			return
 		}
-		path, err := out.write(img, kind, instant, quick, nil)
+		path, encodedPNG, err := out.writeWithPNG(img, nil, kind, instant, quick, nil)
 		if err != nil {
 			a.notify("保存失败", err.Error())
 			return
@@ -266,7 +280,7 @@ func (s *session) saveAndClose(quick bool) {
 			return
 		}
 		a.notify("已保存", path)
-		mygo.RunOnMain(func() { a.finishOutput(job, img, project, "保存", out) })
+		mygo.RunOnMain(func() { a.finishOutput(job, img, encodedPNG, project, "保存", out) })
 	}()
 }
 
@@ -294,7 +308,7 @@ func (s *session) pinAndClose() {
 			return
 		}
 		mygo.RunOnMain(func() {
-			a.finishOutput(job, img, project, "贴图", out)
+			a.finishOutput(job, img, nil, project, "贴图", out)
 			a.pinImage(img, at, scale, project, "")
 		})
 	}()
@@ -313,20 +327,58 @@ func (s *session) outputScale() float64 {
 	return 1
 }
 
-func (a *app) finishOutput(job *renderJob, img *image.RGBA, project *captureProject, action string, out localOutput) {
+func (a *app) finishOutput(job *renderJob, img *image.RGBA, encodedPNG []byte, project *captureProject, action string, out localOutput) {
 	if job.replayed != nil {
 		return
 	}
 	if !job.skipRegion {
 		a.recordRegion(job.sel)
 	}
-	a.rememberProject(img, project, action)
-	if !out.auto || action == "保存" {
+	needAutoSave := out.auto && action != "保存"
+	needHistory := a.historyStore != nil && a.prefs.HistoryLimit != 0
+	if !needAutoSave {
+		a.rememberProjectEncoded(img, encodedPNG, project, action)
 		return
 	}
+	// Share a single PNG encode between history storage and PNG auto-save.
+	format, _ := outputFormat(out.format)
+	if len(encodedPNG) == 0 && needHistory && format == "PNG" {
+		store, limit, flat := a.historyStore, a.prefs.HistoryLimit, a.prefs.FlatHistory
+		a.historyJobs.Add(1)
+		go func() {
+			defer a.historyJobs.Done()
+			sharedPNG, err := encodePNG(img)
+			if err == nil {
+				var projData []byte
+				if !flat {
+					projData, err = project.encode()
+				}
+				if err == nil {
+					_, err = store.AddProjectEncoded(img, sharedPNG, float64(project.scale), action, limit, projData, project.beautified)
+				}
+			}
+			histErr := err
+			path, _, saveErr := out.writeWithPNG(img, sharedPNG, "截图", time.Now(), true, nil)
+			mygo.RunOnMain(func() {
+				if histErr != nil {
+					a.notify("截图历史未保存", histErr.Error())
+				}
+				if h := a.history; h != nil && h.win != nil {
+					h.reload()
+				}
+				if saveErr != nil {
+					a.notify("自动保存失败", saveErr.Error())
+				} else {
+					a.notify("已自动保存", path)
+				}
+			})
+		}()
+		return
+	}
+	a.rememberProjectEncoded(img, encodedPNG, project, action)
 	a.historyJobs.Add(1)
 	go func() {
-		path, err := out.write(img, "截图", time.Now(), true, nil)
+		path, _, err := out.writeWithPNG(img, encodedPNG, "截图", time.Now(), true, nil)
 		a.historyJobs.Done()
 		if err != nil {
 			a.notify("自动保存失败", err.Error())

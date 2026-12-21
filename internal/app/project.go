@@ -1,9 +1,11 @@
 package app
 
 import (
+	"archive/zip"
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"image"
 	"image/draw"
 	"image/png"
@@ -16,11 +18,12 @@ import (
 )
 
 type captureProject struct {
-	base   *image.RGBA
-	size   box
-	scale  float32
-	marks  []annot
-	radius float32
+	base      *image.RGBA
+	size      box
+	scale     float32
+	marks     []annot
+	watermark *watermarkLayer
+	radius    float32
 	// Background is a whiteboard's paper. It is nil for a capture, whose
 	// pixels are its own background.
 	Background *boardBackground
@@ -42,7 +45,7 @@ func (p *captureProject) shot() screen.Shot {
 }
 
 func (p *captureProject) render() *image.RGBA {
-	if len(p.marks) == 0 && p.Background == nil {
+	if len(p.marks) == 0 && p.Background == nil && !p.watermark.active() {
 		if p.radius > 0 {
 			return roundImage(p.base, int(round32(p.radius, float64(p.scale))))
 		}
@@ -65,6 +68,9 @@ func (p *captureProject) render() *image.RGBA {
 					paintBoardBackground(painter, p.size, p.size, *p.Background, false)
 				}
 				paintAnnots(painter, marks, 0, 0)
+				if p.watermark.active() {
+					paintWatermark(painter, p.size, *p.watermark)
+				}
 			})
 		})
 	}, int(math.Ceil(float64(p.size.W))), int(math.Ceil(float64(p.size.H))), p.scale)
@@ -82,8 +88,10 @@ type projectFile struct {
 	Version              int
 	Width, Height, Scale float32
 	Radius               float32 `json:",omitempty"`
-	Base                 []byte
+	Base                 []byte  `json:",omitempty"`
+	BaseAsset            string  `json:",omitempty"`
 	Marks                []projectMark
+	Watermark            *watermarkLayer  `json:",omitempty"`
 	Background           *boardBackground `json:",omitempty"`
 	Beautified           bool             `json:",omitempty"`
 }
@@ -103,24 +111,69 @@ type projectMark struct {
 	Number, Block   int          `json:",omitempty"`
 	Sticker         stickerID    `json:",omitempty"`
 	Effect          []byte       `json:",omitempty"`
+	EffectAsset     string       `json:",omitempty"`
 	// Image is a picture on a whiteboard, as PNG.
-	Image []byte `json:",omitempty"`
+	Image      []byte `json:",omitempty"`
+	ImageAsset string `json:",omitempty"`
+}
+
+const maxProjectMetaBytes = 32 << 20
+
+func writeZipStored(zw *zip.Writer, name string, payload []byte) error {
+	hdr := &zip.FileHeader{Name: name, Method: zip.Store}
+	w, err := zw.CreateHeader(hdr)
+	if err != nil {
+		return err
+	}
+	_, err = w.Write(payload)
+	return err
+}
+
+func writeZipDeflated(zw *zip.Writer, name string, payload []byte) error {
+	hdr := &zip.FileHeader{Name: name, Method: zip.Deflate}
+	w, err := zw.CreateHeader(hdr)
+	if err != nil {
+		return err
+	}
+	_, err = w.Write(payload)
+	return err
 }
 
 func (p *captureProject) encode() ([]byte, error) {
 	if hasRedaction(p.marks) {
 		return nil, errors.New("隐私打码后的图片不能保存为含原图的工程")
 	}
-	if len(p.marks) == 0 && p.radius == 0 && p.Background == nil {
+	if len(p.marks) == 0 && p.radius == 0 && p.Background == nil && !p.watermark.active() {
 		return nil, nil
 	}
 	base, err := encodeProjectPixels(p.base)
 	if err != nil {
 		return nil, err
 	}
-	file := projectFile{Version: 1, Width: p.size.W, Height: p.size.H, Scale: p.scale, Radius: p.radius, Base: base, Background: p.Background,
-		Beautified: p.beautified}
-	for _, mark := range p.marks {
+	var watermark *watermarkLayer
+	if p.watermark.active() {
+		wm := p.watermark.normalized()
+		watermark = &wm
+	}
+
+	var out bytes.Buffer
+	zw := zip.NewWriter(&out)
+	if err := writeZipStored(zw, "base.png", base); err != nil {
+		return nil, err
+	}
+
+	file := projectFile{
+		Version:    1,
+		Width:      p.size.W,
+		Height:     p.size.H,
+		Scale:      p.scale,
+		Radius:     p.radius,
+		BaseAsset:  "base.png",
+		Watermark:  watermark,
+		Background: p.Background,
+		Beautified: p.beautified,
+	}
+	for idx, mark := range p.marks {
 		text := mark.text()
 		item := projectMark{Tool: mark.tool, Color: mark.color, Width: mark.width, Rotation: mark.rot,
 			From: mark.from, To: mark.to, Dashed: mark.dashed, Points: mark.points(), Radius: mark.radius(),
@@ -131,43 +184,120 @@ func (p *captureProject) encode() ([]byte, error) {
 		if effect, ok := mark.data.(mosaicMark); ok {
 			item.Block, item.Points = effect.block, effect.points
 			if effect.pixels != nil {
-				item.Effect, err = encodeProjectPixels(effect.pixels)
+				raw, err := encodeProjectPixels(effect.pixels)
 				if err != nil {
 					return nil, err
 				}
+				name := fmt.Sprintf("effect-%d.png", idx)
+				if err := writeZipStored(zw, name, raw); err != nil {
+					return nil, err
+				}
+				item.EffectAsset = name
 			}
 		}
 		if picture := mark.image(); picture.pixels != nil {
-			item.Image, err = encodeProjectPixels(picture.pixels)
+			raw, err := encodeProjectPixels(picture.pixels)
 			if err != nil {
 				return nil, err
 			}
+			name := fmt.Sprintf("image-%d.png", idx)
+			if err := writeZipStored(zw, name, raw); err != nil {
+				return nil, err
+			}
+			item.ImageAsset = name
 		}
 		file.Marks = append(file.Marks, item)
 	}
-	return json.Marshal(file)
+	meta, err := json.Marshal(file)
+	if err != nil {
+		return nil, err
+	}
+	if err := writeZipDeflated(zw, "meta.json", meta); err != nil {
+		return nil, err
+	}
+	if err := zw.Close(); err != nil {
+		return nil, err
+	}
+	return out.Bytes(), nil
+}
+
+func readZipAsset(files map[string]*zip.File, name string, maxBytes int64) ([]byte, error) {
+	zf, ok := files[name]
+	if !ok {
+		return nil, errors.New("截图工程缺少图像资源")
+	}
+	rc, err := zf.Open()
+	if err != nil {
+		return nil, err
+	}
+	defer rc.Close()
+	data, err := io.ReadAll(io.LimitReader(rc, maxBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > maxBytes {
+		return nil, errors.New("截图工程资源过大")
+	}
+	return data, nil
 }
 
 func decodeProject(data []byte) (*captureProject, error) {
 	invalid := errors.New("截图工程版本或数据无效")
 	var file projectFile
-	if err := json.Unmarshal(data, &file); err != nil {
-		return nil, err
+	var assets map[string]*zip.File
+
+	// Compact binary container (ZIP with meta.json + raw PNG entries) avoids
+	// +33% Base64 expansion; fall back to legacy JSON for older project files.
+	if len(data) >= 4 && data[0] == 'P' && data[1] == 'K' && data[2] == 3 && data[3] == 4 {
+		zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+		if err != nil {
+			return nil, err
+		}
+		assets = make(map[string]*zip.File, len(zr.File))
+		for _, f := range zr.File {
+			assets[f.Name] = f
+		}
+		meta, err := readZipAsset(assets, "meta.json", maxProjectMetaBytes)
+		if err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal(meta, &file); err != nil {
+			return nil, err
+		}
+	} else {
+		if err := json.Unmarshal(data, &file); err != nil {
+			return nil, err
+		}
 	}
 	if file.Version != 1 || file.Width <= 0 || file.Height <= 0 || file.Width > 32768 || file.Height > 32768 ||
 		file.Scale < 0.25 || file.Scale > 8 || file.Radius < 0 || file.Radius > 512 || len(file.Marks) > 10000 ||
-		!validBoardBackground(file.Background) {
+		!validBoardBackground(file.Background) || !validWatermarkLayer(file.Watermark) {
 		return nil, invalid
 	}
-	base, err := decodeProjectPixels(file.Base, imagePixelLimit)
+	loadPixels := func(inline []byte, assetName string, limit int) (*image.RGBA, error) {
+		if assetName != "" && assets != nil {
+			raw, err := readZipAsset(assets, assetName, int64(max(len(data), 1<<20))*2)
+			if err != nil {
+				return nil, err
+			}
+			return decodeProjectPixels(raw, limit)
+		}
+		return decodeProjectPixels(inline, limit)
+	}
+	base, err := loadPixels(file.Base, file.BaseAsset, imagePixelLimit)
 	if err != nil {
 		return nil, err
 	}
 	if base.Bounds().Size() != image.Pt(max(1, int(round32(file.Width, float64(file.Scale)))), max(1, int(round32(file.Height, float64(file.Scale))))) {
 		return nil, invalid
 	}
+	var watermark *watermarkLayer
+	if file.Watermark.active() {
+		wm := file.Watermark.normalized()
+		watermark = &wm
+	}
 	result := &captureProject{base: base, size: box{W: file.Width, H: file.Height}, scale: file.Scale, radius: file.Radius,
-		Background: file.Background, beautified: file.Beautified}
+		watermark: watermark, Background: file.Background, beautified: file.Beautified}
 	effectPixels := 0
 	for _, item := range file.Marks {
 		if item.Tool <= toolSelect || item.Tool >= toolCount || item.Tool == toolEraser || item.Tool == toolRedact || item.Width < 0 || item.Width > 128 ||
@@ -217,11 +347,11 @@ func decodeProject(data []byte) (*captureProject, error) {
 			if item.Block < 0 || item.Block > 128 {
 				return nil, invalid
 			}
-			if len(item.Effect) == 0 {
+			if len(item.Effect) == 0 && item.EffectAsset == "" {
 				mark.data = mosaicMark{block: item.Block, points: item.Points}
 				break
 			}
-			pixels, err := decodeProjectPixels(item.Effect, imagePixelLimit-effectPixels)
+			pixels, err := loadPixels(item.Effect, item.EffectAsset, imagePixelLimit-effectPixels)
 			if err != nil {
 				return nil, err
 			}
@@ -231,10 +361,10 @@ func decodeProject(data []byte) (*captureProject, error) {
 			}
 			mark.data = (mosaicMark{block: item.Block, points: item.Points}).withPixels(pixels, mark.tool == toolMosaic || mark.tool == toolLens)
 		case toolImage:
-			if len(item.Image) == 0 {
+			if len(item.Image) == 0 && item.ImageAsset == "" {
 				return nil, invalid
 			}
-			pixels, err := decodeProjectPixels(item.Image, imagePixelLimit-effectPixels)
+			pixels, err := loadPixels(item.Image, item.ImageAsset, imagePixelLimit-effectPixels)
 			if err != nil {
 				return nil, err
 			}

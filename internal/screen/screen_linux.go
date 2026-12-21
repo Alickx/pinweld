@@ -435,6 +435,25 @@ func CaptureDisplay(id uint32, options Options) (Shot, error) {
 	return Shot{}, fmt.Errorf("所选显示器已断开")
 }
 
+// CaptureDisplayRegion captures either the whole display or a cropped pixel region.
+func CaptureDisplayRegion(id uint32, localPixels image.Rectangle, options Options) (Shot, error) {
+	shot, err := CaptureDisplay(id, options)
+	if err != nil || localPixels.Empty() {
+		return shot, err
+	}
+	clamped := localPixels.Add(shot.Image.Rect.Min).Intersect(shot.Image.Rect)
+	if clamped.Empty() {
+		return Shot{}, fmt.Errorf("screen: invalid capture region %v", localPixels)
+	}
+	sub := image.NewRGBA(image.Rectangle{Max: clamped.Size()})
+	for y := 0; y < clamped.Dy(); y++ {
+		srcOff := (clamped.Min.Y+y-shot.Image.Rect.Min.Y)*shot.Image.Stride + (clamped.Min.X-shot.Image.Rect.Min.X)*4
+		copy(sub.Pix[y*sub.Stride:y*sub.Stride+clamped.Dx()*4], shot.Image.Pix[srcOff:srcOff+clamped.Dx()*4])
+	}
+	shot.Image = sub
+	return shot, nil
+}
+
 // captureAllWayland tries common Wayland screenshot helpers (grim,
 // gnome-screenshot, spectacle) and slices the captured desktop across monitors.
 func captureAllWayland() ([]Shot, error) {

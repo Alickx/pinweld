@@ -214,3 +214,51 @@ func TestHistoryKeepsBeautifiedFlag(t *testing.T) {
 		t.Fatalf("beautified flag was not persisted: %+v, %v", entries, err)
 	}
 }
+
+func TestHistoryJPEGThumbLegacyPNGCompatAndReuseEncoded(t *testing.T) {
+	dir := t.TempDir()
+	store := New(dir)
+	img := picture()
+
+	preEncoded, err := encode(img)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry, err := store.AddProjectEncoded(img, preEncoded, 2, "保存", 5, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(store.path(entry.ID, true)); err != nil {
+		t.Fatalf("expected .thumb.jpg to exist: %v", err)
+	}
+	gotData, _, err := store.Read(entry.ID)
+	if err != nil || string(gotData) != string(preEncoded) {
+		t.Fatal("AddProjectEncoded did not preserve pre-encoded PNG bytes")
+	}
+	thumb, err := store.ReadThumbnail(entry.ID)
+	if err != nil || thumb.Bounds().Size() != image.Pt(225, 150) {
+		t.Fatalf("ReadThumbnail(.thumb.jpg) = %v, %v", thumb, err)
+	}
+
+	// Simulate legacy entry with only .thumb.png (no .thumb.jpg).
+	if err := os.Remove(store.path(entry.ID, true)); err != nil {
+		t.Fatal(err)
+	}
+	pngThumb, err := encode(thumbnail(img))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(store.legacyThumbPath(entry.ID), pngThumb, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	legacyImg, err := store.ReadThumbnail(entry.ID)
+	if err != nil || legacyImg.Bounds().Size() != image.Pt(225, 150) {
+		t.Fatalf("ReadThumbnail(legacy .thumb.png) = %v, %v", legacyImg, err)
+	}
+	if err := store.Delete(entry.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(store.legacyThumbPath(entry.ID)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("Delete left legacy .thumb.png behind: %v", err)
+	}
+}

@@ -72,12 +72,26 @@ func (o *overlay) view(c *ui.Context) {
 	}
 	o.buildTextGrips(c)
 	if hasToolbar {
-		o.buildTextFont(c)
+		overMounted := o.buildTextFont(c)
+		overMounted = o.buildWatermarkInput(c) || overMounted
 		if o.sess.numEdit != nil && o.sess.numEdit.owner == o {
 			o.buildNumericEdit(c)
 		}
-	} else if o.sess.numEdit != nil && o.sess.numEdit.owner == o {
-		o.sess.cancelNumericEdit(true)
+		if o.text == nil && !overMounted {
+			ui.Box(c.Key("toolbar-tooltip")).
+				Absolute().Fill().
+				IgnoreInput(true).
+				Draw(func(p *ui.Painter, _ ui.Rect) {
+					o.paintTooltip(p, o.area())
+				})
+		}
+	} else {
+		if o.wmInputFocused {
+			o.blurWatermarkInput()
+		}
+		if o.sess.numEdit != nil && o.sess.numEdit.owner == o {
+			o.sess.cancelNumericEdit(true)
+		}
 	}
 	o.buildRedactionRemoval(c)
 	if o.sess.whiteboard && o.sess.project != nil {
@@ -123,6 +137,9 @@ func (o *overlay) cursor() ui.Cursor {
 			return ui.CursorDefault
 		}
 		if o.tool != toolSelect {
+			if o.tool == toolWatermark {
+				return ui.CursorDefault
+			}
 			return ui.CursorCrosshair
 		}
 		pointer := o.toScreen(o.ptr)
@@ -174,7 +191,7 @@ func (o *overlay) cursor() ui.Cursor {
 	case toolSelect:
 		return ui.CursorMove
 	case toolWatermark:
-		return ui.CursorText
+		return ui.CursorDefault
 	default:
 		return ui.CursorCrosshair
 	}
@@ -280,6 +297,9 @@ func (o *overlay) paintSelection(p *ui.Painter, area, sel box, origin pt) {
 				p.Stroke(bounds, ui.RGBA(0, 0, 0, 0.8), 0, 2)
 				p.StrokeDashed(bounds, ui.RGBA(255, 255, 255, 1), 0, 1)
 			}
+		}
+		if wm := o.effectiveWatermark(); wm != nil {
+			paintWatermarkAnchored(p, visible, sel.center(), *wm)
 		}
 		if i := o.annots.selected(); i >= 0 && o.tool == toolSelect && o.mode != modeText {
 			mark := o.annots.list[i]

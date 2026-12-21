@@ -50,6 +50,7 @@ type Status struct {
 	DetReady          bool
 	RecReady          bool
 	TableReady        bool
+	CoreReady         bool
 	Ready             bool
 	RuntimePath       string
 	InstalledBytes    int64
@@ -239,7 +240,8 @@ func CheckStatus(dir string) Status {
 		st.MissingAssets = append(st.MissingAssets, tableModelFile)
 	}
 	st.InstalledBytes = sz
-	st.Ready = st.PlatformSupported && st.RuntimeReady && st.DetReady && st.RecReady && st.TableReady
+	st.CoreReady = st.PlatformSupported && st.RuntimeReady && st.DetReady && st.RecReady
+	st.Ready = st.CoreReady && st.TableReady
 	return st
 }
 

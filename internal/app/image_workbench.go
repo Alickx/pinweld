@@ -39,9 +39,12 @@ func (a *app) openWorkbench(img *image.RGBA) {
 		w.win = mygo.NewWindow(mygo.WindowOptions{Title: "图片工作台", Width: 920, Height: 620, MinWidth: 800, MinHeight: 520, Content: ui.View(w.view)})
 		w.win.OnClosed(func() {
 			w.win = nil
+			w.images, w.img, w.bmp, w.wallpaper = nil, nil, nil, nil
+			w.data = imageTransfer{}
 			if a.workbench == w {
 				a.workbench = nil
 			}
+			a.scheduleMemoryReclaim()
 		})
 	} else {
 		w.win.Show()

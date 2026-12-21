@@ -65,8 +65,48 @@ func captureSCK(displays []Display, options Options) ([]Shot, error) {
 		if scDisplay == 0 {
 			return nil, fmt.Errorf("screen: display %d missing from ScreenCaptureKit", display.ID)
 		}
-		return captureSCKDisplay(display.ID, scDisplay, objc.ID(excluded), options.IncludeCursor)
+		return captureSCKDisplay(display.ID, scDisplay, objc.ID(excluded), image.Rectangle{}, options.IncludeCursor)
 	})
+}
+
+func captureSCKDisplayOnlyRegion(display Display, region image.Rectangle, options Options) (*image.RGBA, error) {
+	if err := loadSCK(); err != nil {
+		return nil, err
+	}
+	defer sckPool()()
+	content, err := awaitSCK("list displays", retainObject, releaseObject, func(block objc.Block) {
+		objc.ID(objc.GetClass("SCShareableContent")).Send(objc.RegisterName("getShareableContentExcludingDesktopWindows:onScreenWindowsOnly:completionHandler:"), false, false, block)
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer releaseObject(content)
+	var scDisplay objc.ID
+	for _, item := range bridge.Items(uintptr(content.Send(objc.RegisterName("displays")))) {
+		id := objc.ID(item)
+		if objc.Send[uint32](id, objc.RegisterName("displayID")) == display.ID {
+			scDisplay = id
+			break
+		}
+	}
+	if scDisplay == 0 {
+		return nil, fmt.Errorf("screen: display %d missing from ScreenCaptureKit", display.ID)
+	}
+	var omitted []uintptr
+	if len(options.ExcludeWindows) != 0 || options.HideDesktopIcons {
+		const desktopIconWindowLevelKey = 18
+		iconLevel := int(cg.windowLevel(desktopIconWindowLevelKey))
+		for _, window := range bridge.Items(uintptr(content.Send(objc.RegisterName("windows")))) {
+			native := objc.ID(window)
+			id := objc.Send[uint32](native, objc.RegisterName("windowID"))
+			if slices.Contains(options.ExcludeWindows, id) || options.HideDesktopIcons && isDesktopIcons(native, iconLevel) {
+				omitted = append(omitted, window)
+			}
+		}
+	}
+	excluded := bridge.NewArray(omitted...)
+	defer bridge.Release(excluded)
+	return captureSCKDisplay(display.ID, scDisplay, objc.ID(excluded), region, options.IncludeCursor)
 }
 
 func isDesktopIcons(window objc.ID, level int) bool {
@@ -136,7 +176,7 @@ func CaptureWindow(window Window, cursor bool) (*image.RGBA, float64, error) {
 	return img, scale, err
 }
 
-func captureSCKDisplay(id uint32, display, excluded objc.ID, showCursor bool) (*image.RGBA, error) {
+func captureSCKDisplay(id uint32, display, excluded objc.ID, regionPixels image.Rectangle, showCursor bool) (*image.RGBA, error) {
 	defer sckPool()()
 	filter := objc.ID(objc.GetClass("SCContentFilter")).Send(objc.RegisterName("alloc"))
 	filter = filter.Send(objc.RegisterName("initWithDisplay:excludingWindows:"), display, excluded)
@@ -151,10 +191,26 @@ func captureSCKDisplay(id uint32, display, excluded objc.ID, showCursor bool) (*
 	defer releaseObject(config)
 
 	scale := float64(objc.Send[float32](filter, objc.RegisterName("pointPixelScale")))
-	width := int(math.Round(float64(objc.Send[int](display, objc.RegisterName("width"))) * scale))
-	height := int(math.Round(float64(objc.Send[int](display, objc.RegisterName("height"))) * scale))
-	if width <= 0 || height <= 0 {
-		return nil, fmt.Errorf("screen: invalid ScreenCaptureKit size %dx%d for display %d", width, height, id)
+	fullW := int(math.Round(float64(objc.Send[int](display, objc.RegisterName("width"))) * scale))
+	fullH := int(math.Round(float64(objc.Send[int](display, objc.RegisterName("height"))) * scale))
+	if fullW <= 0 || fullH <= 0 {
+		return nil, fmt.Errorf("screen: invalid ScreenCaptureKit size %dx%d for display %d", fullW, fullH, id)
+	}
+	width, height := fullW, fullH
+	useRegion := !regionPixels.Empty() && objc.Send[bool](config, objc.RegisterName("respondsToSelector:"), objc.RegisterName("setSourceRect:"))
+	if useRegion {
+		clamped := regionPixels.Intersect(image.Rect(0, 0, fullW, fullH))
+		if clamped.Empty() {
+			return nil, fmt.Errorf("screen: invalid capture region %v for display %d", regionPixels, id)
+		}
+		srcRect := cgRect{
+			X:      float64(clamped.Min.X) / scale,
+			Y:      float64(clamped.Min.Y) / scale,
+			Width:  float64(clamped.Dx()) / scale,
+			Height: float64(clamped.Dy()) / scale,
+		}
+		objc.Send[struct{}](config, objc.RegisterName("setSourceRect:"), srcRect)
+		width, height = clamped.Dx(), clamped.Dy()
 	}
 	config.Send(objc.RegisterName("setWidth:"), width)
 	config.Send(objc.RegisterName("setHeight:"), height)
@@ -167,10 +223,25 @@ func captureSCKDisplay(id uint32, display, excluded objc.ID, showCursor bool) (*
 		return nil, err
 	}
 	defer releaseImage(img)
-	if gotWidth, gotHeight := int(cg.imageWidth(uintptr(img))), int(cg.imageHeight(uintptr(img))); gotWidth != width || gotHeight != height {
-		return nil, fmt.Errorf("screen: display %d returned %dx%d, wanted %dx%d", id, gotWidth, gotHeight, width, height)
+	if !useRegion {
+		if gotWidth, gotHeight := int(cg.imageWidth(uintptr(img))), int(cg.imageHeight(uintptr(img))); gotWidth != width || gotHeight != height {
+			return nil, fmt.Errorf("screen: display %d returned %dx%d, wanted %dx%d", id, gotWidth, gotHeight, width, height)
+		}
 	}
-	return rgba(id, uintptr(img))
+	out, err := rgba(id, uintptr(img))
+	if err != nil {
+		return nil, err
+	}
+	if !regionPixels.Empty() && !useRegion {
+		clamped := regionPixels.Intersect(out.Rect)
+		sub := image.NewRGBA(image.Rectangle{Max: clamped.Size()})
+		for y := 0; y < clamped.Dy(); y++ {
+			srcOff := (clamped.Min.Y+y-out.Rect.Min.Y)*out.Stride + (clamped.Min.X-out.Rect.Min.X)*4
+			copy(sub.Pix[y*sub.Stride:y*sub.Stride+clamped.Dx()*4], out.Pix[srcOff:srcOff+clamped.Dx()*4])
+		}
+		return sub, nil
+	}
+	return out, nil
 }
 
 func retainObject(obj objc.ID) objc.ID { return obj.Send(objc.RegisterName("retain")) }

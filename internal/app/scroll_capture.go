@@ -57,15 +57,18 @@ type scrollCapture struct {
 }
 
 func liveScrollSource(display screen.Display, region box) scrollSource {
+	origin := display.Bounds.Min
+	local := region.shifted(-float32(origin.X), -float32(origin.Y))
+	localPixels := local.pixels(display.Scale, image.Point{})
 	return func(options screen.Options) (*image.RGBA, error) {
-		shot, err := screen.CaptureDisplay(display.ID, options)
+		shot, err := screen.CaptureDisplayRegion(display.ID, localPixels, options)
 		if err != nil {
 			return nil, err
 		}
 		if shot.Display.Bounds != display.Bounds || shot.Display.Scale != display.Scale {
 			return nil, errors.New("显示器位置或倍率已变化，请重新框选")
 		}
-		return cropScrollFrame(shot, region), nil
+		return shot.Image, nil
 	}
 }
 
@@ -241,9 +244,13 @@ func (sc *scrollCapture) dispose() {
 		sc.outline = nil
 	}
 	sc.win = nil
+	sc.engine = nil
+	sc.preview = nil
+	sc.result = nil
 	if sc.app.scroll == sc {
 		sc.app.scroll = nil
 	}
+	sc.app.scheduleMemoryReclaim()
 }
 
 func (sc *scrollCapture) automatic() bool { return sc.step != nil && sc.mode == 0 }
@@ -452,7 +459,7 @@ func (sc *scrollCapture) output(action string) {
 	if action == "贴图" {
 		at := image.Pt(int(round(sc.selection.X)), int(round(sc.selection.Y)))
 		if sc.app.pinLongImage(img, at, flatProject(img, sc.scale)) != nil {
-			sc.outputDone(action, out)
+			sc.outputDone(action, out, nil)
 		} else {
 			sc.status = "无法创建贴图：已达贴图工作区容量上限。"
 		}
@@ -462,11 +469,12 @@ func (sc *scrollCapture) output(action string) {
 	go func() {
 		var err error
 		var path string
+		var encodedPNG []byte
 		if action == "保存" {
-			path, err = out.write(img, "长截图", time.Now(), false, win)
+			path, encodedPNG, err = out.writeWithPNG(img, nil, "长截图", time.Now(), false, win)
 		} else {
 			var data []byte
-			if data, err = encodePNG(img); err == nil {
+			if data, err = encodePNGFast(img); err == nil {
 				err = mygo.Clipboard.WriteImage(data)
 				if err == nil {
 					mygo.Clipboard.Flush()
@@ -481,26 +489,26 @@ func (sc *scrollCapture) output(action string) {
 			if err != nil {
 				sc.status = action + "失败：" + err.Error()
 			} else if action != "保存" || path != "" {
-				sc.outputDone(action, out)
+				sc.outputDone(action, out, encodedPNG)
 			}
 		})
 	}()
 }
 
-func (sc *scrollCapture) outputDone(action string, out localOutput) {
+func (sc *scrollCapture) outputDone(action string, out localOutput, encodedPNG []byte) {
 	sc.status = "已" + action + "长截图"
 	if sc.recorded {
 		return
 	}
 	sc.recorded = true
 	sc.app.recordRegion(sc.selection)
-	sc.app.rememberProject(sc.result, flatProject(sc.result, sc.scale), "长截图")
+	sc.app.rememberProjectEncoded(sc.result, encodedPNG, flatProject(sc.result, sc.scale), "长截图")
 	if out.auto && action != "保存" {
 		img, app := sc.result, sc.app
 		app.historyJobs.Add(1)
 		go func() {
 			defer app.historyJobs.Done()
-			if _, err := out.write(img, "长截图", time.Now(), true, nil); err != nil {
+			if _, _, err := out.writeWithPNG(img, encodedPNG, "长截图", time.Now(), true, nil); err != nil {
 				app.notify("长截图自动保存失败", err.Error())
 			}
 		}()

@@ -175,7 +175,7 @@ func (o *overlay) buildText(c *ui.Context) {
 	}
 }
 
-func (o *overlay) buildTextFont(c *ui.Context) {
+func (o *overlay) buildTextFont(c *ui.Context) bool {
 	for _, item := range o.tb.items {
 		if item.action != actFontFamily {
 			continue
@@ -189,9 +189,11 @@ func (o *overlay) buildTextFont(c *ui.Context) {
 			o.textFontChoice, o.shownTextFont = family, family
 		}
 		bounds := item.b.inset(1)
+		hovered := false
 		ui.Themed(c.Key("text-font-slot"), toolbarFontTheme).Background(ui.Transparent).
-			Absolute().Left(bounds.X).Top(bounds.Y).Size(bounds.W, bounds.H).Children(func() {
-			ui.Combobox(c.Key("text-font"), &o.textFontChoice, textFontChoices()).Label("文字字体").
+			Absolute().Left(bounds.X).Top(bounds.Y).Size(bounds.W, bounds.H).
+			IgnoreInput(o.sess.mode != modeIdle && o.sess.mode != modeText).Children(func() {
+			combo := ui.Combobox(c.Key("text-font"), &o.textFontChoice, textFontChoices()).Label("文字字体").
 				Fill().MinWidth(0).MinHeight(0).FontSize(12).OnChange(func() {
 				family := o.textFontChoice
 				if family == systemTextFont {
@@ -202,9 +204,11 @@ func (o *overlay) buildTextFont(c *ui.Context) {
 				o.focusTextOrCanvas()
 				o.sess.refresh(o)
 			})
+			hovered = combo.Hovered() || combo.Focused()
 		})
-		return
+		return hovered
 	}
+	return false
 }
 
 func (o *overlay) paintEditorMarks(p *ui.Painter, ox, oy float32) {

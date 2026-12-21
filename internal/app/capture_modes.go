@@ -14,6 +14,7 @@ type captureIntent struct {
 	region                                              box
 	constraint                                          regionConstraint
 	marks                                               []annot
+	watermark                                           *watermarkLayer
 	window, rounded, beautify, colorPicker, fullDisplay bool
 	scroll                                              bool
 }
@@ -121,7 +122,7 @@ func (s *session) captureAction(o *overlay, action string) bool {
 				s.app.tray.SetMenu(s.app.trayMenu())
 			}
 		}
-		intent := captureIntent{region: s.sel, constraint: s.region, marks: s.annots.list, window: s.windowOnly, rounded: s.rounded, beautify: s.beautify, fullDisplay: s.fullDisplay, scroll: s.scrollIntent}
+		intent := captureIntent{region: s.sel, constraint: s.region, marks: s.annots.list, watermark: s.activeWatermark(), window: s.windowOnly, rounded: s.rounded, beautify: s.beautify, fullDisplay: s.fullDisplay, scroll: s.scrollIntent}
 		a := s.app
 		s.close()
 		a.freezeIntent(intent)
@@ -206,7 +207,7 @@ func (a *app) captureWindow(target func() (screen.Window, error)) {
 		}
 		var copyErr error
 		if err == nil {
-			data, encodeErr := encodePNG(img)
+			data, encodeErr := encodePNGFast(img)
 			copyErr = encodeErr
 			if copyErr == nil {
 				copyErr = mygo.Clipboard.WriteImage(data)
@@ -226,7 +227,7 @@ func (a *app) captureWindow(target func() (screen.Window, error)) {
 				a.notify("窗口截图失败", err.Error())
 				return
 			}
-			a.finishOutput(&renderJob{skipRegion: true}, img, project, "窗口截图", out)
+			a.finishOutput(&renderJob{skipRegion: true}, img, nil, project, "窗口截图", out)
 			if copyErr != nil {
 				a.notify("已截取窗口，复制失败", copyErr.Error())
 			}

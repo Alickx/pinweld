@@ -276,7 +276,11 @@ func (d *pinDesk) pinList(c *ui.Context) {
 				pinned := entries[row.Index]
 				bg, foreground := pinRowColors(theme, row)
 				ui.Row(row.Context).FillWidth().Padding(8).Gap(10).Background(bg).Radius(8).Children(func() {
-					ui.Image(row.Context, pinned.bmp).Size(84, 52).Fit(ui.Contain)
+					if bmp := pinned.previewBitmap(); bmp != nil {
+						ui.Image(row.Context, bmp).Size(84, 52).Fit(ui.Contain)
+					} else {
+						ui.Box(row.Context).Size(84, 52).Background(theme.Surface).Radius(4)
+					}
 					ui.Column(row.Context).Grow(1).Gap(3).Justify(ui.Center).Children(func() {
 						kind := fmt.Sprintf("贴图 %d", row.Index+1)
 						if pinned.text != "" {
@@ -306,7 +310,7 @@ func pinRowColors(theme *ui.Theme, row ui.ListRow) (ui.Color, ui.Color) {
 }
 
 func pinListDetail(pinned *pin) string {
-	size := pinned.img.Bounds().Size()
+	size := pinned.pixelSize()
 	status := "显示"
 	if pinned.hidden {
 		status = "已隐藏"
