@@ -66,7 +66,8 @@ type prefs struct {
 	// RunAsAdmin starts the app with administrator rights, so that global
 	// hotkeys work while a window running as administrator is in front.
 	// Windows only.
-	RunAsAdmin bool `json:"runAsAdmin,omitempty"`
+	RunAsAdmin      bool `json:"runAsAdmin,omitempty"`
+	PenBarrelErases bool `json:"penBarrelErases"`
 }
 
 func boolPtr(v bool) *bool { return &v }
@@ -88,7 +89,8 @@ func defaultOCREngine() string {
 func defaultPrefs() prefs {
 	return prefs{CaptureShortcut: defaultCaptureShortcut, PinShortcut: defaultPinShortcut, RepeatShortcut: defaultRepeatShortcut,
 		WindowShortcut: defaultWindowShortcut, ControlPick: true, HistoryLimit: history.DefaultLimit, OutputFormat: "PNG", Filename: defaultFilename,
-		OCREngine: defaultOCREngine(), Privacy: defaultPrivacyPrefs(), Beautify: defaultBeautifyPrefs(), AutoCheckUpdate: boolPtr(true)}
+		OCREngine: defaultOCREngine(), Privacy: defaultPrivacyPrefs(), Beautify: defaultBeautifyPrefs(), AutoCheckUpdate: boolPtr(true),
+		PenBarrelErases: true}
 }
 
 func ocrModelsDir() string {

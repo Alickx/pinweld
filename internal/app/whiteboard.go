@@ -79,6 +79,7 @@ func (a *app) openWhiteboard() {
 			o.view(c)
 		})})
 	o.win = win
+	o.stopTabletInput = bindTabletInput(o)
 	win.OnClosed(func() {
 		o.win = nil
 		if a.sess == s {

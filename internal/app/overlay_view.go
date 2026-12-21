@@ -184,7 +184,7 @@ func (o *overlay) cursor() ui.Cursor {
 	if index, _ := o.editGripAt(pointer); index >= 0 {
 		return ui.CursorCrosshair
 	}
-	if grip := selectionHandle(o.sel, pointer); grip != handleNone && o.sess.project == nil && !o.sess.region.fixed() {
+	if grip := o.sess.resizeHandleAt(pointer); grip != handleNone {
 		return resizeCursor(grip)
 	}
 	switch o.tool {
