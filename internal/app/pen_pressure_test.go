@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"image"
+	"image/color"
 	"runtime"
 	"slices"
 	"testing"
@@ -123,20 +124,93 @@ func TestTabletBrushHoverSkipsOnlyUnchangedCanvas(t *testing.T) {
 	}
 }
 
+func TestTabletContactPreservesSelectionResize(t *testing.T) {
+	canvas := testOverlay(300, 220)
+	canvas.sel, canvas.tool = box{X: 20, Y: 20, W: 260, H: 180}, toolPen
+	start := pt{X: 21, Y: 110}
+	if canvas.beginTabletContact(start, 0.4, false) {
+		t.Fatal("pen took the selection grip")
+	}
+	canvas.input(ui.InputEvent{Kind: ui.InputPointerDown, Pointer: ui.PointerPen, X: start.X, Y: start.Y})
+	canvas.input(ui.InputEvent{Kind: ui.InputPointerMove, Pointer: ui.PointerPen, X: 50, Y: start.Y})
+	canvas.input(ui.InputEvent{Kind: ui.InputPointerUp, Pointer: ui.PointerPen, X: 50, Y: start.Y})
+	if canvas.sel.X != 50 || len(canvas.annots.list) != 0 {
+		t.Fatalf("selection=%v, marks=%d", canvas.sel, len(canvas.annots.list))
+	}
+	canvas.sess.region = regionConstraint{width: 230, height: 180}
+	if !canvas.beginTabletContact(pt{X: 51, Y: 110}, 0.4, false) {
+		t.Fatal("fixed selection blocked drawing near its edge")
+	}
+	canvas.endTabletInk(false)
+}
+
+func TestTabletStrokeRestoresSelectedMark(t *testing.T) {
+	for _, action := range []string{"cancel", "undo"} {
+		t.Run(action, func(t *testing.T) {
+			canvas := testOverlay(300, 220)
+			canvas.sel, canvas.tool = canvas.area(), toolPen
+			canvas.sess.addMark(annot{tool: toolPen, data: strokePoints{{X: 40, Y: 80}}})
+			if !canvas.beginTabletContact(pt{X: 80, Y: 100}, 0.5, false) {
+				t.Fatal("second pen contact rejected")
+			}
+			if action == "cancel" {
+				canvas.input(ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyEscape})
+			} else {
+				canvas.endTabletInk(true)
+				canvas.undo(false)
+			}
+			if len(canvas.annots.list) != 1 || canvas.annots.selected() != 0 || canvas.mode != modeIdle {
+				t.Fatalf("marks=%d, selected=%d, mode=%v", len(canvas.annots.list), canvas.annots.selected(), canvas.mode)
+			}
+		})
+	}
+}
+
+func TestTabletEraserRespectsStackingOrder(t *testing.T) {
+	canvas := testBoard(900, 700)
+	canvas.sess.addMark(annot{tool: toolPen, width: 4, data: strokePoints{{X: -90}, {X: 90}}})
+	if !canvas.sess.insertBoardImage(solidImage(240, 180, color.RGBA{A: 255}), pt{}) {
+		t.Fatal("could not cover the stroke")
+	}
+	center := canvas.area().center()
+	canvas.useTool(toolPen)
+	if !canvas.beginTabletContact(center, 0.4, true) {
+		t.Fatal("temporary eraser rejected")
+	}
+	canvas.moveTabletInk([]tabletSample{{at: pt{X: 500, Y: 350}}})
+	canvas.endTabletInk(true)
+	if len(canvas.annots.list) != 2 {
+		t.Fatal("temporary eraser reached through the image")
+	}
+	canvas.useTool(toolEraser)
+	if !canvas.beginTabletContact(center, 0.4, false) {
+		t.Fatal("eraser tool rejected")
+	}
+	canvas.moveTabletInk([]tabletSample{{at: pt{X: 500, Y: 350}}, {at: center}})
+	canvas.endTabletInk(true)
+	if len(canvas.annots.list) != 1 || canvas.annots.list[0].tool != toolPen {
+		t.Fatal("the eraser should remove only the top image during this contact")
+	}
+	canvas.undo(false)
+	if len(canvas.annots.list) != 2 || canvas.annots.lastAt(pt{}) != 1 {
+		t.Fatal("undo did not restore the image above the stroke")
+	}
+}
+
 func TestTabletEraserKeepsToolAndUndoesAsGesture(t *testing.T) {
 	o := testOverlay(300, 220)
 	o.sel, o.tool = box{X: 10, Y: 10, W: 280, H: 200}, toolPen
 	o.annots.list = []annot{
+		{tool: toolImage, from: pt{X: 60, Y: 60}, to: pt{X: 130, Y: 95}},
 		{tool: toolPen, width: 4, data: strokePoints{{X: 75, Y: 60}, {X: 75, Y: 100}}},
 		{tool: toolMarker, width: 4, data: strokePoints{{X: 115, Y: 60}, {X: 115, Y: 100}}},
-		{tool: toolRect, from: pt{X: 70, Y: 64}, to: pt{X: 120, Y: 86}},
-		{tool: toolArrow, from: pt{X: 100, Y: 78}, to: pt{X: 128, Y: 78}},
-		{tool: toolImage, from: pt{X: 60, Y: 60}, to: pt{X: 130, Y: 95}},
+		{tool: toolRect, from: pt{X: 145, Y: 60}, to: pt{X: 180, Y: 100}},
+		{tool: toolArrow, from: pt{X: 210, Y: 78}, to: pt{X: 238, Y: 78}},
 	}
 	if !o.beginTabletContact(pt{X: 50, Y: 80}, 0.4, true) {
 		t.Fatal("temporary eraser contact was rejected")
 	}
-	o.moveTabletInk([]tabletSample{{at: pt{X: 140, Y: 80}}})
+	o.moveTabletInk([]tabletSample{{at: pt{X: 250, Y: 80}}})
 	if len(o.annots.list) != 1 || o.annots.list[0].tool != toolImage {
 		t.Fatal("fast eraser drag missed ink or preset shapes, or removed the image")
 	}

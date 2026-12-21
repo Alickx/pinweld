@@ -3,7 +3,6 @@ package app
 import (
 	"math"
 	"runtime"
-	"slices"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -22,8 +21,10 @@ type tabletSample struct {
 }
 
 type tabletEraseGesture struct {
-	last   pt
-	before *annotState
+	last      pt
+	before    annotState
+	removed   []bool
+	temporary bool
 }
 
 func pressureBrush(kind tool) bool { return kind == toolPen || kind == toolMarker }
@@ -44,8 +45,7 @@ func (s *session) drawingPressureStroke() bool {
 // Other tools keep the normal pointer routing, including selection drags.
 func (o *overlay) beginTabletContact(at pt, pressure float32, erase bool) bool {
 	s := o.sess
-	erase = erase || s.tool == toolEraser
-	if !erase && !pressureBrush(s.tool) {
+	if !erase && s.tool != toolEraser && !pressureBrush(s.tool) {
 		return false
 	}
 	if s.mode != modeIdle || s.tabletInk != nil || !s.hasSel || s.blurBusy || s.replay != nil ||
@@ -54,7 +54,7 @@ func (o *overlay) beginTabletContact(at pt, pressure float32, erase bool) bool {
 		return false
 	}
 	sp := o.toScreen(at)
-	if !o.area().contains(at) || !s.sel.contains(sp) {
+	if !o.area().contains(at) || !s.sel.contains(sp) || s.resizeHandleAt(sp) != handleNone {
 		return false
 	}
 
@@ -62,11 +62,10 @@ func (o *overlay) beginTabletContact(at pt, pressure float32, erase bool) bool {
 	s.activate(o)
 	s.pointing(o)
 	o.ptr, o.ptrKnown, o.precise, o.mods = at, true, false, 0
-	if erase {
-		o.tabletErase = &tabletEraseGesture{last: sp}
+	if erase || s.tool == toolEraser {
+		o.tabletErase = &tabletEraseGesture{last: sp, before: s.annots.state(), temporary: erase}
 		o.eraseTabletInkAt(sp)
 	} else {
-		s.annots.selectAt(-1)
 		s.cur = &annot{tool: s.tool, color: s.color, width: s.width, from: sp, to: sp, dashed: s.dashed,
 			data: penStroke{points: strokePoints{sp}, pressure: []float32{pressureSample(pressure, 0.5)}}}
 	}
@@ -89,7 +88,7 @@ func (o *overlay) trackTabletBrushHover(at pt) bool {
 			return false
 		}
 		sp := o.toScreen(p)
-		if !o.sel.contains(sp) || s.project == nil && selectionHandle(o.sel, sp) != handleNone {
+		if !o.sel.contains(sp) || s.resizeHandleAt(sp) != handleNone {
 			return false
 		}
 	}
@@ -124,19 +123,28 @@ func (o *overlay) moveTabletInk(samples []tabletSample) {
 }
 
 func (o *overlay) eraseTabletInkAt(at pt) {
-	a := &o.sess.annots
-	for i := len(a.list) - 1; i >= 0; i-- {
-		if mark := a.list[i]; !tabletErasable(mark.tool) || !mark.hit(at) {
-			continue
-		}
-		if o.tabletErase.before == nil {
-			before := a.state()
-			o.tabletErase.before = &before
-			a.list = slices.Clone(a.list)
-			a.selectAt(-1)
-		}
-		a.list = slices.Delete(a.list, i, i+1)
+	erase := o.tabletErase
+	marks := erase.before.list
+	hit := lastAnnotAt(marks, at)
+	if hit < 0 || erase.temporary && !tabletErasable(marks[hit].tool) {
+		return
 	}
+	if erase.removed == nil {
+		erase.removed = make([]bool, len(marks))
+		o.annots.selectAt(-1)
+	}
+	if erase.removed[hit] {
+		return
+	}
+	erase.removed[hit] = true
+	remaining := o.annots.list[:0]
+	for index, mark := range marks {
+		if !erase.removed[index] {
+			remaining = append(remaining, mark)
+		}
+	}
+	clear(o.annots.list[len(remaining):])
+	o.annots.list = remaining
 }
 
 func tabletErasable(kind tool) bool {
@@ -155,9 +163,9 @@ func (o *overlay) endTabletInk(commit bool) {
 	}
 	s.tabletInk = nil
 	if erase := o.tabletErase; erase != nil {
-		if erase.before != nil {
+		if erase.removed != nil {
 			remaining := s.annots.list
-			s.annots.restore(*erase.before)
+			s.annots.restore(erase.before)
 			if commit {
 				s.annots.change(remaining)
 			}

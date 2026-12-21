@@ -807,9 +807,13 @@ func (a *annots) nextNumber() int {
 
 // lastAt returns the topmost annotation at p.
 func (a *annots) lastAt(p pt) int {
-	for i := len(a.list) - 1; i >= 0; i-- {
-		if a.list[i].hit(p) {
-			return i
+	return lastAnnotAt(a.list, p)
+}
+
+func lastAnnotAt(marks []annot, point pt) int {
+	for index := len(marks) - 1; index >= 0; index-- {
+		if marks[index].hit(point) {
+			return index
 		}
 	}
 	return -1

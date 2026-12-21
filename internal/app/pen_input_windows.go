@@ -187,7 +187,7 @@ func (b *tabletBinding) pointerMessage(hwnd, msg, wp uintptr) bool {
 			b.overlay.endTabletInk(false)
 		case msg == wmPenPointerCaptureChanged:
 			b.activeID = 0
-			b.overlay.endTabletInk(true)
+			b.overlay.endTabletInk(false)
 		case msg == wmPenPointerUp:
 			b.overlay.moveTabletInk(b.readSamples(hwnd, id, true))
 			b.activeID, b.finishedID = 0, id

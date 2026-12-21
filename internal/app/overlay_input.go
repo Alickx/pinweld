@@ -458,7 +458,7 @@ func (s *session) press(o *overlay, ev ui.InputEvent) {
 		s.drag.grip = grip
 		return
 	}
-	if h := selectionHandle(s.sel, sp); h != handleNone && s.project == nil && !s.region.fixed() && s.tool != toolPolyline {
+	if h := s.resizeHandleAt(sp); h != handleNone {
 		s.mode = modeResizeSel
 		s.handle = h
 		s.drag.start = sp

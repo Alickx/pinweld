@@ -117,6 +117,13 @@ func dist(a, b pt) float32 {
 	return float32(math.Hypot(float64(b.X-a.X), float64(b.Y-a.Y)))
 }
 
+func (s *session) resizeHandleAt(point pt) handle {
+	if s.project != nil || s.region.fixed() || s.tool == toolPolyline {
+		return handleNone
+	}
+	return selectionHandle(s.sel, point)
+}
+
 // selectionHandle returns the grip of the selection a pointer at p holds.
 func selectionHandle(sel box, p pt) handle {
 	const reach = 7
